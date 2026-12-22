@@ -237,11 +237,16 @@ def _lesson(players, panels=False):
 class PartyViewer(spectate.Spectator):
     """The shared spectator controls with a separate input card for every seat."""
 
-    def __init__(self, players=4, *, panels=False, lesson=None, **options):
+    def __init__(self, players=4, *, panels=False, lesson=None, live=False, **options):
         self.count = players
         self._stops = {stage.end for stage in schedule(players)}
         self._buttons = RELEASED
         self._building = False
+        if live:
+            if panels or lesson is not None:
+                raise ValueError("实时练习不能同时播放教学")
+            super().__init__(title=f"{players} 人接敌练习", mode="实战", **options)
+            return
         lesson = lesson or _lesson(players, panels)
         if panels:
             self._stops.update(stage.end for stage in PANEL_STEPS)

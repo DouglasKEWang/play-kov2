@@ -42,6 +42,7 @@ python -B skills/play-kov2/scripts/selftest.py
 | 目标 | 实测与复核入口 |
 |---|---|
 | 选人和同按 | [孔明与血赵云](skills/play-kov2/references/duo-204.md)开出十八人，2P 普攻、跳跃与待机分开验证。[三人和四人](skills/play-kov2/scripts/fbarr/PARTY.md)各席独立输入。实体键盘仍需本人测漏键。 |
+| 边打边分道具 | [两至四人接敌练习](skills/play-kov2/scripts/fbarr/COACH.md)每四帧按现场位置分工，以背包确认第一处火焰弹。 |
 | 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙末段补 A、落雷和八阵接朱雀。 |
 | 背包与分装 | [首章与第二章回放](skills/play-kov2/scripts/fbarr/REPLAY.md)核对四次火弹投掷、首领和破闸。[三人转甲](skills/play-kov2/scripts/fbarr/BRONZE.md)演示选错装备栏会丢掉整叠物品。 |
 | 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到梨花枪、火扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |

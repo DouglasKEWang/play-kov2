@@ -44,7 +44,7 @@ class Recorder:
     def screen(self):
         if self.frame == lb.START:
             return lb.replay.RIVER_CHECKS[self.frame][0]
-        for start, control in lb._controls(True, "both").items():
+        for start, control in lb._controls(True, "all").items():
             if self.frame not in control.checks:
                 continue
             keys = self.trace[start-lb.START:]
@@ -223,6 +223,22 @@ class LogTest(unittest.TestCase):
             (4, 16, 16), (4, 0, 0), (116, 16, 16), (150, 0, 0),
         ]))
 
+    def test_double_bottle_comparisons(self):
+        drink, throw = lb.WELL_CONTROLS[54662], lb.WELL_CONTROLS[54705]
+        first = self.full[:54662] + expand(drink.rows)
+        second = self.full[:54705] + expand(throw.rows)
+        self.assertEqual(first[:54902], second[:54902])
+        self.assertEqual(first[54902:54906], [(0, 512)] * 4)
+        self.assertEqual(second[54902:54906], [(0, 384)] * 4)
+        self.assertEqual(second[54906:].count((0, 384)), 0)
+        for control in (drink, throw):
+            self.assertEqual(control.checks[54902].fields["water"], (0, 2))
+        self.assertEqual(drink.checks[54949].fields["water"], (0, 1))
+        self.assertEqual(drink.checks[54949].fields["gauge"], (0, 5))
+        self.assertEqual(throw.checks[54919].fields["water"], (0, 0))
+        self.assertEqual(throw.checks[55025].fields["water"], (2, 0))
+        self.assertEqual(lb._args(["roms", "--compare-well", "water"]).compare_well, "water")
+
     def test_optional_well_controls_and_post_restore(self):
         swap = lb.WELL_CONTROLS[lb.TWO_BOXES]
         alternate = self.full[:lb.TWO_BOXES] + expand(swap.rows)
@@ -235,13 +251,14 @@ class LogTest(unittest.TestCase):
             mark = swap.checks[f].fields
             self.assertEqual((mark["armor"], mark["armor_drop"]), (armor, ground))
         for choice, branches in ((None, []), ("swap", ["swap"]), ("drift", ["drift"]),
-                                 ("both", ["drift", "swap"])):
+                                 ("both", ["drift", "swap"]), ("water", ["drink", "stack"]),
+                                 ("all", ["drift", "swap", "drink", "stack"])):
             g = Recorder()
             seen = []
             with patch.object(lb, "crc32", lambda x: x), patch.object(lb.replay, "read_ram", None):
                 records = lb.resume(g, compare_well=choice, every=4,
                                     preview=lambda g, a, b, text: seen.append((g.frame, text)))
-            actual = [r["branch"] for r in records if r["branch"] in ("swap", "drift")]
+            actual = [r["branch"] for r in records if r["branch"] in ("swap", "drift", "drink", "stack")]
             self.assertEqual(list(dict.fromkeys(actual)), branches)
             self.assertEqual(len(g.discarded), len(lb.CONTROLS) + len(branches))
             self.assertEqual(g.frame, lb.END)

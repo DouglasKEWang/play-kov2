@@ -50,6 +50,7 @@ python -B duo.py "$roms"
 |---|---|
 | [十八将各练三种输入](PRACTICE.md) | `python -B practice.py "$roms" --all` |
 | [四人同场与各自背包](PARTY.md) | `python -B party.py "$roms" --players 4 --panels` |
+| [两到四人按当前局面接敌和捡火焰弹](COACH.md) | `python -B coach.py "$roms" --players 4 --collect-fire` |
 | [三人转甲与误丢整叠](BRONZE.md) | `python -B bronze.py "$roms" --watch --start-at 16950 --paused` |
 | [第一章收将、第二章破闸和曹仁接力](REPLAY.md) | `python -B replay.py "$roms" --relay` |
 | [救少主和井内四箱](LONGBAN.md) | `python -B longban.py "$roms" --compare-well both` |

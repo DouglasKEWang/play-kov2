@@ -166,11 +166,11 @@ CHECKS = {
     54297: mark(0xbf250470, "2P 已停下，面向左侧出水口", gate="closed"),
     54345: mark(0xc2fbc148, "血赵云击中左口，闸门正在上升",
                 gate="partial", gate_lift=64, chests=("gate", "stream_1")),
-    54400: mark(0xf8ad13f8, "闸门升起，上方固定箱和下方第一只漂箱同时在场",
+    54400: mark(0xf8ad13f8, "闸门升起，闸内上箱和下方第一只漂箱同时在场",
                 gate="raised", gate_lift=86, chests=("gate", "stream_1")),
-    TWO_BOXES: mark(0xf30ca956, "1P 打下方漂箱，2P 处理上方固定箱",
+    TWO_BOXES: mark(0xf30ca956, "1P 打下方漂箱，2P 处理闸内上箱",
                     gate="raised", chests=("gate", "stream_1"), armor=ARMOR, fan=(0, 0)),
-    54498: mark(0x74cca010, "固定箱掉出反刃甲，2P 还穿着锁子甲",
+    54498: mark(0x74cca010, "上箱掉出反刃甲，2P 还穿着锁子甲",
                 armor=ARMOR, armor_drop=BLADE, armor_xy=(422, 167), chests=("stream_1",)),
     54536: mark(0x17a91f52, "第一只漂箱开出火扇，右上方的反刃甲也在地上",
                 drop=FAN, drop_xy=(269, 198), armor_drop=BLADE, armor_xy=(332, 167), armor=ARMOR),
@@ -232,6 +232,23 @@ CONTROLS = {
     ),
 }
 
+# Both experiments arrive at 54902 with the same closed panel and two bottles.
+# The drink branch starts one checkpoint earlier, so a single run can restore
+# its ordinary mainline input before the throw branch. Neither branch persists.
+STACK_SETUP = (
+    (4, 64, 0), (38, 0, 0), (15, 32, 8), (4, 0, 64), (34, 0, 0),
+    (9, 0, 40), (4, 0, 0), (4, 0, 64), (36, 0, 0),
+    (4, 0, 256), (18, 0, 0), (9, 0, 36), (4, 0, 0), (4, 0, 256), (10, 0, 0),
+)
+STACK_CHECKS = {
+    54762: mark(0x2e0c96b0, "孔明开第二漂箱，2P 已有一瓶古水", drop=replay.WATER, water=(0, 1)),
+    54853: mark(0xb432a3bc, "2P 捡第二瓶，两瓶叠成一格", water=(0, 2), slots=(7, 6)),
+    54888: mark(0x67d6a03a, "2P 朝右上选神龙古水，核对 ×2", water=(0, 2),
+                panel2="items", selected2=replay.WATER),
+    54902: mark(0xaa198fb1, "2P 收盘，两瓶仍在，当前零格气", panel2=None,
+                selected2=replay.WATER, water=(0, 2), gauge=(0, 0)),
+}
+
 WELL_CONTROLS = {
     TUNNEL: Control(
         "drift", "沿旧水路取三件道具，不开中央闸门", (
@@ -287,15 +304,34 @@ WELL_CONTROLS = {
          54736: mark(0xf4fa5dfb, "2P 捡起明光铠，反刃甲掉回地上",
                      armor=(CHAIN, LIGHT), armor_drop=BLADE, slots=(6, 6))},
     ),
+    54662: Control(
+        "drink", "误叠后按 D 喝一瓶", (
+            (4, 64, 16), (4, 0, 32), (4, 0, 0), (4, 0, 64), (27, 0, 0),
+        ) + STACK_SETUP + ((4, 0, 512), (43, 0, 0)),
+        {**STACK_CHECKS, 54949: mark(0xeb6a8583, "2P 喝到五格气，仍有一瓶留给张郃",
+                                     water=(0, 1), gauge=(0, 5), selected2=replay.WATER)},
+    ),
+    54705: Control(
+        "stack", "B+C 抛整叠，换人捡回核数",
+        STACK_SETUP + ((4, 0, 384), (13, 0, 0), (48, 32, 0), (8, 40, 0),
+                       (6, 0, 0), (4, 64, 0), (40, 0, 0)),
+        {**STACK_CHECKS,
+         54919: mark(0x238a26ba, "2P 只按一次 B+C，古水全离包", drop=replay.WATER,
+                     water=(0, 0), slots=(7, 5)),
+         55025: mark(0xb98f752e, "孔明只捡一次，收到两瓶，不能靠交接拆分",
+                     water=(2, 0), slots=(8, 5), armor=EQUIPPED)},
+    ),
 }
 
 
 def _controls(compare, compare_well):
-    if compare_well not in (None, "drift", "swap", "both") or (compare_well and not compare):
-        raise ValueError("井下对照可选 drift、swap 或 both，不能同时关闭对照")
+    groups = {None: (), "both": ("drift", "swap"), "water": ("drink", "stack"),
+              "all": ("drift", "swap", "drink", "stack"), "drift": ("drift",), "swap": ("swap",)}
+    if compare_well not in groups or (compare_well and not compare):
+        raise ValueError("井下对照可选 drift、swap、both、water 或 all，不能同时关闭对照")
     active = dict(CONTROLS) if compare else {}
     for frame, control in WELL_CONTROLS.items():
-        if compare_well in ("both", control.name):
+        if control.name in groups[compare_well]:
             active[frame] = control
     return active
 
@@ -389,8 +425,8 @@ LABELS = (
     (54297, "2P 先停，1P 继续往左 10 帧"),
     (54307, "2P 再停 6 帧后按 A 打左口，1P 回身向右"),
     (54345, "看中间闸门是否开始抬起"),
-    (54400, "孔明向下找第一只漂箱，血赵云向右靠近闸内固定箱"),
-    (TWO_BOXES, "上下错开，1P 打下方漂箱，2P 打上方固定箱"),
+    (54400, "孔明向下找第一只漂箱，血赵云向右靠近闸内上箱"),
+    (TWO_BOXES, "上下错开，1P 打下方漂箱，2P 打闸内上箱"),
     (54498, "2P 向右 20 帧、A 4 帧，注意反刃甲落点"),
     (54536, "1P 再按 A 打开漂箱，2P 往右下接近反刃甲"),
     (54558, "1P 向右下 22 帧追火扇，2P 在上方等"),
@@ -409,7 +445,7 @@ LABELS = (
 
 
 END = max(CHECKS)
-LANDMARKS = set(CHECKS).union(*(control.checks for control in _controls(True, "both").values()))
+LANDMARKS = set(CHECKS).union(*(control.checks for control in _controls(True, "all").values()))
 ITEMS = {"pear": PEAR, "normal": NORMAL, "lamp": LAMP, "militia": MILITIA,
          "sword": SWORD, "fan": FAN, "book": BOOK,
          "water": replay.WATER, "fire": replay.FIRE, "gold": GOLD}
@@ -418,7 +454,7 @@ ITEMS = {"pear": PEAR, "normal": NORMAL, "lamp": LAMP, "militia": MILITIA,
 def read_inputs(path=LOG):
     """Read just the frames after the river lesson, rejecting malformed schedules."""
     rows = replay.read_inputs(path, frames=END - START)
-    available = _controls(True, "both")
+    available = _controls(True, "all")
     if not set(available) <= CHECKS.keys() or LABELS[-1][0] != END:
         raise ValueError("教学分段与检查点不一致")
     for start, control in available.items():
@@ -594,8 +630,8 @@ def _args(argv):
     p.add_argument("--start-at", type=int, default=START, metavar="F", help="快进到主线帧，默认第三章过场")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--main-only", action="store_true", help="不放对照，不用存档槽")
-    group.add_argument("--compare-well", nargs="?", const="both", choices=("drift", "swap", "both"),
-                       help="加入井下对照，drift 沿水路不开闸，swap 交换防具，默认两者都放")
+    group.add_argument("--compare-well", nargs="?", const="both", choices=("drift", "swap", "both", "water", "all"),
+                       help="drift 不开闸，swap 换甲，both 两者都放，water 古水整叠和喝一瓶，all 全部")
     p.add_argument("--paused", action="store_true", help="定位后暂停")
     p.add_argument("--speed", default="1", choices=("0.25", "0.5", "1", "2", "4", "8", "max"))
     p.add_argument("--every", type=int, default=1, choices=(1, 4), help="每 1 或 4 帧预览")

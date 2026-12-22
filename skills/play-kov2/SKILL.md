@@ -16,7 +16,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 找游戏、投币、暂停、短按没反应、判断工具能力 | [桌面操作](references/desktop.md) |
 | 多人同机、手柄、重复键、键盘漏键或卡键 | [四席位配置和还原](references/multiplayer.md) · [离线同按检测](assets/check-keys.html) |
 | 选血赵云、智孔明等变体 | [模式和十八将指令](references/hidden.md) · [双人选框实测](references/duo-204.md) |
-| 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [观战](scripts/fbarr/SPECTATE.md) |
+| 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 全队比较穿戴、接甲、保武器、背包腾格 | [十八件防具与装备实例](references/equipment.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
 | 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) |
@@ -71,4 +71,4 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 1. 误出道具盘就重新对脸。来招未变红且能挡时前+C，等后摇再撞，立即回防。变红、背击、投技或没看清就换线。火弹留给夏侯惇，古水只由一人先收。白河闸前孔明 `236A` 配赵云 `28A`，等曹仁到场再完成破闸。
 2. 高分优先对首领接力。猛龙末段可用落雷或到落点点 A。限时改成八阵图浮空、孔明点一次 A 留在屏内、赵云 `28B` 子龙朱雀。先判断能否继续浮空，别在杂兵身上硬等长连。
-3. 长坂救老人、草垛进屋保右下枪箱。**2P 先跳井，1P 再拿阿斗**。下井先右口再最左口，闸内上箱是反刃甲，下面三箱依次火扇、古水、吴子兵法。两瓶水分开，张郃只交一瓶。保留枪，真戟先进备用格。见[逐步双打记录](references/duo-204.md)。
+3. 长坂救老人、草垛进屋保右下枪箱。**2P 先跳井，1P 再拿阿斗**。下井先右口再最左口，闸内上箱是反刃甲，下面三箱依次火扇、古水、吴子兵法。两瓶水分给不同席位。张郃只交一瓶。**B+C 一次会把两瓶全抛出**。误叠时，缺气者可先用 D 喝一瓶，确认余一瓶再交。保留枪，真戟先进备用格。见[逐步双打记录](references/duo-204.md)。

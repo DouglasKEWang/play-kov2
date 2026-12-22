@@ -107,7 +107,7 @@ class _Plan:
         second = next((s for s in empty + maybe if s != holder), None)
         if full:
             self.warnings.append("、".join(f"{s}P" for s in full) +
-                                 " 已叠古水。B+C 可能整叠丢出，优先交单瓶，缺气可 D 自用至余一瓶。")
+                                 " 已叠古水。204 实测 B+C 整叠丢出，换人捡仍是一叠。优先交单瓶，缺气且有两瓶时可先 D 一次，复查余一瓶。")
         early = "夏侯惇" not in self.lost
         intro = "天亮前撞夏侯惇一次取首瓶。" if early and not (single or full) else ""
         if len(self.seats) > 1:
