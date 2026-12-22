@@ -1,0 +1,31 @@
+# Local Python output
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+# Emulator folders, recordings and local packages
+[Rr]oms/
+[Cc]onfig/
+[Ii]nput/
+[Ss]tates/
+[Ee]eprom/
+[Hh]iscores/
+[Ss]hots/
+*.[dD][aA][tT]
+*.[iI][nN][pP]
+*.[sS][rR][mM]
+*.[eE][pP][mM]
+*.[rR][oO][mM]
+*.ini
+*.bin
+*.exe
+*.dll
+*.zip
+*.rar
+*.7z
+*.log
+*.key
+!skills/play-kov2/assets/KOV2-AI-P[1-4].key
+Thumbs.db
+.DS_Store

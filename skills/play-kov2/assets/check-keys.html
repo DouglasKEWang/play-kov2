@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>三国战纪2 · 多人键位检测</title>
+<style>
+:root{color-scheme:light;--ink:#17284e;--deck:#182c56;--paper:#e4ebf8;--lit:#75f4d8;--gold:#ffda75;--snow:#fafcff}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Microsoft YaHei UI","PingFang SC",sans-serif;background:var(--paper);color:var(--ink)}
+main{max-width:1040px;margin:auto;padding:clamp(14px,3vw,38px)}
+h1{font-size:clamp(22px,3.4vw,34px);margin:0 0 8px;letter-spacing:.02em}
+p{margin:0}
+header{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin:0 0 22px}
+header p,footer{font-size:14px;color:#394f71}
+nav{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+button,select{font:inherit;font-size:15px;padding:9px 14px;border-radius:6px;border:1.5px solid var(--ink);background:var(--snow);color:var(--ink)}
+button{background:var(--ink);color:white;cursor:pointer;font-weight:bold}
+button:hover{background:#2d4980}
+:focus-visible{outline:3px solid #095ca6;outline-offset:4px}
+#deck{--gap:clamp(5px,1.4vw,20px);position:relative;background:var(--deck);padding:clamp(12px,2.7vw,30px);color:white;border-radius:16px;box-shadow:0 7px 0 #0d1a36;cursor:default}
+#deck.live{outline:4px solid #008479;outline-offset:3px}
+#display{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 0 15px;border-bottom:1px solid #5e739c}
+#state{font-weight:800;color:var(--gold);font-size:19px}
+.live #state{color:var(--lit)}
+#hint{font-size:14px;color:#e0eaff;min-height:1.6em}
+#count{white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}
+#count b{font:bold 24px/1 Consolas,monospace;color:var(--lit)}
+#warning{min-height:1.5em;color:var(--gold);font-weight:700}
+.row{display:grid;grid-template-columns:1fr repeat(4,1fr) .35fr repeat(4,1fr) .35fr repeat(2,1fr);align-items:center;justify-items:center;gap:var(--gap)}
+.label{font-size:13px;color:#c2d1ec;padding:15px 0 6px}
+.player{padding:13px 0 16px}
+.player+.player{border-top:1px dashed #425984}
+.seat{font:900 clamp(17px,2.3vw,26px) Consolas,monospace;color:var(--seat);justify-self:start;border-left:5px solid currentColor;padding-left:7px}
+kbd{position:relative;width:min(100%,52px);aspect-ratio:1;display:grid;place-items:center;border-radius:7px;font:800 clamp(17px,2.4vw,25px)/1 Consolas,monospace;color:#142548;background:#edf3ff;box-shadow:0 4px 0 #8fa7cf;user-select:none}
+kbd.arcade{border-radius:50%;background:var(--seat);box-shadow:inset 0 0 0 3px #ffffff40,0 4px 0 #080e28}
+kbd.aux{width:min(95%,41px);border-radius:22px;font-size:17px;background:#bccde9}
+kbd.target{outline:2px dashed var(--gold);outline-offset:5px}
+kbd.on{background:var(--lit);color:#072e27;transform:translateY(3px);box-shadow:inset 0 0 0 2px white,0 0 14px #5ff3d687;outline:3px solid var(--lit);outline-offset:4px}
+kbd.on:after{content:"✓";font:900 13px sans-serif;position:absolute;right:-4px;top:-4px;color:white;background:#07554e;border-radius:50%;width:18px;line-height:18px;text-align:center}
+footer{margin:22px 0 0;display:grid;gap:5px}
+footer strong{color:var(--ink)}
+@media(max-width:740px){
+#deck{--gap:clamp(3px,1.15vw,8px)}
+.row{grid-template-columns:1.15fr repeat(4,1fr) .15fr repeat(4,1fr) .15fr repeat(2,1fr)}
+.seat{padding-left:0;border:0}.label{font-size:12px}
+#display{flex-direction:column;align-items:flex-start;gap:5px}#count b{font-size:18px}
+#hint{font-size:13px}header{gap:11px;margin-bottom:16px}.player{padding:13px 0}
+}
+@media(max-width:520px){
+main{padding:13px}#deck{padding:12px 10px;--gap:5px}
+.row{grid-template-columns:1.15fr repeat(10,1fr)}.sep{display:none}
+.label{font-size:11px}.seat{font-size:15px}kbd,kbd.aux{font-size:15px;min-width:0;border-radius:4px}
+kbd.arcade,kbd.aux{border-radius:50%}kbd.target,kbd.on{outline-offset:1px;outline-width:2px}
+kbd.on:after{font-size:9px;width:12px;line-height:12px}
+button,select{font-size:14px;padding:8px}#warning{font-size:13px}
+}
+</style>
+<main>
+<header>
+<div><h1>三国战纪2 · 多人键位检测</h1><p>检查多人同按，也能分步练习群雄争霸 204 的指令。</p></div>
+<nav aria-label="选择测试">
+<select id="mode" aria-label="测试组合">
+<optgroup label="群雄争霸 204 · 动作拆解">
+<option value="roster">1P 调出十八将</option>
+<option value="bonus">1P 隐藏物品</option>
+<option value="snow">1P 孔明暴雪术 · 右</option>
+<option value="dragon">2P 血赵云猛龙 · 右</option>
+</optgroup>
+<optgroup label="多人键盘">
+<option value="free">自由测试</option>
+<option value="pair">双人同时攻击</option>
+<option value="attack" selected>四人同时攻击</option>
+<option value="jump">四人同时跳跃</option>
+<option value="guard">四人朝右防御</option>
+<option value="diag">四人右下斜向</option>
+</optgroup>
+</select>
+<button id="begin">开始检测</button>
+</nav>
+</header>
+<section id="deck" tabindex="0" aria-label="键位检测区，按 Esc 停止">
+<div id="display">
+<div aria-live="polite"><div id="state">等待开始</div><div id="hint"></div></div>
+<div id="count">按住 <b id="now">0</b>　峰值 <b id="peak">0</b></div>
+</div>
+<div class="row label" aria-hidden="true">
+<span>席位</span><span>上</span><span>下</span><span>左</span><span>右</span><span class="sep"></span>
+<span>A</span><span>B</span><span>C</span><span>D</span><span class="sep"></span><span>投币</span><span>开始</span>
+</div>
+<div id="rows"></div>
+<div id="warning" role="status"></div>
+</section>
+<footer>
+<p><strong>检测方式</strong>　点「开始检测」或点面板。虚线圈出目标键，亮起并打勾表示已收到。按 Esc 或移开焦点即可停止。</p>
+<p><strong>动作拆解</strong>　每步只按提示的键，保留相同键，松开不再需要的键。动作只检查顺序，不计时，不代表游戏已接受指令。</p>
+<p><strong>如何判断</strong>　单键有效、同按漏键时，换组合或分组输入。若浏览器收齐但游戏漏键，再查 Nebula 的绑定、焦点与按键时长。</p>
+<p>仅对应 KOV2-AI-P1 至 P4 键盘预设。A 攻击、B 跳跃、C 选物、D 使用。页面离线运行，不读取游戏配置，不记录输入历史。</p>
+</footer>
+</main>
+<script>
+"use strict";
+const layouts = [
+  ["W","S","A","D","J","K","L",";","5","1"],
+  ["↑","↓","←","→","Z","X","C","V","6","2"],
+  ["R","F","E","T","Y","U","O","P","7","3"],
+  ["G","N","B","M","Q",",",".","/","8","4"]
+];
+const named = {"↑":"ArrowUp","↓":"ArrowDown","←":"ArrowLeft","→":"ArrowRight",";":"Semicolon",",":"Comma",".":"Period","/":"Slash"};
+const colors = ["#9bd9ff","#ffd571","#ffb4c9","#cbbcff"];
+const reserved = {KeyH:"1P 的 A+B",KeyI:"1P 的组合热键（204 与 106 不同）",Delete:"原版 106 的 2P A+B"};
+const id = s=>document.getElementById(s);
+const deck = id("deck"), mode = id("mode"), caps = new Map(), held = new Set();
+const labels = ["上","下","左","右","攻击","跳","选物","使用","投币","开始"];
+const keycode = s=>named[s] || (/^[0-9]$/.test(s)?"Digit":"Key")+s;
+layouts.forEach((row,i)=>{
+  const line=document.createElement("div");
+  line.className="row player";
+  line.style.setProperty("--seat",colors[i]);
+  const p=document.createElement("strong");
+  p.className="seat";
+  p.textContent=(i+1)+"P";
+  line.append(p);
+  row.forEach((s,j)=>{
+    if(j===4||j===8){
+      const gap=document.createElement("span");
+      gap.className="sep";
+      line.append(gap);
+    }
+    const cap=document.createElement("kbd");
+    cap.className=j>=8?"aux":j>=4?"arcade":"dir";
+    cap.textContent=s;
+    cap.title=p.textContent+" "+labels[j]+" "+s;
+    cap.dataset.code=keycode(s);
+    caps.set(cap.dataset.code,cap);
+    line.append(cap);
+  });
+  id("rows").append(line);
+});
+let active=false, peak=0, passed=false;
+const bd=["KeyK","Semicolon"];
+const drills={
+  roster:[bd,...["KeyA","KeyA","KeyL","KeyL","KeyD"].flatMap(k=>[[...bd,k],bd]),[]],
+  bonus:Array.from({length:6},()=>[["KeyK","KeyL","Semicolon"],[]]).flat(),
+  snow:[["KeyS"],["KeyS","KeyD"],["KeyD","KeyK"],[]],
+  dragon:[["ArrowLeft"],[],["ArrowRight","KeyX"],[]]
+};
+const guidance={
+  roster:"按住 K 和 ; 不松，逐个点 A A L L D",
+  bonus:"K、L、; 三键同时按下再全松，共六次",
+  snow:"普通孔明朝右，S → S+D → D+K",
+  dragon:"血赵云朝右，先按左，松开再按右和 X"
+};
+let step=0, retry=false;
+function advance(unexpected=false){
+  const drill=drills[mode.value];
+  if(!drill || passed)return;
+  if(retry){
+    if(held.size===0)retry=false;
+    return;
+  }
+  const before=drill[step-1]||[], goal=drill[step];
+  const lost=before.some(k=>goal.includes(k)&&!held.has(k));
+  const extra=Array.from(held).some(k=>!before.includes(k)&&!goal.includes(k));
+  if(lost||extra||unexpected){
+    step=0;retry=held.size>0;
+    id("warning").textContent=lost?"需要保留的键提前松开了。全松后从头试。":"有额外按键。全松后重新开始。";
+  }else if(goal.length===held.size && goal.every(k=>held.has(k))){
+    step++;
+    passed=step===drill.length;
+  }
+}
+function targets(){
+  if(drills[mode.value])return drills[mode.value][step]||[];
+  const rows=mode.value==="pair"?layouts.slice(0,2):layouts;
+  const idx=({free:[],pair:[4],attack:[4],jump:[5],guard:[3,6],diag:[1,3]})[mode.value];
+  return rows.flatMap(row=>idx.map(i=>keycode(row[i])));
+}
+function draw(){
+  const wanted=targets();
+  const missing=wanted.filter(k=>!held.has(k));
+  const extra=Array.from(held).filter(k=>!wanted.includes(k));
+  const names=keys=>keys.map(k=>caps.get(k).textContent).join("  ");
+  if(!drills[mode.value] && active && wanted.length && !missing.length && !extra.length)passed=true;
+  for(const [code,cap] of caps){
+    cap.classList.toggle("on",held.has(code));
+    cap.classList.toggle("target",wanted.includes(code));
+  }
+  peak=Math.max(peak,held.size);
+  id("now").textContent=held.size;
+  id("peak").textContent=peak;
+  id("state").textContent=!active?"等待开始":passed?"此组合已通过":"检测中";
+  id("hint").textContent=!wanted.length?"试按任意预设键，观察对应席位。":
+    !active?"目标键　"+names(wanted):
+    extra.length?"请先松开　"+names(extra):
+    passed?"已同时收到　"+names(wanted):
+    "还需按住　"+names(missing);
+  const drill=drills[mode.value];
+  if(drill){
+    const title=guidance[mode.value];
+    id("state").textContent=!active?"等待开始":passed?"动作顺序已通过":retry?"全松后重试":"第 "+(step+1)+" / "+drill.length+" 步";
+    id("hint").textContent=!active||passed?title:retry?"先松开所有键":
+      wanted.length===0?"全部松开":"本步保持　"+names(wanted)+(extra.length?"　松开 "+names(extra):"");
+  }
+  id("begin").textContent=active?"停止检测":"开始检测";
+  deck.classList.toggle("live",active);
+}
+function reset(ready){
+  active=ready;
+  held.clear(); passed=false; peak=0;step=0;retry=false;
+  id("warning").textContent="";
+  draw();
+}
+deck.addEventListener("focus",()=>reset(true));
+deck.addEventListener("blur",()=>reset(false));
+window.addEventListener("blur",()=>{if(document.activeElement===deck)deck.blur();reset(false)});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){deck.blur();reset(false)}});
+mode.addEventListener("change",()=>{deck.blur();reset(false)});
+id("begin").addEventListener("mousedown",e=>e.preventDefault());
+id("begin").addEventListener("click",()=>{if(active)deck.blur();else deck.focus()});
+deck.addEventListener("keydown",e=>{
+  if(!active || e.isComposing || e.ctrlKey || e.altKey || e.metaKey)return;
+  if(e.repeat){if(caps.has(e.code)||reserved[e.code])e.preventDefault();return}
+  if(e.code==="Escape"){deck.blur();return}
+  if(reserved[e.code]){
+    e.preventDefault();advance(true);draw();
+    id("warning").textContent="这个键在本机可能触发 "+reserved[e.code]+"，请勿分给其他玩家。";
+    return;
+  }
+  if(!caps.has(e.code))return;
+  e.preventDefault();
+  id("warning").textContent="";
+  held.add(e.code);advance();draw();
+});
+deck.addEventListener("keyup",e=>{if(held.delete(e.code)){advance();draw()}});
+draw();
+</script>
+</html>

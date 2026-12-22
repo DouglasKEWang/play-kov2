@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Nebula text layouts keep their original line endings on every platform.
+skills/play-kov2/assets/*.key -text whitespace=cr-at-eol,blank-at-eol,blank-at-eof,space-before-tab
