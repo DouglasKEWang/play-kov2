@@ -1,0 +1,194 @@
+"""Inventory and route regressions for one to four local players."""
+from collections import Counter
+import itertools
+import unittest
+
+import equipment
+import team
+
+
+class Equipment(unittest.TestCase):
+    roster = ["孔明", "血赵云", "黄忠", "张飞"]
+    gear = ["1:火扇:明光铠", "2:梨花枪:锁子甲", "3:初始:无甲", "4:初始:踏云天衣"]
+
+    def plan(self, *items, needs=(), **kwargs):
+        return team.recommend(self.roster, gear=self.gear, ground=items, needs=needs, **kwargs)["equipment"]
+
+    def test_armor_count(self):
+        self.assertEqual(len(equipment.ARMOR) - 1, 18)
+
+    def test_known_duo_can_leave_a_drop(self):
+        k = team.recommend(self.roster[:2], gear=self.gear[:2], ground=["反刃甲"])["equipment"]
+        self.assertEqual(k["armor_moves"], [])
+        self.assertEqual(k["remaining_armor"], ["反刃甲"])
+
+    def test_one_piece_three_claims(self):
+        k = self.plan("反刃甲", needs=["2:反伤", "4:跳跃"])
+        self.assertEqual([(e["seat"], e["take"]) for e in k["armor_moves"]],
+                         [(2, "反刃甲"), (3, "锁子甲")])
+        self.assertEqual(k["armor_moves"][0]["lose"], ["防火"])
+        self.assertEqual(k["armor_moves"][0]["change"], -3)
+        self.assertEqual(k["roster"][3]["planned_armor"], "踏云天衣")
+
+    def test_no_need_or_keep(self):
+        k = self.plan("反刃甲", needs=["2:反伤", "2:保甲", "4:跳跃"])
+        self.assertEqual([e["seat"] for e in k["armor_moves"]], [3])
+        self.assertIn("反伤", "".join(k["warnings"]))
+        self.assertEqual(self.plan("明光铠")["armor_moves"][0]["seat"], 3)
+
+    def test_transfer_to_empty_slot(self):
+        k = self.plan("明光铠", needs=["2:前排"])
+        self.assertEqual([m["seat"] for m in k["armor_moves"]], [2, 3])
+
+    def test_preserve_jump(self):
+        k = self.plan("蛮王藤甲", needs=["4:跳跃", "4:防雷", "1:保甲", "2:保甲", "3:保甲"])
+        self.assertFalse(k["armor_moves"])
+        self.assertEqual(k["remaining_armor"], ["蛮王藤甲"])
+
+    def test_ordered_weapon_routes(self):
+        for loot in (["真方天画戟", "红樱梨花枪"], ["红缨梨花枪", "真方天画戟"]):
+            k = self.plan(*loot, needs=["2:朱雀"])
+            self.assertEqual(next(m for m in k["weapon_moves"] if m["item"] == "真·方天画戟")["seat"], 4)
+        k = self.plan("真方天画戟", needs=["2:朱雀"], halberd_seat=2)
+        self.assertIn("备用", k["weapon_moves"][0]["action"])
+
+    def test_conflict_for_one_weapon(self):
+        k = team.recommend(["血赵云", "关羽", "张飞"], seats=[1, 3, 4],
+                           gear=["1:梨花枪:无甲", "3:初始:锁子甲", "4:初始:踏云天衣"],
+                           ground=["方天画戟"], needs=["1:朱雀", "4:破障"])["equipment"]
+        self.assertEqual(k["weapon_moves"][0]["seat"], 4)
+
+    def test_repeated_drop(self):
+        k = self.plan("锁子甲", "锁子甲", needs=["4:跳跃"])
+        self.assertEqual(len(k["armor_moves"]), 1)
+        self.assertEqual(k["remaining_armor"], ["锁子甲"])
+
+    def test_unknown_is_not_empty(self):
+        k = team.recommend(self.roster, gear=self.gear[:-1],
+                           ground=["反刃甲", "真方天画戟"])["equipment"]
+        self.assertFalse(k["armor_ready"] or k["weapon_ready"])
+        self.assertEqual(len(k["warnings"]), 2)
+        self.assertFalse(k["weapon_moves"] or k["armor_moves"])
+        self.assertIsNone(k["roster"][-1]["defense"])
+
+    def test_choose_room_by_current_gear(self):
+        cases = [("初始", "祝融神火弓", "left"), ("青龙偃月刀", "初始", "right")]
+        for blade, bow, option in cases:
+            k = team.recommend(["关羽", "黄忠"], gear=[f"1:{blade}:无甲", f"2:{bow}:无甲"],
+                               side="wei", white="dam")
+            self.assertEqual(k["selections"]["fifth"], option)
+        override = team.recommend(["关羽", "黄忠"], ["凤翔烈阳刀"], side="wei", white="dam",
+                                  gear=["1:青龙偃月刀:无甲", "2:初始:无甲"])
+        self.assertEqual(override["selections"]["fifth"], "left")
+
+    def test_opt_in_relay(self):
+        squad = ["孔明", "血赵云", "黄忠", "张飞"]
+        gear = ["1:初始:无甲", "2:初始:无甲", "3:初始:青铜甲", "4:初始:无甲"]
+        args = dict(gear=gear, needs=["4:前排"])
+        self.assertFalse(team.recommend(squad, **args)["equipment"]["armor_moves"])
+        res = team.recommend(squad, **args, handoff=True)
+        m = res["equipment"]["armor_moves"]
+        self.assertEqual([(x["seat"], x["take"], x["release"]) for x in m],
+                         [(3, None, "青铜甲"), (4, "青铜甲", None)])
+        self.assertTrue(m[0]["drop_only"])
+        self.assertIn("Start", team.human(res))
+        res = team.recommend(squad, **args, handoff=True, ground=["青铜甲"])
+        self.assertEqual(len(res["equipment"]["armor_moves"]), 1)
+        self.assertEqual(res["equipment"]["armor_moves"][0]["seat"], 4)
+
+    def test_relay_priority_and_keep(self):
+        args = dict(team=self.roster[:3],
+                    gear=["1:火扇:反刃甲", "2:梨花枪:明光铠", "3:初始:无甲"],
+                    handoff=True)
+        swap = team.recommend(**args, needs=["1:防火", "2:反伤"])["equipment"]
+        self.assertEqual([r["planned_armor"] for r in swap["roster"]], ["明光铠", "反刃甲", "无甲"])
+        even = team.recommend(**args, needs=["1:防火", "2:保甲"])["equipment"]
+        self.assertFalse(even["armor_moves"])
+        held = team.recommend(**args, needs=["1:反伤", "2:防火", "3:前排"])["equipment"]
+        self.assertFalse(held["armor_moves"])
+
+    def test_weapon_capacity_and_goals(self):
+        k = self.plan("真方天画戟", space=["4:0", "2:1"], needs=["2:朱雀"])
+        self.assertEqual(k["weapon_moves"][0]["seat"], 2)
+        self.assertIn("备用", k["weapon_moves"][0]["action"])
+        self.assertIsNone(self.plan("真方天画戟", space=["4:0","2:0"])["weapon_moves"][0]["seat"])
+        k = team.recommend(["张飞"], goals=["真·方天画戟"], gear=["1:初始:无甲"],
+                           ground=["丈八蛇矛", "真方天画戟"])["equipment"]
+        self.assertEqual([(m["item"], m["seat"]) for m in k["weapon_moves"]],
+                         [("真·方天画戟", 1), ("丈八蛇矛", None)])
+        k = team.recommend(["关羽", "张飞", "血赵云"], gear=["1:初始:无甲", "2:初始:无甲", "3:初始:无甲"],
+                           ground=["真方天画戟", "红缨梨花枪", "丈八蛇矛"], goals=["真·方天画戟"],
+                           needs=["2:破障", "3:朱雀"])["equipment"]
+        self.assertEqual([r["seat"] for r in k["weapon_moves"]], [1, 2, 3])
+
+    def test_equipped_goal_does_not_force_detour(self):
+        k = team.recommend(["孔明", "黄忠"], ["天罡劈水扇", "天火双煞弓"],
+                           gear=["1:冰扇:无甲", "2:初始:无甲"])
+        self.assertEqual(k["selections"]["fifth"], "right")
+        self.assertEqual(k["fulfilled"], ["天罡劈水扇"])
+        self.assertFalse(k["missed"])
+        self.assertNotIn("天罡劈水扇", [row["item"] for row in k["jobs"]])
+
+    def test_current_drop_supersedes_route_job(self):
+        item = "真·方天画戟"
+        k = team.recommend(self.roster, [item], gear=self.gear, ground=[item],
+                           space=["4:0", "2:1"], needs=["2:朱雀"])
+        self.assertEqual(k["pending"], [item])
+        self.assertEqual(set(k["fulfilled"]), {"五火神焰扇", "红缨梨花枪"})
+        self.assertFalse(k["missed"])
+        self.assertEqual(k["equipment"]["weapon_moves"][0]["seat"], 2)
+        self.assertNotIn(item, [row["item"] for row in k["jobs"]])
+        self.assertNotIn("按目标头像", team.human(k))
+        self.assertFalse(any(item in row["purpose"] for row in k["supplies"]["reserves"]))
+
+    def test_pending_is_not_equipped_or_a_reason_to_detour(self):
+        for gear in (self.gear, self.gear[:-1]):
+            k = team.recommend(self.roster, ["天罡劈水扇", "天火双煞弓"], gear=gear,
+                               ground=["冰扇"], space=["1:0"])
+            self.assertEqual(k["pending"], ["天罡劈水扇"])
+            self.assertFalse(k["missed"])
+            self.assertNotIn("天罡劈水扇", k["fulfilled"])
+            self.assertFalse(any(m["seat"] for m in k["equipment"]["weapon_moves"]))
+            self.assertEqual(k["selections"]["fifth"], "right")
+            self.assertIn("地上待确认", team.human(k))
+
+    def test_team_halberd_goal_and_personal_goal(self):
+        item = "真·方天画戟"
+        gear = ["1:真方天画戟:无甲", "3:初始:无甲"]
+        k = team.recommend(["血赵云", "张飞"], [item], seats=[1, 3], gear=gear)
+        self.assertEqual(k["fulfilled"], [item])
+        self.assertNotIn(item, [row["item"] for row in k["jobs"]])
+        k = team.recommend(["血赵云", "张飞"], [item], seats=[1, 3], gear=gear, halberd_seat=3)
+        self.assertNotIn(item, k["fulfilled"])
+        self.assertNotIn(item, [row["item"] for row in k["jobs"]])
+        self.assertEqual(k["held_elsewhere"], {item: 1})
+        self.assertIn("指定给 3P", team.human(k))
+
+    def test_reject_invalid_inputs(self):
+        for kw in [{"gear": ["2:初始:无甲"]}, {"gear": ["1:梨花枪:明光铠"]},
+                   {"gear": ["1:长剑:乱码"]}, {"gear": ["1:长剑:明光铠"] * 2},
+                   {"space": ["1:9"]}, {"space": ["2:0"]}, {"space": ["1:2", "1:1"]},
+                   {"needs": ["1:朱雀"]}, {"needs": ["1:随意"]},
+                   {"ground": ["无甲"]}, {"ground": ["反刃甲"] * 9}]:
+            with self.assertRaises(ValueError):
+                team.recommend(["孔明"], **kw)
+
+    def test_conservation_and_no_imaginary_swaps(self):
+        for loot in itertools.combinations_with_replacement(
+                ["反刃甲", "明光铠", "锁子甲", "蛮王藤甲", "天师道袍", "张鲁战袍"], 3):
+            k = self.plan(*loot, needs=["2:反伤", "3:防偷", "4:跳跃"])
+            pool = Counter(loot)
+            worn = {p["seat"]: p["armor"] for p in k["roster"]}
+            for step in k["armor_moves"]:
+                self.assertGreater(pool[step["take"]], 0)
+                pool[step["take"]] -= 1
+                if step["release"]:
+                    self.assertEqual(worn[step["seat"]], step["release"])
+                    pool[step["release"]] += 1
+                worn[step["seat"]] = step["take"]
+            self.assertEqual(+pool, Counter(k["remaining_armor"]))
+            self.assertEqual(list(worn.values()), [p["planned_armor"] for p in k["roster"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

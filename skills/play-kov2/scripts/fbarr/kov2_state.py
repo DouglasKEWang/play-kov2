@@ -1,0 +1,1082 @@
+"""KOV2 Plus VM204XX: decode a CPU-order PGM work RAM snapshot, no writes."""
+import struct
+
+
+# Character numbers were checked on individual 1P starts, not inferred from colors.
+CHARACTERS = (
+    "关羽", "张飞", "赵云", "黄忠", "马超", "孔明", "貂蝉", "庞统", "孙权",
+    "逆关羽", "莽张飞", "血赵云", "猛黄忠", "锦马超", "智孔明", "伪貂蝉", "隐庞统", "霸孙权",
+)
+
+def _sprites(ram):
+    """PGM source words are stored big-endian here, with no record padding."""
+    for index in range(256):
+        x, y, attr, low, size = struct.unpack_from(">5H", ram, index * 10)
+        if (size & 0x7FFF) == 0:
+            break
+        yield [
+            ((x & 0x7FF) ^ 0x400) - 0x400,
+            ((y & 0x3FF) ^ 0x200) - 0x200,
+            ((size >> 9) & 63) * 16, size & 511,
+            (attr >> 8) & 31, (attr >> 13) & 3, ((attr & 127) << 16) | low,
+        ]
+
+
+def _hit_labels(rows):
+    """Match adjacent ones, optional tens, then HIT in draw order."""
+    labels = []
+    for i, (x, y, width, height, palette, flip, shape) in enumerate(rows):
+        if (shape, width, height, palette, flip) != (0x567E08, 32, 9, 8, 0):
+            continue
+        if not i or not (12 <= x < 448 and 2 <= y < 224):
+            continue
+        count = 2 if rows[i-1][0] == x - 24 else 1
+        if i < count or x < 12 * count:
+            continue
+        value = 0
+        for j in range(count):
+            row = rows[i - count + j]
+            if row[:6] != [x - 12*(j+1), y - 2, 16, 11, 8, 0]:
+                break
+            digit, remainder = divmod(row[-1] - 0x567D72, 15)
+            if remainder or not 0 <= digit <= 9:
+                break
+            value += digit * 10**j
+        else:
+            if value < (10 if count == 2 else 2):
+                continue
+            left = rows[i-1]
+            if i > count:
+                prev = rows[i-count-1]
+                if prev[1:6] == left[1:6] and 0 < left[0] - prev[0] <= 16:
+                    continue  # Additional or displaced digit, do not truncate.
+            label = {"xy": left[:2], "value": value}
+            if label not in labels:
+                labels.append(label)
+    return labels
+
+
+def _item_candidates(ram, seat, group=0):
+    """The live slot count excludes the stale tail after an item is consumed."""
+    first = 0x114D4 + seat * 0x12E + 32 * group
+    used = ram[0x11534 + seat * 0x12E + group]
+    if used > 8:
+        return
+    seen = set()
+    for slot in range(used):
+        item, count, _ = struct.unpack_from(">HBB", ram, first + 4 * slot)
+        if (item >> 8) == 2 and count and item not in seen:
+            seen.add(item)
+            yield {"slot": slot + 1, "id": f"0x{item:04X}", "count": count}
+
+
+# Confirmed from M204 player gauges and visible inventory digits.
+# Missing, duplicated or uncalibrated glyphs deliberately stay unknown.
+HUD_DIGITS = {0x564EDA: 0, 0x564EE6: 1, 0x564EF2: 2, 0x564EFE: 3,
+              0x564F0A: 4, 0x564F16: 5}
+ITEM_DIGITS = {**HUD_DIGITS, 0x564F22: 6, 0x564F2E: 7}
+HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
+             (5, 0x5629A6): "0x022B", (7, 0x562F46): "0x021B",
+             (8, 0x562FFA): "0x0220", (7, 0x562FB2): "0x021E",
+             (6, 0x56283E): "0x0230", (7, 0x56323A): "0x023A",
+             (7, 0x5632A6): "0x0223", (7, 0x5629EE): "0x022D",
+             (4, 0x562AEA): "0x0243", (7, 0x562AC6): "0x0242",
+             (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
+             (5, 0x563336): "0x0227",
+             (6, 0x5628AA): "0x0233", (8, 0x562E6E): "0x0215",
+             (6, 0x563312): "0x0226", (4, 0x562A5A): "0x025C",
+             (8, 0x562FD6): "0x021F", (6, 0x562EDA): "0x0218"}
+# The key is (palette, graphics index, width, height), verified before/after pickup.
+BAG_DROPS = {
+    (5, 0x5E0043, 16, 11): "0x022B",
+    (7, 0x5E006A, 16, 10): "0x022D",
+    (7, 0x5E1B02, 32, 21): "0x021B",
+    (6, 0x56283E, 32, 16): "0x0230",
+    (6, 0x5628AA, 32, 16): "0x0233",
+    (8, 0x5E1A5B, 32, 17): "0x0215",
+    (7, 0x5E002D, 32, 9): "0x022A",
+    (6, 0x5E0078, 48, 15): "0x0269",
+    (7, 0x5E00A9, 48, 14): "0x026A",
+    (5, 0x5E00A9, 48, 14): "0x0277",
+    (8, 0x5E053F, 32, 22): "0x0220",
+    (7, 0x5E04C5, 32, 30): "0x021E",
+    (7, 0x5E00D7, 48, 15): "0x026B",
+    (7, 0x5E031C, 32, 11): "0x023A",
+    (7, 0x5E037D, 32, 14): "0x0223",
+    (6, 0x5E03DD, 32, 14): "0x0226",
+    (5, 0x5E03FD, 32, 14): "0x0227",
+    (7, 0x5E0052, 32, 10): "0x022C",
+    (4, 0x5E0FF6, 96, 52): "0x0243",
+    (4, 0x5E1132, 80, 65): "0x025C",
+    (6, 0x5E05C3, 80, 16): "0x0248",
+    (4, 0x5E08A9, 48, 19): "0x024C",
+    (7, 0x5E0EBA, 96, 52): "0x0242",
+    (8, 0x5E0505, 32, 27): "0x021F",
+    (6, 0x5E1A81, 48, 14): "0x0218",
+}
+FOOD_DROPS = {(6, 0x587498, 16, 9): ("rice_ball", 16),
+              (6, 0x5874E2, 48, 21): ("meat_skewer", 20),
+              (7, 0x5876EC, 32, 16): ("food", 24), (7, 0x587710, 32, 26): ("food", 24),
+              (7, 0x587748, 32, 25): ("food", 24), (7, 0x58777E, 32, 24): ("food", 24),
+              (31, 0x5877B2, 32, 25): ("food", 24)}
+SCORE_DROPS = {(7, 0x5879D1, 48, 16): 8000, (7, 0x587A49, 64, 16): 30000,
+               (5, 0x587A8D, 48, 8): 60000, (6, 0x587AA9, 32, 10): 80000,
+               (7, 0x587A05, 64, 16): 15000,
+               (31, 0x587AA9, 32, 10): 80000, (31, 0x587A49, 64, 16): 30000}
+FIRE_SHAPES = {0x73FBEA, 0x73FFFE, 0x740412, 0x740826, 0x740C3A, 0x74104E}
+FIRE_POINTS = {(104, 200): "left", (304, 200): "right",
+               (204, 160): "upper", (204, 240): "lower"}
+CHEST_SHAPES = {(0x779F93, 48, 25): "wood", (0x77A1AA, 48, 22): "silver",
+                (0x779E43, 64, 32): "large"}
+CHEST_LAYOUTS = {
+    (2, 8): {(106, 196): "wood", (111, 240): "wood", (394, 194): "silver", (255, 200): "large"},
+    (3, 0): {(736, 193): "wood", (1051, 196): "large"},
+    (3, 5): {(792, 120): "wood"},
+    (3, 6): {(504, 170): "wood", (704, 220): "wood", (720, 220): "wood",
+             (744, 186): "wood", (775, 183): "large"},
+}
+WELL_BOXES = {0x17C6C: "gate", 0x17C80: "stream_1", 0x17C94: "stream_2", 0x17CA8: "stream_3"}
+REFUGE_CART = {
+    (0x73953F, 176, 55, 774): "intact",
+    (0x739C57, 176, 55, 774): "damaged",
+    (0x739EB8, 176, 54, 774): "damaged",
+    (0x73A10E, 192, 53, 781): "damaged",
+    (0x73A38E, 192, 48, 780): "broken",
+}
+# Calibrated intact rams, excluding the impact and wreck animations.
+ROAD_RAMS = {(0x780330, 192, 73, 9), (0x7806A0, 192, 74, 9), (0x780A1C, 192, 73, 9),
+             (0x781E31, 288, 73, 11), (0x782357, 288, 76, 11), (0x7828B3, 288, 74, 11)}
+HIGHLIGHTED_ICONS = {
+    0x563DFE: "0x022A", 0x563E26: "0x022B", 0x563E4E: "0x022C", 0x563E76: "0x022D",
+    0x564466: "0x021B", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
+    0x5643EE: "0x0218", 0x56489E: "0x0226", 0x564056: "0x0248",
+    0x5648C6: "0x0227", 0x564826: "0x0223", 0x563D0E: "0x0233", 0x564376: "0x0215", 0x564506: "0x021F",
+    0x563EEE: "0x025C", 0x563F8E: "0x0243", 0x563F66: "0x0242", 0x5640F6: "0x024C",
+}
+
+
+ARMOR_HIGHLIGHTS = {(7, 0x5645CE): "0x026A", (7, 0x5645F6): "0x026B",
+                    (5, 0x5645CE): "0x0277", (6, 0x5645A6): "0x0269"}
+
+
+def _hud_match(ram, pos, queue, rows, *, icon=False, item_count=False):
+    entry = ram[pos:pos + 10]
+    index = queue.get(entry)
+    if index is not None:
+        x, y, w, h, palette, flip, shape = rows[index]
+        if flip or not (0 <= x < 448 and 0 <= y < 224):
+            return None
+        if icon and (w, h) == (32, 16):
+            return HUD_ICONS.get((palette, shape))
+        if not icon and (w, h, palette) == (16, 8, 5):
+            return (ITEM_DIGITS if item_count else HUD_DIGITS).get(shape)
+    return None
+
+
+def _panel(ram, seat, queue, rows):
+    """An inventory or armor overlay changes what ordinary buttons do."""
+    offset = 0x12E * seat
+    opened, mode = ram[0x114CA + offset:0x114CC + offset]
+    start = 0x1153C + offset
+    index = queue.get(ram[start:start + 10])
+    if opened != 1 or index is None:
+        return None
+    x, y, width, height, palette, flip, shape = rows[index]
+    weapon = palette == 4 and shape in (0x562AEA, 0x563F8E, 0x562C2E, 0x5640F6, 0x562A5A, 0x563EEE)
+    if ((width, height) not in ((32, 16), (32, 18)) or flip
+            or (palette not in (5, 6, 7, 8) and not weapon)):
+        return None
+    if not (0 <= x < 448 and 0 <= y < 224):
+        return None
+    return {0: "items", 2: "armor"}.get(mode, "unknown")
+
+
+def _panel_slots(ram, seat, panel, items, gear, queue, rows):
+    """Only use calibrated menu layouts whose icons share the same inferred center."""
+    if panel not in ("items", "armor"):
+        return []
+    offset = 0x12E * seat
+    group, contents = (0, items) if panel == "items" else (2, gear)
+    count = ram[0x11534 + offset + group]
+    directions = {1: (5,), 2: (4, 6), 3: (8, 4, 6),
+                  5: (8, 9, 6, 4, 7), 6: (8, 9, 6, 4, 7, 2),
+                  7: (8, 9, 6, 3, 1, 4, 7), 8: (8, 9, 6, 3, 2, 1, 4, 7)}.get(count)
+    selected = ram[0x114D0 + offset + group]
+    if not directions or len(contents) != count or selected >= count:
+        return []
+    result, centers = [], set()
+    for i, (direction, item) in enumerate(zip(directions, contents)):
+        pos = 0x1153C + offset + i*10
+        idx = queue.get(ram[pos:pos+10])
+        if idx is None:
+            return []
+        x, y, width, height, pal, flip, shape = rows[idx]
+        chosen = i == selected
+        if flip or width != 32 or height != (18 if chosen else 16):
+            return []
+        if panel == "armor" and chosen:
+            code = ARMOR_HIGHLIGHTS.get((pal, shape))
+        else:
+            code = HIGHLIGHTED_ICONS.get(shape) if chosen else HUD_ICONS.get((pal, shape))
+        if code != item["id"] or (code in ("0x0243", "0x024C", "0x025C") and pal != 4):
+            return []
+        # The highlighted icon is shifted five pixels left and one pixel up.
+        dy, dx = divmod(direction - 1, 3)
+        centers.add((x + 5*chosen - 28*(dx-1), y + chosen + 22*(dy-1)))
+        result.append(dict(item, selected=chosen, direction=direction if count > 1 else None))
+    return result if len(centers) == 1 else []
+
+
+# Blood Zhao Yun's starting spear and the true halberd share an appearance tag.
+# Only matched weapon-tip graphics distinguish the halberd in these poses.
+HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
+                (0x0C1BD6, 144, 28), (0x0C1E56, 80, 24)}
+
+
+def _weapon_id_hint(ram, seat, character, items, queue, rows):
+    """Cross-check the appearance record against the spare weapon in the bag."""
+    if (character, seat) not in ((11, 0), (11, 1), (5, 0)):
+        return None
+    tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
+    if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
+        return None
+    if ram[0x11534 + 0x12E*seat] != len(items):
+        return None
+    if character == 5:
+        spares = [it["id"] for it in items if it["id"] in ("0x0248", "0x024C")]
+        # The fan stays equipped after the starting sword is discarded.
+        if tag == 0x3874C0 and spares in ([], ["0x0248"]):
+            return "0x024C"
+        if tag == 0x387440 and spares == ["0x024C"]:
+            return "0x0248"
+        return None
+    weapons = {it["id"] for it in items if it["id"] in ("0x0242", "0x0243", "0x025C")}
+    if tag == 0x38B100 and "0x0243" not in weapons:
+        return "0x0243"
+    if tag == 0x38B0C0 and weapons == {"0x0243"}:
+        pos = 0x15758 + seat*100
+        idx = queue.get(ram[pos:pos+10])
+        if idx is not None:
+            _, _, width, height, palette, _, shape = rows[idx]
+            if seat == 1 and palette == seat and (shape, width, height) in HALBERD_TIPS:
+                return "0x025C"
+        # Once the halberd is obtainable a missing tip is ambiguous.
+        chapter = ram[0x13AD1]
+        section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+        if chapter in (1, 2) or (chapter == 3 and section < 6):
+            return "0x0242"
+    return None
+
+
+def _seat_candidates(ram, rows, queue):
+    """Tentative M204 mapping. Drop stale or ambiguous records instead of guessing."""
+    # Four body drawing blocks, ten sprite descriptors per block.
+    first = [ram[p:p + 10] for p in range(0x1574E, 0x158DE, 100)]
+    for seat, entry in enumerate(first):
+        index = queue.get(entry)
+        if first.count(entry) != 1 or index is None:
+            yield None
+            continue
+        if not rows[index][2] or not rows[index][3]:
+            yield None
+            continue
+        # 68000 high word first, as returned by the PGM bridge.
+        base = 0x13DD4 + seat * 0x406
+        high, low = struct.unpack_from(">HH", ram, base + 10)
+        status, seat_id, character = ram[base:base + 3]
+        if status != 2 or seat_id != seat or character >= len(CHARACTERS):
+            character = None
+        items = list(_item_candidates(ram, seat))
+        gear = list(_item_candidates(ram, seat, group=2))
+        panel = _panel(ram, seat, queue, rows)
+        icon = 0x115DA + 0x12E * seat
+        code = _hud_match(ram, icon, queue, rows, icon=True)
+        count = _hud_match(ram, icon + 10, queue, rows, item_count=True)
+        selected = ram[0x114D0 + 0x12E * seat] + 1
+        form = None
+        if count == 0 and 1 <= selected <= ram[0x11534 + 0x12E * seat] <= 8:
+            slot = 0x114D4 + 0x12E * seat + 4 * (selected - 1)
+            spent = ram[slot:slot+3]
+            body = rows[index][-1] >> 16
+            if code == "0x023A" and body in (0x24, 0x25, 0x26) and spent == b"\x02\x3a\x00":
+                form = "曹仁"
+            elif seat == 0 and character == 5:
+                # A used seal has a different icon during the timed form.
+                used = queue.get(ram[icon:icon+10])
+                tag = struct.unpack_from(">I", ram, 0xDB86)[0]
+                if used is not None and tuple(rows[used][2:6]) == (32, 16, 7, 0):
+                    badge = rows[used][-1]
+                    if (spent == b"\x02\x30\x00" and body in (0x28, 0x29)
+                            and tag == 0x38B780 and badge == 0x563702):
+                        form = "夏侯惇"
+                    elif (spent == b"\x02\x33\x00" and body in (0x2E, 0x2F)
+                          and tag == 0x38B840 and badge == 0x56376E):
+                        form = "张郃"
+        if not any(it["slot"] == selected and it["id"] == code and it["count"] == count
+                   for it in items):
+            code, selected = None, None
+        yield {"score": (high << 16) | low, "sprite_index": index, "xywh": rows[index][:4],
+               "character_id": character,
+               "character_name": CHARACTERS[character] if character is not None else None,
+               "form_hint": form, "lives_with_current": ram[base + 5],
+               "weapon_id_hint": _weapon_id_hint(ram, seat, character, items, queue, rows),
+               "gauge_full": _hud_match(ram, 0x15CB8 + 10 * seat, queue, rows),
+               "hud_item_count": count, "hud_item_id": code,
+               "selected_slot": selected, "item_candidates": items,
+               "equipment_candidates": gear, "open_panel": panel,
+               "panel_slots": _panel_slots(ram, seat, panel, items, gear, queue, rows)}
+
+
+def _bar(ram, bitmap, tail, origin, width):
+    """Validate the moving end of a HUD bar. Never dereference the drawing address."""
+    end = struct.unpack_from(">I", ram, bitmap)[0]
+    remainder = ram[tail]
+    filled = (end - origin) * 2 + remainder
+    if end >= origin and end % 4 == 0 and remainder <= 8 and 0 <= filled <= width:
+        return filled
+    return None
+
+
+def _vitals(ram, seat):
+    # The lower two seats occupy the left and right ends of the bottom row.
+    origins = (0x904214, 0x90428C, 0x905914, 0x90598C)
+    if seat >= len(origins):
+        return {"hp_pixels": None, "hp_width": None, "gauge_pixels": None}
+    p = 0x14014 + 0x406 * seat
+    width = ram[0x13DDA + 0x406 * seat]
+    hp = _bar(ram, p + 2, p, origins[seat], width) if 0 < width <= 128 else None
+    gauge = ram[0x15D20 + 0x80 * seat]
+    return {"hp_pixels": hp, "hp_width": width if hp is not None else None,
+            "gauge_pixels": gauge if gauge <= 64 else None}
+
+
+def _boss(ram, chapter):
+    # The result register lingers after the HUD disappears. Require two flags,
+    # an observed stage/layout pair and independent bar geometry.
+    allowed_counts = (1, 2) if chapter == 3 else (1,)
+    if ram[0x11082] != 2 or ram[0x17100] not in allowed_counts:
+        return None
+    total, active, hp = struct.unpack_from(">BBH", ram, 0x1124C)
+    capacity = total * 352
+    if chapter == 1 and (active, total) == (1, 1):
+        name = "夏侯惇"
+        # The lower player row moves the boss panel in the 1P + 3P sample.
+        origins = (0x90592C, 0x90542C) if ram[0x13DDA + 2 * 0x406] else (0x90592C,)
+    elif (chapter == 1 and total == 2 and active in (1, 2)
+          and sum(bool(ram[0x13DDA + seat*0x406]) for seat in range(4)) >= 3
+          and (ram[0x16E21] & 0x7F) in (0x28, 0x29)):
+        # The three- and four-player layout adds half a row to the full row.
+        name = "夏侯惇"
+        capacity = 352 + 176
+        origins = (0x90542C if active == 1 else 0x90552C,)
+    elif (chapter, ram[0x13AD0]) == (2, 2) and total == 2 and active in (1, 2):
+        name = "曹仁"
+        origins = (0x90592C if active == 1 else 0x905A2C,)
+    elif ((chapter, ram[0x13AD0]) == (3, 1) and total == 2 and active in (1, 2)
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5, 6, 7)
+          and (ram[0x16E21] & 0x7F) in (0x2E, 0x2F) and (ram[0x17121] & 0x7F) == 0x30):
+        # After the well, match the first enemy's body and shadow graphics groups.
+        name = "张郃"
+        origins = (0x90592C if active == 1 else 0x905A2C,)
+    else:
+        return None
+    part = hp - (active - 1) * 352
+    if hp > capacity or not any(_bar(ram, 0x11088, 0x11084, o, 352) == part for o in origins):
+        return None
+    return {"name": name, "hp_pixels": hp, "hp_width": capacity, "slot": None}
+
+
+def _second_boss(ram, chapter, phase):
+    """Meng Huo's independent upper panel after the well."""
+    section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+    # After Zhang He withdraws, Meng Huo retains the upper bar and second slot.
+    alone = section in (7, 8) and ram[0x11082] == 0 and ram[0x17100] == 1
+    if ((chapter, phase) != (3, 1) or section not in (5, 6, 7, 8)
+            or (ram[0x17100] != 2 and not alone) or ram[0x11250] != 2):
+        return None
+    total, active, hp = struct.unpack_from(">BBH", ram, 0x1141A)
+    if (total, active) != (1, 1) or _bar(ram, 0x11256, 0x11252, 0x90572C, 352) != hp:
+        return None
+    return {"name": "孟获", "hp_pixels": hp, "hp_width": 352, "slot": None}
+
+
+def _draw_lanes(ram):
+    """Map a drawing descriptor to its sole active ground depth, not the sprite's top."""
+    result = {}
+    for offset in range(0xF902, 0x10000, 16):
+        flags, depth, address = struct.unpack_from(">HhI", ram, offset)
+        if 0x0201 <= flags <= 0x020A and 0x815000 <= address < 0x818000:
+            rel = address - 0x800000
+            result[rel] = depth if rel not in result else None
+    return result
+
+
+def _fire_sites(ram, rows, lanes, queue, cx, cy):
+    """A site keeps its world anchor as the small marker changes to a large flame."""
+    sites = {}
+    for pos in range(0x17C58, 0x17C8A, 10):
+        idx = queue.get(ram[pos:pos+10])
+        depth = lanes.get(pos)
+        if idx is None or depth is None:
+            continue
+        x, y, width, height, palette, _, shape = rows[idx]
+        if (palette, shape, width, height) == (21, 0x73DFFA, 32, 22):
+            dx, dy, burning = 16, 17, False
+        elif (palette, width, height) == (19, 208, 80) and shape in FIRE_SHAPES:
+            dx, dy, burning = 107, 69, True
+        else:
+            continue
+        point = FIRE_POINTS.get((x + cx + dx, depth))
+        if point is None or y + cy + dy != depth:
+            continue
+        on_screen = 0 <= x + dx < 448 and 0 <= y + dy < 224
+        row = {"point": point, "burning": burning, "sprite_index": idx,
+               "world_x": x + cx + dx, "world_y": depth, "position_valid": on_screen,
+               "center_x": x + dx if on_screen else None, "lane_y": y + dy if on_screen else None}
+        sites[point] = row if point not in sites else None
+    return [sites[k] for k in FIRE_POINTS.values() if sites.get(k)]
+
+
+def _marker(idx, wx, wy, cx, cy):
+    valid = 0 <= wx-cx < 448 and 0 <= wy-cy < 224
+    return {"sprite_index": idx, "world_x": wx, "world_y": wy, "position_valid": valid,
+            "center_x": wx-cx if valid else None, "lane_y": wy-cy if valid else None}
+
+
+def _chests(ram, rows, lanes, queue, cx, cy, room):
+    """Closed chests. In the well, separate fixed and drifting chests."""
+    layout = CHEST_LAYOUTS.get(room)
+    if not layout:
+        return []
+    result = []
+    for pos in range(0x17C58, 0x17CB2, 10):
+        idx = queue.get(ram[pos:pos+10])
+        depth = lanes.get(pos)
+        if idx is None or depth is None:
+            continue
+        x, _, width, height, palette, _, shape = rows[idx]
+        wx = x + cx + width // 2
+        kind = CHEST_SHAPES.get((shape, width, height))
+        if palette != 8 or kind is None:
+            continue
+        # Drift lanes vary by attempt. Match the slot, not one sampled Y value.
+        origin = WELL_BOXES.get(pos) if room == (3, 5) and kind == "wood" else None
+        floating = origin is not None and 120 < depth < 256
+        if room == (3, 5) and (not origin or (not floating and origin != "gate")):
+            continue
+        if not floating and layout.get((wx, depth)) != kind:
+            continue
+        entry = dict(_marker(idx, wx, depth, cx, cy), style=kind)
+        if room == (3, 5):
+            entry.update(floating=floating, source=origin)
+        result.append(entry)
+    return result
+
+
+def _well(ram, rows, lanes, queue, cx, cy, phase):
+    """Return only matched markers. An absent water sprite does not prove success."""
+    points = {}
+    for pos, depth in lanes.items():
+        if not 0x17560 <= pos <= 0x17C62 or depth is None:
+            continue
+        idx = queue.get(ram[pos:pos+10])
+        if idx is None:
+            continue
+        x, y, w, h, pal, _, shape = rows[idx]
+        wx = x + cx + w//2
+        key = (wx, depth, pal, w, h)
+        name = None
+        if phase == 1:
+            if key == (1962, 180, 21, 128, 72) and shape == 0x74B1B1:
+                name = "rim"
+            elif key == (1812, 185, 6, 64, 20) and shape in (0x587AF1, 0x587B45):
+                name = "adou"
+            elif key == (1961, 30171, 7, 48, 49) and shape == 0x56819A:
+                # This is a blinking UI arrow. Its sort depth is not a lane.
+                points["entry_arrow"] = {"sprite_index": idx}
+            elif (depth, pal, w, h, shape) == (15000, 7, 32, 12, 0x6983AC) and 0 <= x < 448:
+                points["adou_notice"] = {"sprite_index": idx}
+        elif phase == 5:
+            if key == (749, 145, 21, 176, 156) and shape == 0x7B71C7:
+                # Camera Y can change during the lift. The gate's depth stays fixed.
+                raised = -(y + cy)
+                if 0 <= raised <= 86:
+                    stage = {0: "closed", 86: "raised"}.get(raised, "partial")
+                    points["gate"] = dict(_marker(idx, wx, depth, cx, cy),
+                                          raised_pixels=raised, stage=stage)
+            elif ((depth, pal, w, h) == (143, 19, 112, 80)
+                  and shape in (0x7B5FDF, 0x7B6213, 0x7B6447, 0x7B667B)):
+                name = {360: "left_outlet", 936: "right_outlet"}.get(wx)
+        if name:
+            points[name] = _marker(idx, wx, depth, cx, cy)
+    return points
+
+
+def _road_carts(ram, rows, queue, lanes, cy):
+    """Show visible sprite extent, not the collision box or a safe movement command."""
+    result = []
+    for pos in range(0x17C58, 0x17C80, 10):
+        idx = queue.get(ram[pos:pos+10])
+        depth = lanes.get(pos)
+        if idx is None or depth is None:
+            continue
+        x, y, width, height, pal, flip, shape = rows[idx]
+        line = depth - cy
+        if ((pal, flip) == (8, 1) and x < 448 and x+width > 0 and y < 224 and y+height > 0
+                and (shape, width, height, y+height-line) in ROAD_RAMS):
+            valid = 0 <= line < 224
+            result.append({"sprite_index": idx, "xywh": [x, y, width, height],
+                           "world_y": depth, "lane_y": line if valid else None,
+                           "position_valid": valid})
+    return result
+
+
+def _refuge_cart(ram, rows, queue, lanes, cx, cy):
+    pos = 0x17C58
+    idx = queue.get(ram[pos:pos+10])
+    if idx is None or lanes.get(pos) != 180:
+        return None
+    x, _, width, height, palette, flip, shape = rows[idx]
+    world_x = cx + x + width//2
+    stage = REFUGE_CART.get((shape, width, height, world_x))
+    if not stage or palette != 21 or flip:
+        return None
+    return dict(_marker(idx, world_x, 180, cx, cy), stage=stage)
+
+
+def _dam(ram, rows, queue, lanes, cx, cy):
+    """The gate changes graphic and width when the flood starts."""
+    pos = 0x17C58
+    idx = queue.get(ram[pos:pos + 10])
+    if idx is None or lanes.get(pos) != 134:
+        return None
+    x, y, width, height, palette, flip, shape = rows[idx]
+    stages = {0x745055: 0, 0x745FF9: 1, 0x746F9D: 2, 0x747F41: 3}
+    stage = stages.get(shape)
+    if (stage is None or palette != 20 or flip or y + cy != 17 or
+            abs(x + cx - 1283) > 2 or
+            (width, height) != ((240, 192) if stage == 3 else (320, 200))):
+        return None
+    # Three unrelated HUD colors gain the same blue component during the flash.
+    blue = {ram[p + 1] & 31 for p in (0xBE18, 0xBE1C, 0xBEA4)}
+    return {"stage": stage, "sprite_index": idx, "shape": shape,
+            "xywh": [x, y, width, height], "flash_level": blue.pop() if len(blue) == 1 else None}
+
+
+def _prompt(ram, rows, queue, lanes, chapter, phase, boss):
+    """Detect the dialogue frame and visually distinct A/B rows and vote icons."""
+    panel = a = b = False
+    marks = {"A": 0, "B": 0}
+    for pos, depth in lanes.items():
+        if not (0x17C58 <= pos < 0x17D20 and depth in (30071, 30072)):
+            continue
+        idx = queue.get(ram[pos:pos + 10])
+        if idx is None:
+            continue
+        x, y, width, height, pal, _, shape = rows[idx]
+        if (pal, shape, width, height) == (6, 0x68902C, 352, 93):
+            panel = True
+        elif x == 112 and pal == 4 and width == 32:
+            a |= y in (105, 106) and shape in (0x68982E, 0x68984E)
+            b |= y in (121, 122) and shape in (0x68986C, 0x68988C)
+        elif (pal, shape, width, height) == (4, 0x6898E8, 16, 15):
+            if x in (48, 64) and y in (105, 121):
+                marks["A" if y == 105 else "B"] += 1
+    if not panel:
+        return None, None
+    if not (a and b):
+        return "dialogue", None
+    kind = "choice"
+    if chapter == 1 and boss:
+        kind = "surrender"
+    elif (chapter, phase) == (2, 1):
+        kind = "river_route"
+    return kind, marks
+
+
+def _hit_lanes(ram, rows, queue, lanes, players, cy, labels):
+    """The label retains its launch lane while the player can move away."""
+    if not labels:
+        return []
+    depths = {}
+    for pos, depth in lanes.items():
+        if not 0x17560 <= pos < 0x17880 or depth is None:
+            continue
+        idx = queue.get(ram[pos:pos+10])
+        if idx is None:
+            continue
+        x, y, _, _, palette, _, shape = rows[idx]
+        if palette == 8 and 0x567D72 <= shape <= 0x567E08:
+            key = (x-12, y-2) if shape == 0x567E08 else (x, y)
+            depths.setdefault(key, []).append(depth)
+    result = []
+    for label in labels:
+        x, y = label["xy"]
+        tens = label["value"] >= 10
+        group = depths.get((x, y), [])
+        if tens:
+            group = group + depths.get((x+12, y), [])
+        lane = seat = None
+        if len(group) == (3 if tens else 2) and len(set(group)) == 1:
+            twice = group[0] - label["value"] - 2
+            if not twice % 2 and 0 <= twice // 2 - cy < 224:
+                lane = twice // 2
+                matches = [k for k, p in players.items() if p["lane_y"] == lane - cy]
+                if len(matches) == 1 and all(p["position_valid"] for p in players.values()):
+                    seat = matches[0]
+        result.append({"world_y": lane, "seat_candidate": seat})
+    return result
+
+
+def _timer_hint(ram, players, transition):
+    """Countdown display units, not wall time. Scene changes may jump ahead."""
+    ticks, limit = ram[0x13B16:0x13B18]
+    if transition or limit not in (31, 100) or ticks > limit:
+        return None
+    if not any(p["position_valid"] for p in players.values()):
+        return None
+    return max(0, ticks-1)
+
+
+def _horse_race(ram, rows, transition):
+    """Chapter 4 is already signalled during the preceding two-seat bonus stage."""
+    sky = {(r[0], r[1], r[-1]) for r in rows if r[2:6] == [256, 98, 21, 0] and -98 < r[1] < 0}
+    if not any(shape == 0x6F84A5 and ((x+256, y, 0x6F8AC9) in sky or
+                                      (x-256, y, 0x6F8AC9) in sky) for x, y, shape in sky):
+        return None
+    race = {"stage": "interlude", "time": None, "score": None, "meters": {}, "bonuses": {}}
+    if transition == "scoreboard":
+        race["stage"] = "results"
+        # Match the rolling numeral sprites against the counter, not a presumed payout.
+        for seat in (1, 2):
+            value = struct.unpack_from(">I", ram, 0x1FD84 + 4*(seat-1))[0]
+            text = str(value)
+            if len(text) > 9:
+                continue
+            end = 204 + (seat-1)*224
+            actual = [r for r in rows if end-96 <= r[0] <= end and r[1:6] == [88, 16, 16, 17, 0]]
+            expect = [[end - 12*j, 88, 16, 16, 17, 0, 0x568FFF + 20*int(c)]
+                      for j, c in enumerate(reversed(text))]
+            if sorted(actual) == sorted(expect):
+                race["bonuses"][seat] = value
+        return race
+    for seat in (1, 2):
+        x = 168 + (seat-1)*240
+        icons = [r[-1] for r in rows if r[:6] == [x, 9, 16, 8, 5, 0]]
+        if len(icons) == 1 and icons[0] in HUD_DIGITS:
+            race["meters"][seat] = HUD_DIGITS[icons[0]]
+    if len(race["meters"]) != 2:
+        return race
+    # Temporary mirrors are overwritten during the finish, even while the same
+    # background is visible. Reject stale readings unless all four copies agree.
+    timers = {struct.unpack_from(">H", ram, pos)[0] for pos in (0x1FE6E, 0x1FF0A, 0x1FF4A, 0x1FF8E)}
+    scores = {struct.unpack_from(">I", ram, pos)[0] for pos in (0x1FE70, 0x1FEC0, 0x1FEF0, 0x1FF4C)}
+    if len(timers) == len(scores) == 1:
+        time, score = timers.pop(), scores.pop()
+        if 0 < time <= 16 and 0 < score <= 100_000_000:
+            race.update(stage="running", time=time, score=score)
+    return race
+
+
+def _transition(rows):
+    if len(rows) == 1 and rows[0][:6] == [0, 0, 448, 224, 5, 0]:
+        if rows[0][-1] in (0x6D11AC, 0x6D2A30, 0x6D42B4):
+            return "chapter_intro"
+    if len(rows) == 2 and rows == [[162, 62, 144, 31, 3, 0, 0x6DADE7],
+                                  [130, 105, 192, 26, 3, 0, 0x6DC011]]:
+        return "chapter_intro"
+    panels = [r[0] for r in rows if r[1:] == [0, 112, 84, 29, 0, 0x68C403]]
+    if 0 in panels and 224 in panels:
+        return "scoreboard"
+    return None
+
+
+def _scene(ram, rows, players, queue, labels):
+    lanes = _draw_lanes(ram)
+    cx, cy = struct.unpack_from(">H4xH", ram, 0xF5CC)
+
+    # During full-screen finishers, the game uses a large sort value as depth.
+    actor_offsets = [0x1574E + 100 * (n - 1) for n in players]
+    actor_offsets.extend(0x16E1C + 100 * n for n in range(5))
+    suspended = any((lanes.get(pos) or 0) >= 0x7000 and
+                    queue.get(ram[pos:pos + 10]) is not None for pos in actor_offsets)
+
+    def locate(pos):
+        index = queue.get(ram[pos:pos + 10])
+        depth = lanes.get(pos)
+        if index is None or depth is None:
+            return None
+        x, y, width, height, palette, flip, shape = rows[index]
+        if not (width and height and 0 <= x + width // 2 < 448
+                and 0 <= depth - cy < 224 and y < 224 and y + height > 0):
+            return None
+        return {"sprite_index": index, "xywh": [x, y, width, height],
+                "center_x": x + width // 2, "lane_y": depth - cy,
+                "palette": palette, "shape": shape}
+
+    for seat, player in players.items():
+        depth = lanes.get(0x1574E + 100 * (seat - 1))
+        x, y, width, height = player["xywh"]
+        valid = (not suspended and depth is not None and 0 <= depth - cy < 224 and
+                 0 <= x + width // 2 < 448 and y < 224 and y + height > 0)
+        player.update(position_valid=valid, center_x=x + width // 2 if valid else None,
+                      lane_y=depth - cy if valid else None)
+        player.update(_vitals(ram, seat - 1))
+        # At MAX the animation still shows a full 64-pixel gauge under the five.
+        # A full progress bar on its own is insufficient evidence of MAX.
+        full, pixels = player["gauge_full"], player["gauge_pixels"]
+        flag = ram[0x15D1F + 0x80*(seat-1)]
+        player["gauge_max_hint"] = None
+        if (flag, full, pixels) == (1, 5, 64):
+            player["gauge_max_hint"] = True
+        elif flag == 0 and full is not None and full < 5 and pixels is not None and pixels < 64:
+            player["gauge_max_hint"] = False
+        # Blood Zhao Yun lying down. An unmatched sprite says nothing about recovery.
+        pose = None
+        if valid and player["character_id"] == 11:
+            shape = rows[player["sprite_index"]][-1]
+            distance = y + height - player["lane_y"]
+            if (shape, width, height, distance) in ((0x09CE38, 144, 30, 5), (0x09DB42, 192, 38, 11)):
+                pose = "down"
+        player["pose_hint"] = pose
+
+    phase, chapter = ram[0x13AD0:0x13AD2]
+    boss = _boss(ram, chapter)
+    second = _second_boss(ram, chapter, phase)
+    enemies, drops = [], []
+    boss_shapes = {1: (0x28, 0x29), 2: (0x24, 0x25, 0x26), 3: (0x2E, 0x2F)}.get(chapter, ())
+    for n in range(5):
+        actor = locate(0x16E1C + 100 * n)
+        if not actor or suspended:
+            continue
+        group = actor["shape"] >> 16
+        matched = boss if n == 0 and group in boss_shapes else None
+        if n == 1 and group in (0x3E, 0x3F, 0x40, 0x41) and (ram[0x1712B] & 0x7F) in (0x42, 0x43):
+            matched = second
+        if actor["palette"] == 12 + n or (matched and actor["palette"] in (9, 10)):
+            if matched:
+                matched["slot"] = n + 1
+                if (chapter == 3 and n == 0 and not matched["hp_pixels"]
+                        and actor["shape"] == 0x2EE80B and actor["xywh"][2:] == [144, 58]):
+                    matched["pose_hint"] = "down"
+            enemies.append(dict(actor, slot=n + 1, is_boss=matched is not None))
+    for pos in lanes:
+        if not (0x17560 <= pos < 0x17880 and (pos - 0x17560) % 10 == 0):
+            continue
+        item = locate(pos)
+        if not item or item["palette"] not in (4, 5, 6, 7, 8, 31):
+            continue
+        shadow = queue.get(ram[pos - 0x320:pos - 0x320 + 10])
+        x, _, width, height = item["xywh"]
+        if shadow is not None and (rows[shadow][4] != 8 or rows[shadow][0] != x):
+            shadow = None
+        key = item["palette"], item["shape"], width, height
+        item_id = BAG_DROPS.get(key)
+        kind, heal = FOOD_DROPS.get(key, ("unknown", None))
+        score = SCORE_DROPS.get(key)
+        if item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x025C"):
+            kind = "weapon"
+        elif item_id:
+            kind = "equipment" if item_id in ("0x0269", "0x026A", "0x026B", "0x0277") else "inventory"
+        elif score:
+            kind = "score"
+        elif not heal and (shadow is None or item["palette"] not in (5, 7)):
+            continue
+        drops.append(dict(item, shadow_index=shadow, item_id=item_id, kind=kind,
+                          observed_heal_pixels=heal, observed_score=score))
+
+    camera = {"x": cx, "y": cy} if players or enemies or boss or second else None
+    section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+    fires = _fire_sites(ram, rows, lanes, queue, cx, cy) if chapter == 1 else []
+    chests = _chests(ram, rows, lanes, queue, cx, cy, (chapter, phase))
+    well = _well(ram, rows, lanes, queue, cx, cy, phase) if chapter == 3 and phase in (1, 5) else {}
+    dam = _dam(ram, rows, queue, lanes, cx, cy) if (chapter, phase) == (2, 2) else None
+    cart = _refuge_cart(ram, rows, queue, lanes, cx, cy) if (chapter, phase) == (3, 6) else None
+    road = _road_carts(ram, rows, queue, lanes, cy) if (chapter, phase) == (3, 1) else []
+    prompt, marks = _prompt(ram, rows, queue, lanes, chapter, phase, boss)
+    transition = _transition(rows)
+    race = _horse_race(ram, rows, transition) if (chapter, phase) == (4, 0) else None
+    if race:
+        transition = transition or "horse_race"
+        camera = None
+        for player in players.values():
+            player.update(position_valid=False, center_x=None, lane_y=None)
+    if transition is None and (chapter, phase, section) == (3, 0, 8) and not ram[0x17100]:
+        transition = "chapter_end"
+    pause = (suspended or prompt is not None or transition is not None
+             or any(p["open_panel"] for p in players.values())
+             or bool(dam and dam["stage"] == 3 and dam["flash_level"])
+             or not any(p["position_valid"] for p in players.values()))
+    return {"camera": camera, "chapter": chapter if camera and chapter in (1, 2, 3, 4) else None,
+            "transition": transition, "timer_hint": _timer_hint(ram, players, transition),
+            "pause_combat": pause, "prompt": prompt, "choice_marks": marks,
+            "hit_lanes": _hit_lanes(ram, rows, queue, lanes, players, cy, labels),
+            "phase_byte": phase, "chapter_signal": chapter, "position_suspended": suspended,
+            "fire_sites": fires, "chests": chests, "dam": dam, "refuge_cart": cart,
+            "road_carts": road, "well": well, "horse_race": race,
+            "section_signal": section if camera else None, "enemies": enemies, "drops": drops,
+            "boss": boss, "second_boss": second}
+
+
+def _buffer(data, size, description):
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise TypeError(f"Expected a byte buffer for {description}")
+    if memoryview(data).nbytes != size:
+        raise ValueError(f"Expected {size} bytes of {description}")
+    return bytes(data)
+
+
+def read_hud(screen):
+    """Independent N-mode pixel check for both player rows and both boss panels.
+
+    Supply g.screen() in 448 x 224 BGRX, with no scaling, filters or overlays.
+    The returned counts measure colored pixels, not internal damage or attack power.
+    """
+    image = _buffer(screen, 448 * 224 * 4, "448 x 224 BGRX")
+    gold, bronze = b"\x00\xe7\xff", b"\x10\x73\xbd"
+
+    def color(x, y):
+        pos = 4 * (y * 448 + x)
+        return image[pos:pos + 3]
+
+    def border(x, y, width, expected):
+        pos = 4 * (y * 448 + x)
+        return all(image[pos+j:pos+j+4*width:4] == bytes([v])*width
+                   for j, v in enumerate(expected))
+
+    def fill(x, y, width, high, low, height=3):
+        length = 0
+        for j in range(width):
+            bright = color(x+j, y) == high
+            dark = color(x+j, y+height-1) == low
+            if bright != dark or (bright and length != j):
+                return None
+            if bright:
+                length += 1
+        return length
+
+    players = {}
+    # The rooftop and the following room use a dimmer version of the same HUD.
+    styles = {
+        (gold, bronze): (0x7BEF00, 0x529C00, 0x00C6FF, 0x0008FF),
+        (b"\x00\xde\xf7", b"\x08\x6b\xb5"): (0x73E700, 0x4A9400, 0x00BDF7, 0x0000F7),
+    }
+    for seat, offset in ((1, 0), (2, 240), (3, 0), (4, 240)):
+        start = 37 + offset
+        lower = seat > 2
+        hp_top = 202 if lower else 18
+        top, bottom = color(start, hp_top), color(start, hp_top + 4)
+        style = styles.get((top, bottom))
+        if style is None:
+            continue
+        green, green_low, blue, blue_low = (v.to_bytes(3, "little") for v in style)
+        span = 0
+        while (span < 137 and color(start+span, hp_top) == top
+               and color(start+span, hp_top+4) == bottom):
+            span += 1
+        if not 16 <= span <= 136 or span % 8:
+            continue
+        width = span - 8
+        hp = fill(start+4, hp_top+1, width, green, green_low)
+        gauge = None
+        if lower:
+            if border(92+offset, 211, 74, top) and border(91+offset, 208, 76, bottom):
+                gauge = fill(97+offset, 209, 64, blue_low, blue, 2)
+        elif border(92+offset, 12, 74, top) and border(91+offset, 15, 76, bottom):
+            gauge = fill(97+offset, 13, 64, blue, blue_low, 2)
+            if (border(97+offset, 13, 64, b"\xff\xde\xff")
+                    and border(97+offset, 14, 64, b"\x00\x00\xff")):
+                gauge = 64
+        players[seat] = {"hp_pixels": hp, "hp_width": width, "gauge_pixels": gauge}
+    boss = second = None
+    for (top, bottom), red, dim in (
+        ((gold, bronze), 0xEF, 0x9C),
+        ((b"\x00\xde\xf7", b"\x08\x6b\xb5"), 0xE7, 0x94),
+    ):
+        if (3 in players or 4 in players) and border(85, 162, 360, top) and border(85, 166, 360, bottom):
+            # With three or four players the panel moves 40 pixels up. The second border
+            # covers 176 filled pixels and 8 pixels of end caps.
+            if (border(85, 170, 184, top) and border(85, 174, 184, bottom)
+                    and (color(269, 170), color(269, 174)) != (top, bottom)):
+                high, low = bytes((0, 0, red)), bytes((0, 0, dim))
+                left = fill(89, 163, 352, high, low)
+                extra = fill(89, 171, 176, high, low)
+                if None not in (left, extra) and (left == 352 or not extra):
+                    boss = {"hp_pixels": left + extra, "hp_width": 528}
+            break
+        if border(85, 186, 360, top) and border(85, 190, 360, bottom):
+            extra = fill(89, 187, 352, bytes((0, 0, red)), bytes((0, 0, dim)))
+            if extra is not None:
+                second = {"hp_pixels": extra, "hp_width": 352}
+        if not (border(85, 202, 360, top) and border(85, 206, 360, bottom)):
+            continue
+        parts = [fill(89, 203, 352, bytes((0, 0, red)), bytes((0, 0, dim)))]
+        second_top = border(85, 210, 360, top)
+        second_bottom = border(85, 214, 360, bottom)
+        if second_top != second_bottom:
+            break
+        if second_top:
+            parts.append(fill(89, 211, 352, bytes((0, 0, red)), bytes((0, 0, dim))))
+        if None not in parts:
+            boss = {"hp_pixels": sum(parts), "hp_width": 352 * len(parts)}
+        break
+    return {"players": players, "boss": boss, "second_boss": second}
+
+
+def read_screen_hits(screen):
+    """Optionally cross-check unobscured HIT digits on a 448 x 224 frame."""
+    image = _buffer(screen, 448 * 224 * 4, "448 x 224 BGRX")
+    signatures = {(38, 6, 6, 15): 0, (23, 3, 2, 8): 1, (42, 6, 9, 15): 2,
+                  (42, 6, 7, 17): 3, (37, 5, 3, 13): 4, (41, 3, 7, 16): 5,
+                  (37, 4, 7, 14): 6, (35, 7, 3, 15): 7, (36, 5, 7, 12): 8,
+                  (36, 6, 4, 14): 9}
+
+    def strokes(x, y, width, height, white):
+        result = []
+        for i in range(height):
+            start = 4 * ((y+i) * 448 + x)
+            result.append(sum(image[j:j+3] == white for j in range(start, start+4*width, 4)))
+        return result
+
+    def recognize(lines):
+        # A nearby effect may add a white pixel or two around the digit.
+        observed = (sum(lines), lines[0], lines[-1], sum(lines[3:7]))
+        if observed in signatures:
+            return signatures[observed]
+        matches = []
+        for reference, digit in signatures.items():
+            total, top, bottom, mid = (a-b for a, b in zip(observed, reference))
+            if min(top, bottom, mid) >= 0 and top + bottom + mid <= total <= 2:
+                matches.append(digit)
+        return matches[0] if len(matches) == 1 else None
+
+    labels = []
+    blue = image[::4]
+    # The T has a light horizontal stroke with a dark interior on the next row.
+    for level in (255, 247):
+        run = bytes([level]) * 6
+        pos = blue.find(run)
+        while pos >= 0:
+            row, col = divmod(pos, 448)
+            x, y = col - 24, row - 2
+            center = blue[pos+448:pos+454]
+            pos = blue.find(run, pos + 6)
+            if center != bytes(6) or not (12 <= x <= 417 and 0 <= y <= 213):
+                continue
+            white = run[:3]
+            hit = strokes(x+12, y+2, 19, 9, white)
+            if ((hit[2], hit[5]) != (6, 5) or not 12 <= hit[0] <= 14
+                    or not 8 <= hit[8] <= 13 or not 46 <= sum(hit[1:8]) <= 48):
+                continue
+            ones = recognize(strokes(x, y, 11, 11, white))
+            if ones is None:
+                continue
+            left = strokes(x-12, y, 11, 11, white)
+            tens = recognize(left)
+            if tens:
+                x -= 12
+                if x < 12 or sum(strokes(x-12, y, 11, 11, white)) >= 16:
+                    continue
+                labels.append({"xy": [x, y], "value": tens * 10 + ones})
+            elif ones >= 2 and sum(left) < 16:
+                labels.append({"xy": [x, y], "value": ones})
+    return labels
+
+
+def read_visual_cues(state, screen):
+    """Count distinct orange and fire colors inside a matched boss region.
+
+    Use two inputs from the same frame. This is not an attack or guard classifier.
+    """
+    from collections import Counter
+
+    image = _buffer(screen, 448 * 224 * 4, "448 x 224 BGRX")
+    actor = next((a for a in state["enemies"] if a["is_boss"]), None)
+    if not actor or state["position_suspended"] or state.get("chapter", 1) != 1:
+        return None
+    x, y, width, height = actor["xywh"]
+    left, right = max(0, x), min(448, x + width)
+    top, bottom = max(24, y), min(198, y + height)
+    if left >= right or top >= bottom or (right - left) * (bottom - top) < 1024:
+        return None
+    crop = b"".join(image[4*(448*j+left):4*(448*j+right)] for j in range(top, bottom))
+    pixels = Counter(zip(crop[2::4], crop[1::4], crop[::4]))
+
+    def count(rgb):
+        return pixels[(rgb >> 16, (rgb >> 8) & 255, rgb & 255)]
+
+    orange = [count(v) for v in (0xFF3100, 0xFF6300, 0xFF9C00, 0xFFCE00)]
+    fire = sum(count(v) for v in (0xCE4A00, 0xEF6B00, 0xFFB500, 0xFFDE08, 0xFFFF73))
+    area = len(crop) // 4
+    return {"area_pixels": area, "orange_pixels": sum(orange),
+            "flame_pixels": fire, "blue_pixels": count(0x425AA5),
+            "orange_cluster": min(orange) >= 32 and 10 * sum(orange) >= area}
+
+
+def read_hit_labels(data):
+    """For combo trials that only need the current numeric HIT labels."""
+    ram = _buffer(data, 0x20000, "M204 68000 work RAM")
+    return _hit_labels(list(_sprites(ram)))
+
+
+def read_ram(data, *, sprites=False):
+    """Decode g.ram() in 68000 byte order. Empty or ambiguous seats stay None."""
+    ram = _buffer(data, 0x20000, "M204 68000 work RAM")
+    rows = list(_sprites(ram))
+    queue = {}
+    for index in range(len(rows)):
+        desc = ram[index * 10:index * 10 + 10]
+        queue[desc] = index if desc not in queue else None
+    seats = list(_seat_candidates(ram, rows, queue))
+    state = {"sprite_count": len(rows), "seat_candidates": seats, "hit_labels": _hit_labels(rows),
+             "players": {i: value for i, value in enumerate(seats, 1) if value is not None}}
+    state.update(_scene(ram, rows, state["players"], queue, state["hit_labels"]))
+    if sprites:
+        state["sprites"] = rows
+    return state
+
+
+def compare_frames(previous, current):
+    """Compare two consecutive read_ram results from the same run, without rewinds."""
+    a, b = previous["chapter"], current["chapter"]
+    change = None
+    if a is not None and b is not None:
+        change = (a, previous["phase_byte"]) != (b, current["phase_byte"])
+    result = {"scene_changed": change, "hp_delta": {}, "boss_hp_delta": None}
+    if change is not False or previous["transition"] or current["transition"]:
+        return result
+    for seat, now in current["players"].items():
+        old = previous["players"].get(seat)
+        if (old and old["lives_with_current"] == now["lives_with_current"]
+                and old["hp_width"] == now["hp_width"] and now["hp_width"]):
+            result["hp_delta"][seat] = now["hp_pixels"] - old["hp_pixels"]
+    old, now = previous["boss"], current["boss"]
+    if old and now and old["name"] == now["name"] and old["hp_width"] == now["hp_width"]:
+        result["boss_hp_delta"] = now["hp_pixels"] - old["hp_pixels"]
+    old, now = previous.get("second_boss"), current.get("second_boss")
+    if old and now and old["name"] == now["name"] and old["hp_width"] == now["hp_width"]:
+        result["second_boss_hp_delta"] = now["hp_pixels"] - old["hp_pixels"]
+    return result
+
+
+def main(argv=None):
+    """Read one explicitly supplied private work RAM snapshot. Print only decoded values."""
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path, help="128 KiB M204 CPU-order work RAM")
+    parser.add_argument("--sprites", action="store_true", help="include the current graphics queue")
+    args = parser.parse_args(argv)
+    try:
+        with args.snapshot.open("rb") as source:
+            state = read_ram(source.read(0x20001), sprites=args.sprites)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    del state["seat_candidates"]  # Same records as players, omitted from the compact CLI.
+    print(json.dumps(state, ensure_ascii=False, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

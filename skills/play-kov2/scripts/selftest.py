@@ -7,6 +7,9 @@ from unittest.mock import patch
 
 import kov2
 import team
+import test_equipment
+import test_supplies
+import test_nebula_probe
 
 
 class Controls(unittest.TestCase):
@@ -154,6 +157,37 @@ class Routes(unittest.TestCase):
                     self.assertIn(team.BASE[who], team.OWNER[job["item"]])
                 count += 1
         self.assertEqual(count, 4047)
+
+
+class TeamRoles(unittest.TestCase):
+    def test_non_adjacent(self):
+        r = team.recommend(["孔明", "血赵云"], ["张郃", "真·方天画戟"], seats=(1, 3),
+                           halberd_seat=3, stock=["3:神龙古水:1", "1:古水:0", "1:燃烧弹:2", "3:火弹:1"])
+        seats = {j["item"]: j["seat"] for j in r["jobs"]}
+        self.assertEqual([seats[x] for x in ("五火神焰扇", "红缨梨花枪", "真·方天画戟")], [1, 3, 3])
+        water, = [j for j in r["supplies"]["reserves"] if j["item"] == "古水"]
+        self.assertEqual((water["seat"], water["count"], water["status"]), (3, 1, "ready"))
+        self.assertNotIn("2P ", team.human(r))
+        self.assertFalse(r["supplies"]["sends_input"])
+
+    def test_bad_seats(self):
+        for seats in ([1, 1], [0, 3], [1, 5], [1], [True, 4], []):
+            with self.assertRaises(ValueError):
+                team.recommend(["孔明", "血赵云"], seats=seats)
+        for kwargs in (dict(stock=["2:古水:1"]), dict(halberd_seat=2)):
+            with self.assertRaises(ValueError):
+                team.recommend(["孔明", "血赵云"], seats=(1, 3), **kwargs)
+
+    def test_common_spellings(self):
+        self.assertEqual([team.normalize(v) for v in ("正孔明", "血赵", "红樱梨花枪", "五火神扇",
+                                                     "张合", "古龙水", "火焰弹")],
+                         ["孔明", "血赵云", "红缨梨花枪", "五火神焰扇", "张郃", "古水", "燃烧弹"])
+
+
+def load_tests(loader, standard_tests, pattern):
+    for module in (test_equipment, test_supplies, test_nebula_probe):
+        standard_tests.addTests(loader.loadTestsFromModule(module))
+    return standard_tests
 
 
 if __name__ == "__main__":

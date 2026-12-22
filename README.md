@@ -2,27 +2,28 @@
 
 给能操作桌面的 AI 一份可执行的街机攻略。主线采用中国版 204、N 一般任务，支持分配 1～4P 的控制权、检查按键冲突、选隐藏武将、练连段和规划武器路线。附原版 Rev 100 / 106 的独立说明。
 
-**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md)
+**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md)
 
 ## 如何开始
 
 1. 下载本仓库，保留 [skills/play-kov2](skills/play-kov2) 的完整目录。支持 Skill 的工具可把这个文件夹放进自己的技能目录。Computer Use、Skydive 或 Gemini 等桌面工具也可以直接读其中的 `SKILL.md` 和相对链接。
-2. **游戏与模拟器由读者自行下载和安装。** 使用自己有权使用的版本。测试者提供的[第三方来源页面](https://www.pcsoft.com.cn/yx/30220473.html)仅供辨认，页面当前内容和下载文件未核验。项目不提供 ROM、模拟器、存档、录像或自动下载功能。
+2. **游戏与模拟器由读者自行下载和安装。** 使用自己有权使用的版本。测试者提供的[第三方来源页面](https://www.pcsoft.com.cn/yx/30220473.html)仅供辨认，页面当前内容和下载文件未核验。仓库只含攻略、控制前端源码、测试与按键序列等文本。ROM、BIOS、模拟器核心、存档和游戏画面由玩家自行保管。
 3. 已有对局先保留。新局请在自己的模拟器里确认 `Knights of Valour 2: Nine Dragons`、`kov2nd` 和 `M204XX`。原版 `kov2` 或 `kov2106` 没有血赵云。其他地区请先核对[分区指令](skills/play-kov2/references/hidden.md)。
 4. 先试一次按键，再让 AI 接手。桌面模型需要实际的窗口观察和按键能力。遇到只能短按的工具，长按组合可由真人完成。
 
-可以直接交给 AI 的双人任务：
+可以直接交给 AI 这条双人任务。
 
 > 先读 play-kov2 的 SKILL.md。你控制 1P 普通孔明和 2P 血赵云，其他席位留空。确认群雄争霸 204 的 N 模式和多人连段，先分别测试各自转向与普攻，再测两人同时攻击。第三章先争取红缨梨花枪，再走救少主拿五火神焰扇。没看到拾取证据就标记未确认。已有对局不要重置。
 
 ## 没装游戏也能先试
 
-在仓库根目录执行。Python 3.9 以上，仅用标准库。工具会输出计划，不发送按键，也不会改游戏配置。
+在仓库根目录用 Python 3.10 或更新版本运行以下命令。离线工具只用标准库，输出计划，不发送按键，也不会改游戏配置。
 
 ```text
 python -B skills/play-kov2/scripts/kov2.py --offline --team 1:attack:right 2:attack:left
 python -B skills/play-kov2/scripts/kov2.py --offline --region cn --unlock roster
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 红缨梨花枪 五火神焰扇
+python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:火扇:明光铠 2:梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
 python -B skills/play-kov2/scripts/selftest.py
 ```
 
@@ -30,11 +31,19 @@ python -B skills/play-kov2/scripts/selftest.py
 
 要读取已保存的 Nebula 键位，请使用 `--game-dir` 指向含 `nebula.exe` 的目录，或按[安装位置说明](skills/play-kov2/references/desktop.md#installation)设置环境变量。兼容中文和空格。技能内部命令以 `skills/play-kov2` 为工作目录。不要把游戏文件或个人配置复制到仓库。
 
-## 实测范围
+## 用本地 API 练习
 
-| 已核对 | 还需要更多实战 |
+已有 Nebula 对局时先读[桌面操作](skills/play-kov2/references/desktop.md)。想让模型每几帧读取生命、坐标和背包，再同时控制四席，可以另开一个 [FBA-RR v007 练习实例](skills/play-kov2/scripts/fbarr/README.md)。需要自己准备上游源码和兼容的游戏文件。它可以[开窗观战](skills/play-kov2/scripts/fbarr/SPECTATE.md)或在后台运行，不会接管原来的窗口。判定依据和局限见 [204 工作 RAM](skills/play-kov2/references/ram-204.md)。
+
+## 已经打到哪里
+
+以下分别是中国版 204 N 的练习记录，使用过分支回放。按键序列只能复现相应的开机设置和路线。
+
+| 目标 | 实测与复核入口 |
 |---|---|
-| N 模式由 14 人变成 18 人，1P 黄字孔明、2P 青蓝字红衣赵云同场 | 2P 普攻和梨花刺的稳定输入，两人接力长连段 |
-| 两席移动，孔明得分，2P 使用道具后出现 4 HIT | 第三章两件武器实际入手，四人同屏和六章通关 |
+| 选人和同按 | [孔明与血赵云](skills/play-kov2/references/duo-204.md)开出十八人，2P 普攻、跳跃与待机分开验证。[三人和四人](skills/play-kov2/scripts/fbarr/PARTY.md)各席独立输入。实体键盘仍需本人测漏键。 |
+| 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙末段补 A、落雷和八阵接朱雀。 |
+| 背包与分装 | [首章与第二章回放](skills/play-kov2/scripts/fbarr/REPLAY.md)核对四次火弹投掷、首领和破闸。[三人转甲](skills/play-kov2/scripts/fbarr/BRONZE.md)演示选错装备栏会丢掉整叠物品。 |
+| 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到梨花枪、火扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |
 
-按键脚本的测试结果与实机战绩分开记录。还可以查[角色连招](skills/play-kov2/references/master.md)、[六章分路](skills/play-kov2/references/routes.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[游戏信息读取方式](skills/play-kov2/references/observation.md)。
+后半程按[路线攻略](skills/play-kov2/references/routes.md)和[录像笔记](skills/play-kov2/references/video-study.md)逐项复测。目前没有六章全程通关记录。更多内容见[各角色连招](skills/play-kov2/references/master.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[可用接口](skills/play-kov2/references/observation.md)。

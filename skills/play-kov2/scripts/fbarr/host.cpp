@@ -1,0 +1,270 @@
+// Headless user-space frontend. Only local parent pipes, disabled IPS and cheats.
+#include <vector>
+#include <cstring>
+#include <cstdlib>
+#include "burnint.h"
+#include "luaengine.h"
+#include <cstdio>
+#include <io.h>
+#include <fcntl.h>
+#include "zlib.h"
+using Byte = unsigned char;
+using Reader = int (__cdecl *)(unsigned, unsigned, unsigned, Byte *);
+int BurnStateCompress(Byte**, int*, int);
+int BurnStateDecompress(Byte*, int, int);
+
+// Optional application components are not linked in this host.
+bool bDoIpsPatch = false;
+void IpsApplyPatches(Byte*, char*) {}
+int CheatInit() { return 0; }
+void CheatExit() {}
+void CheatSearchExit() {}
+int CheatApply() { return 0; }
+void CpuCheatRegister(int, int) {}
+void HiscoreInit() {}
+void HiscoreExit() {}
+void HiscoreReset() {}
+void HiscoreApply() {}
+void CallRegisteredLuaMemHook(unsigned int, int, unsigned int, LuaMemHookType) {}
+
+static Reader reader;
+static bool active, failed;
+static const int width=448, height=224;
+static unsigned pixels[width*height];
+static short audio[2*1024];
+static Byte* pads[40];
+static Byte* diag1=nullptr;
+static Byte* ramOut;
+static bool gotRam;
+static unsigned frame;
+struct Slot {
+    std::vector<Byte> packed;
+    std::vector<unsigned> display;
+    unsigned frameNo = 0;
+};
+static Slot slots[32];
+
+static unsigned __cdecl colour(int r,int g,int b,int) {
+    return ((r&255)<<16)|((g&255)<<8)|(b&255);
+}
+
+static int rom_info(unsigned i,unsigned* length,unsigned* crc) {
+    BurnRomInfo ri={};
+    if (!length||!crc||BurnDrvGetRomInfo(&ri,i)||!ri.nLen||!ri.nCrc) return 1;
+    *length=ri.nLen; *crc=ri.nCrc;
+    return 0;
+}
+
+static int __cdecl loadRom(Byte* dst,int* written,int index) {
+    unsigned n=0,crc=0;
+    if (!reader||!dst||rom_info(index,&n,&crc)||reader(index,n,crc,dst)) {
+        failed=true; return 1;
+    }
+    if (written) *written=int(n);
+    return 0;
+}
+
+static int catalog() {
+    if (active || BurnLibInit() || nBurnVer != 0x700) return 1;
+    nBurnDrvSelect=0;
+    int w=0,h=0;
+    BurnDrvGetVisibleSize(&w,&h);
+    return !(w==width && h==height && !strcmp(BurnDrvGetTextA(DRV_NAME),"kov2p"));
+}
+
+static int boot(Reader callback,int region) {
+    if (active || !callback || region<0 || region>5) return 1;
+    reader=callback; failed=false;
+    nBurnBpp=4;
+    nBurnPitch=width*4;
+    pBurnDraw=(Byte*)pixels;
+    BurnHighCol=colour;
+    nBurnSoundRate=44100;
+    nBurnSoundLen=735;
+    pBurnSoundOut=audio;
+    BurnExtLoadRom=loadRom;
+    BurnInputInfo input={};
+    for (unsigned i=0;!BurnDrvGetInputInfo(&input,i);i++) {
+        if (!input.pVal) return 2;
+        *input.pVal=0;
+        if (i<40) {
+            if (input.nType!=BIT_DIGITAL) return 3;
+            pads[i]=input.pVal;
+        } else if (i==41) {
+            if (input.nType!=BIT_DIGITAL || !input.szName || std::strcmp(input.szName,"Diagnostics 1")) return 3;
+            diag1=input.pVal;
+        }
+    }
+    BurnDIPInfo dip={};
+    for (unsigned i=0;!BurnDrvGetDIPInfo(&dip,i);i++) {
+        if (dip.nFlags!=0xff) continue;
+        if (BurnDrvGetInputInfo(&input,dip.nInput)||input.nType!=BIT_DIPSWITCH) return 4;
+        *input.pVal=(*input.pVal & ~dip.nMask) | (dip.nSetting & dip.nMask);
+    }
+    // Standard v007 menu choices. BIOS Older and a normal game region.
+    if (BurnDrvGetInputInfo(&input,0x2f)||input.nType!=BIT_DIPSWITCH) return 5;
+    *input.pVal=0;
+    if (BurnDrvGetInputInfo(&input,0x2e)||input.nType!=BIT_DIPSWITCH) return 6;
+    *input.pVal=Byte(region);
+    for (Byte* pad : pads) if (!pad) return 7;
+    if (BurnDrvInit()||failed) return 7;
+    nBurnSoundLen=(nBurnSoundRate*100 + nBurnFPS/2)/nBurnFPS;
+    if (nBurnSoundLen<=0||nBurnSoundLen>1024) return 8;
+    BurnRecalcPal();
+    nCurrentFrame=frame=0;
+    active=true;
+    return 0;
+}
+
+static int step(unsigned count,unsigned p1,unsigned p2,unsigned p3,unsigned p4) {
+    if (!active||count>36000||frame+count<frame||((p1|p2|p3|p4)&~1023u)) return 1;
+    const unsigned mask[]={p1,p2,p3,p4};
+    for (int k=0;k<4;k++) {
+        unsigned m=mask[k];
+        if ((m&12)==12||(m&48)==48) return 2;
+    }
+    for (unsigned f=0;f<count;f++) {
+        for (unsigned k=0;k<40;k++) *pads[k]=(mask[k/10]>>(k%10))&1;
+        nCurrentFrame=++frame;
+        if (BurnDrvFrame()||failed) return 3;
+    }
+    return 0;
+}
+
+// Pulse the driver's normal test button. No memory or DIP editing.
+static int diagnostics(unsigned count) {
+    if (!active || !diag1 || !count || count>30) return 1;
+    *diag1=1;
+    int rc=step(count,0,0,0,0);
+    *diag1=0;
+    return rc;
+}
+
+static int fps100() { return nBurnFPS; }
+static int screen(Byte* out, unsigned len) {
+    if (!active||!out||len!=sizeof pixels) return 1;
+    memcpy(out,pixels,sizeof pixels);
+    return 0;
+}
+
+static int __cdecl peek(BurnArea* area) {
+    if (area && area->Data && area->szName && !strcmp(area->szName,"68K RAM") &&
+        area->nAddress==0x800000 && area->nLen==0x20000 && ramOut) {
+        // Present bytes in game CPU order. v007 uses a word-swapped 68K host buffer.
+        const Byte* src=(const Byte*)area->Data;
+        for (unsigned i=0;i<area->nLen;i++) ramOut[i]=src[i^1];
+        gotRam=true;
+    }
+    return 0;
+}
+static int workram(Byte* out,unsigned len) {
+    if (!active||!out||len!=0x20000) return 1;
+    auto old=BurnAcb; ramOut=out; gotRam=false;
+    BurnAcb=peek;
+    BurnAreaScan(ACB_NVRAM|ACB_READ,nullptr);
+    BurnAcb=old; ramOut=nullptr;
+    return !gotRam;
+}
+
+// Only load snapshots created here, with the exact same driver, core and process.
+static int save_slot(unsigned id) {
+    if (!active||id>=32) return 1;
+    Byte* packed=nullptr;
+    int n=0;
+    auto old=BurnAcb;
+    int rc=BurnStateCompress(&packed,&n,1);
+    BurnAcb=old;
+    if (rc||!packed||n<=0) { free(packed);return 2; }
+    Slot& s=slots[id];
+    s.packed.assign(packed,packed+n);
+    free(packed);
+    s.display.assign(pixels,pixels+width*height);
+    s.frameNo=frame;
+    return 0;
+}
+static int load_slot(unsigned id) {
+    if (!active||id>=32||slots[id].packed.empty()) return 1;
+    Slot& s=slots[id];
+    auto old=BurnAcb;
+    int rc=BurnStateDecompress(s.packed.data(),(int)s.packed.size(),1);
+    BurnAcb=old;
+    if (rc) return 2;
+    memcpy(pixels,s.display.data(),sizeof pixels);
+    nCurrentFrame=frame=s.frameNo;
+    BurnRecalcPal();
+    return 0;
+}
+static void shutdown_core() {
+    if (active) BurnDrvExit();
+    BurnLibExit();
+    active=false; reader=nullptr;
+    for(auto& slot:slots) slot=Slot();
+}
+
+// Local binary pipe. All integers are little-endian 32-bit, without struct padding.
+static_assert(sizeof(unsigned)==4,"Requires a 32-bit unsigned int.");
+static std::vector<Byte> data[0x83];
+static bool served[0x83];
+static int __cdecl supply(unsigned i,unsigned n,unsigned crc,Byte* dst) {
+    if (i>=0x83 || !dst || data[i].size()!=n || crc32(0,data[i].data(),n)!=crc) return 1;
+    std::memcpy(dst,data[i].data(),n);
+    served[i]=true;
+    return 0;
+}
+static bool put(const void* in,size_t n) {
+    return !n || std::fwrite(in,1,n,stdout)==n;
+}
+static bool get(void* out,size_t n) {
+    return std::fread(out,1,n,stdin)==n;
+}
+// Responses are (status, current frame, byte count) followed by a fixed-size payload.
+static bool result(unsigned rc,const void* payload=nullptr,unsigned n=0) {
+    unsigned reply[]={rc,frame,rc?0:n};
+    return put(reply,sizeof reply) && (rc || put(payload,n)) && !std::fflush(stdout);
+}
+int main() {
+    if (_isatty(_fileno(stdin)) || _isatty(_fileno(stdout))) return 9;
+    _setmode(_fileno(stdin),_O_BINARY);
+    _setmode(_fileno(stdout),_O_BINARY);
+    if (catalog()) return 10;
+    const unsigned sections[]={0,1,2,3,4,5,6,7,8,9,10,11,0x80,0x81,0x82};
+    if (!put("PGM007A\n",8)) return 11;
+    for (unsigned i:sections) {
+        unsigned entry[]={i,0,0};
+        if (rom_info(i,entry+1,entry+2) || entry[1]>0x800000 || !put(entry,sizeof entry)) return 12;
+    }
+    if (std::fflush(stdout)) return 13;
+    unsigned region=0;
+    if (!get(&region,4) || region>5) return 14;
+    for (unsigned i:sections) {
+        unsigned len=0,crc=0;
+        if (rom_info(i,&len,&crc)) return 15;
+        data[i].resize(len);
+        if (!get(data[i].data(),len) || crc32(0,data[i].data(),len)!=crc) return 16;
+    }
+    int rc=boot(supply,int(region));
+    for (unsigned i:sections) {
+        if (!served[i]) rc=9;
+        std::vector<Byte>().swap(data[i]);
+    }
+    unsigned rate=fps100();
+    if (!result(rc,&rate,4) || rc) return 17;
+    std::vector<Byte> buf(sizeof pixels);
+    unsigned cmd[6];
+    while (get(cmd,sizeof cmd)) {
+        unsigned n=0;
+        switch (cmd[0]) {
+            case 0: shutdown_core(); return 0;
+            case 1: rc=step(cmd[1],cmd[2],cmd[3],cmd[4],cmd[5]);break;
+            case 2: n=sizeof pixels;rc=screen(buf.data(),n);break;
+            case 3: n=0x20000;rc=workram(buf.data(),n);break;
+            case 4: rc=save_slot(cmd[1]);break;
+            case 5: rc=load_slot(cmd[1]);break;
+            case 6: rc=diagnostics(cmd[1]);break;
+            default: rc=99;
+        }
+        if (!result(rc,buf.data(),n)) break;
+    }
+    shutdown_core();
+    return 0;
+}

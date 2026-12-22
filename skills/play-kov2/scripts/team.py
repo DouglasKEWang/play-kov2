@@ -5,12 +5,17 @@ import json
 import unicodedata
 from typing import NamedTuple
 
+import equipment
+from supplies import ALIASES as SUPPLY_NAMES, ITEMS as SUPPLY_ITEMS, plan_supplies
+
 
 PAIRS = (("关羽", "逆关羽"), ("张飞", "莽张飞"), ("赵云", "血赵云"),
          ("马超", "锦马超"), ("黄忠", "猛黄忠"), ("孔明", "智孔明"),
          ("貂蝉", "伪貂蝉"), ("庞统", "隐庞统"), ("孙权", "霸孙权"))
 BASE = {name: group[0] for group in PAIRS for name in group}
-ALIASES = {"诸葛亮": "孔明", "智诸葛亮": "智孔明", "红张飞": "莽张飞", "血云": "血赵云",
+ALIASES = {**SUPPLY_NAMES, "血赵": "血赵云", "红樱梨花枪": "红缨梨花枪", "梨花枪": "红缨梨花枪",
+           "五火神扇": "五火神焰扇", "古龙水": "古水", "张合": "张郃",
+           "诸葛亮": "孔明", "智诸葛亮": "智孔明", "红张飞": "莽张飞", "血云": "血赵云",
            "赤锋剑": "赤峰剑", "赤锋": "赤峰剑", "赤峰": "赤峰剑", "真方天画戟": "真·方天画戟",
            "青钢剑": "青釭剑", "玄铁鸳鸯剑": "玄铁鸳鸯简", "盘龙三结棍": "盘龙三节棍",
            "火扇": "五火神焰扇", "冰扇": "天罡劈水扇",
@@ -32,7 +37,7 @@ FORK = {"rescue": "A 救少主", "help": "B 江夏找援军"}
 FIFTH = {"left": "曹线 · 北彝陵左室", "right": "曹线 · 北彝陵右室",
          "gourd": "曹线 · 葫芦口", "front": "吴线 · 南郡正门", "back": "吴线 · 城后下水道"}
 ENDING = {"normal": "按通常终战推进", "cut": "古墓选斩吕布", "spare": "古墓留命收吕布",
-          "true": "跳过古墓吕布，七千万分并捡再战金牌"}
+          "true": "跳过古墓吕布，核对人数分数门槛并捡再战金牌"}
 
 
 class Path(NamedTuple):
@@ -77,24 +82,24 @@ def choices(p, bases, goals, lost):
         add(2, "祝融神火弓", "上游瓦罐处向上，破右上铁箱")
     else:
         add(2, "曹仁", "曹仁登场后破闸，留技能完成最后一击")
-    add(3, "红缨梨花枪", "护第二批老人，留兵进上方房，先救右下箱")
+    add(3, "红缨梨花枪", "护第二批老人，留兵在尽头两草堆间向上。先拦下路踢箱工兵，赵云开右下木箱")
     add(3, "丈八蛇矛", "先领踏云天衣，能开井前栅栏就进屋三跳打包袱。桥上吓退会影响虎符")
     if p.fork == "rescue":
         add(3, "青釭剑", "破两批冲车，撞胖子阵的弓兵队长")
-        add(3, "五火神焰扇", "留兵不拾阿斗，贴井向右五秒加跳。右左开水口，从左向右击漂来首箱")
+        add(3, "五火神焰扇", "留兵，先让一人向右贴井加 B，入井后另一人 A 捡阿斗再跳。先右口再冲最左口，上箱反刃甲，下方首箱火扇")
         if "选人密码" not in lost:
             add(3, "虎符", "先在莽张飞头像开密码，打倒孟获，不要吓退")
     elif "选人密码" not in lost:
         add(3, "令旗", "先在普通庞统头像开密码，司马懿剩一条以内冲撞")
     if "古水" not in lost:
         if "选人密码" not in lost and "真·方天画戟" in goals:
-            add(3, "真·方天画戟", "开局普通马超头像输入密码。限时击倒张郃，BC 丢水复活再撞三次")
-        add(3, "张郃", "60 秒内打倒，用 BC 丢古水救起，最后再打倒")
+            add(3, "真·方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真戟，看到掉物再捡")
+        add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真戟先撞，再打倒招降")
 
     if p.wei:
         add(4, "吴钩", "牛金争取 30 秒内速杀")
         if p.fifth == "left":
-            add(5, "凤翔烈阳刀", "速杀徐晃，进洞打许褚走左。五枚火弹丢栅旁，再投一枚引爆")
+            add(5, "凤翔烈阳刀", "速杀徐晃，进洞打许褚走左。关羽整叠放栅栏，再另取一枚引爆")
         if p.fifth == "right":
             add(5, "天火双煞弓", "速杀徐晃，进洞打许褚走右。点燃弩车，向右撞车开路")
         if p.fifth == "gourd":
@@ -122,13 +127,18 @@ def choices(p, bases, goals, lost):
     if p.end == "spare":
         add(6, "吕布令", "古墓跟真左慈，打倒吕布后选留命")
     if p.end == "true":
-        add(6, "真吕布", "跳过古墓吕布，N 个人七千万分，末区取金牌")
+        add(6, "真吕布", "跳过古墓吕布，核对单人七千万或双人总分一亿等版本条件，末区取金牌")
     return offers
 
 def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=None,
-              end=None, halberd_seat=None):
+              end=None, halberd_seat=None, seats=None, stock=(), fire_target=4,
+              gear=(), needs=(), ground=(), space=(), handoff=False):
     if not (1 <= len(team) <= 4):
         raise ValueError("请按席位顺序输入一至四名武将")
+    seats = list(range(1, len(team) + 1)) if seats is None else list(seats)
+    if (len(seats) != len(team) or any(type(s) is not int or not 1 <= s <= 4 for s in seats)
+            or len(set(seats)) != len(team)):
+        raise ValueError("--seats 应为每位武将分配一个不同的实际席位，范围是 1 到 4")
     for name in team:
         if name not in BASE:
             raise ValueError("无法识别武将 " + name + "。用 --list 查看阵容")
@@ -144,13 +154,34 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     for item in lost:
         if item not in LOSSES:
             raise ValueError("未知的已失去条件 " + item)
-    if halberd_seat is not None and (not 1 <= halberd_seat <= len(team)
-                                      or bases[halberd_seat - 1] not in SHARED):
+    if halberd_seat is not None and (type(halberd_seat) is not int or halberd_seat not in seats
+                                      or bases[seats.index(halberd_seat)] not in SHARED):
         raise ValueError("用戟席位须对应在队的关羽、张飞或赵云一系")
+    kit = equipment.evaluate(team, seats, bases, OWNER, normalize, gear, needs, ground, halberd_seat,
+                             space=space, goals=goals, handoff=handoff)
+    current = {row["seat"]: row for row in kit["roster"]}
+    # A named goal means one copy for the team. Respect a named halberd user.
+    # Ground items are pending, never proof of a pickup.
+    fulfilled = set()
+    elsewhere = {}
+    for item, family in OWNER.items():
+        eligible = [s for s, hero in zip(seats, bases) if hero in family]
+        if item in equipment.HALBERDS and halberd_seat is not None:
+            holders = [s for s in eligible if current[s]['weapon'] == item]
+            if item in goals and holders and halberd_seat not in holders:
+                elsewhere[item] = holders[0]
+            eligible = [halberd_seat]
+        if any(current[s]["weapon"] == item for s in eligible):
+            fulfilled.add(item)
+    pending = set(kit["floor"]).intersection(OWNER) - fulfilled
+    for item in pending:
+        elsewhere.pop(item, None)
+    accounted = fulfilled | pending | set(elsewhere)
+    route_goals = [goal for goal in goals if goal not in accounted]
     if not end:
         ends = ["normal"]
         for item, option in (("方天画戟", "cut"), ("吕布令", "spare"), ("真吕布", "true")):
-            if item in goals:
+            if item in route_goals:
                 ends.append(option)
     else:
         ends = [end]
@@ -162,7 +193,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             continue
         if path.fifth in ("left", "right") and any(x in lost for x in ("徐晃", "燃烧弹")):
             continue
-        options[path] = choices(path, bases, goals, lost)
+        options[path] = {k: v for k, v in choices(path, bases, route_goals, lost).items() if k not in accounted}
     if not options:
         raise ValueError("已选阵营、第五章路线或已失条件冲突，请检查 --side、--fifth 和 --lost")
 
@@ -171,19 +202,42 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         personal = [item for item in offers if item in OWNER and OWNER[item] != SHARED]
         # Earlier requests always win. Count each family once before counting extra weapons.
         covered = {OWNER[item][0] for item in personal}
-        available = tuple(item in offers for item in goals)
-        return (available, len(covered), len(personal), path.end == "normal",
+        available = tuple(item in offers for item in route_goals)
+        # Known, already equipped drops do not improve that seat again.
+        new_options = [item for item in personal if any(
+            hero in OWNER[item] and current[s]["weapon"] != item and "保武" not in current[s]["needs"]
+            for s, hero in zip(seats, bases))]
+        unequipped = {hero for s, hero in zip(seats, bases)
+                      if current[s]["weapon"] in ("初始", "长剑", "长枪", "未知")
+                      and "保武" not in current[s]["needs"]}
+        new_owners = {OWNER[item][0] for item in new_options}
+        # Compare the mutually exclusive fifth-chapter upgrades themselves.
+        late = {OWNER[item][0] for item in new_options if offers[item][0] == 5}
+        improve = len(unequipped & late) if any(v["weapon"] != "未知" for v in current.values()) else 0
+        return (available, improve, len(unequipped & new_owners), len(new_owners), len(new_options),
+                len(covered), len(personal), path.end == "normal",
                 path.fifth == "gourd", path.fifth == "front")
 
     best = max(options, key=score)
     offers = options[best]
     notes = []
+    if fulfilled:
+        notes.append("已经手持，不重复争取　" + "、".join(sorted(fulfilled)))
+    if pending:
+        notes.append("地上待确认　" + "、".join(sorted(pending)) +
+                     "。只按眼前分配处理，捡起先查背包。若消失或错过，更新掉落和已失条件再算。")
+    for item, holder in sorted(elsewhere.items()):
+        notes.append(f"{item} 在 {holder}P 手中，指定给 {halberd_seat}P 的目标未完成。"
+                     "先核备用武器、背包空格和能否转交。不要重取或直接丢手上武器。")
+    if len(team) >= 3:
+        notes.append("先核全队装备。三四人放火上屋顶，第二屏铁甲兵有额外锁子甲的攻略记录，见到再分。")
+        if not kit["armor_ready"] or not kit["weapon_ready"]:
+            notes.append("未报齐时只列候选路线，用 --gear 配齐每席，用 --ground 报眼前掉落。")
     if len(team) != len(set(bases)):
         notes.append("同系武将共用掉落。先确认本局可同选，每份装备只记一位物主。")
     if best.fork == "rescue" and "张飞" in bases:
         notes.append("井口和栅栏对留兵的要求不同。要火扇就先保井，再看栅栏或桥头机会。")
     if not best.wei and best.fifth == "front" and {"天罡劈水扇", "吴钩"}.intersection(offers):
-        notes.append("第二章上屋顶取芸香，若走江夏也可补。别提前消耗。")
         if {"天罡劈水扇", "吴钩"}.issubset(offers):
             first = next((x for x in goals if x in ("吴钩", "天罡劈水扇")), "天罡劈水扇")
             second = "吴钩" if first == "天罡劈水扇" else "天罡劈水扇"
@@ -195,8 +249,6 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         notes.append("戟可能封招。血赵云练飞天或猛龙时保留枪，换戟前先复核分工。")
     if {"真·方天画戟", "虎符", "令旗"}.intersection(offers):
         notes.append("先查 hidden.md，在 1P 蓝色选人页按目标头像逐项输入大陆版密码。")
-    if {"真·方天画戟", "张郃"}.intersection(offers):
-        notes.append("第一章天亮前撞夏侯惇一次留古水，第三章别按 D 喝掉。")
     if best.fifth in ("left", "right"):
         notes.append("第五章徐晃首战须在逃走前速杀。没开石改用 --side wei --lost 徐晃 重新评估。")
     if best.end == "true":
@@ -212,11 +264,17 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         elif OWNER[item] == SHARED and halberd_seat is not None:
             seat = halberd_seat
         else:
-            seat = 1 + min(possible, key=lambda i: (team[i] == "血赵云", bases[i] == "赵云", i))
+            def prefer(i):
+                row = current[seats[i]]
+                keep = "保武" in row["needs"] or (item in equipment.HALBERDS and
+                           bool({"连段", "朱雀"}.intersection(row["needs"])))
+                return (row["weapon"] == item, keep, "破障" not in row["needs"] if item in equipment.HALBERDS else False,
+                        team[i] == "血赵云", row["weapon"] not in {"初始", "长剑", "长枪", "未知"}, bases[i] == "赵云", i)
+            seat = seats[min(possible, key=prefer)]
         jobs.append(dict(chapter=chapter, seat=seat, item=item, action=method))
     missed = []
     for goal in goals:
-        if goal in offers:
+        if goal in offers or goal in accounted:
             continue
         alternatives = [p for p, items in options.items() if goal in items]
         if not alternatives:
@@ -238,22 +296,39 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         if added and not any(set(x["gain"]) >= set(added) for x in tradeoffs):
             tradeoffs.append(dict(change=change, gain=added,
                                   give_up=[g for g in offers if g not in options[path]]))
-    return dict(mode="群雄争霸 204 N", team=list(team), want=list(goals), lost=list(lost),
+    supplies = plan_supplies(team, seats, route_goals, lost,
+                             best._asdict(), offers, stock, fire_target)
+    return dict(mode="群雄争霸 204 N", team=list(team), seats=seats, supplies=supplies, equipment=kit,
+                want=list(goals), fulfilled=sorted(fulfilled), pending=sorted(pending), held_elsewhere=elsewhere,
+                lost=list(lost),
                 route=best.route(), selections=best._asdict(), jobs=jobs, missed=missed,
                 tradeoffs=tradeoffs, notes=notes, sends_input=False)
 
 
 def human(result):
     lines = [result["mode"] + "　候选路线，掉落看本局结果",
-             "　".join(f"{i}P {who}" for i, who in enumerate(result["team"], 1)),
+             "　".join(f"{i}P {who}" for i, who in zip(result["seats"], result["team"])),
              " → ".join(result["route"])]
+    if len(result["team"]) >= 3 or result["equipment"]["floor"] or any(
+            row["armor"] != "未知" or row["weapon"] != "未知" or row["needs"] or row["free_slots"] is not None for row in result["equipment"]["roster"]):
+        lines.extend(equipment.describe(result["equipment"]))
     for entry in result["missed"]:
         lines.append("未满足　" + entry["goal"] + "　" + entry["reason"])
         if entry["change"]:
             lines.append("　改走 " + " → ".join(entry["change"]) + "，会放弃 " + "、".join(entry["give_up"]))
     for message in result["notes"]:
         lines.append("提醒　" + message)
-    for j in result["jobs"]:
+    supplies = result["supplies"]
+    if supplies["inventory"]:
+        lines.append("已报库存　" + "，".join(
+            f'{v["seat"]}P {v["item"]}×{v["count"]}' for v in supplies["inventory"]))
+    label = {"ready": "已够", "short": "不足或需分装", "unknown": "待核数", "lost": "已错过"}
+    for r in supplies["reserves"]:
+        who = f'{r["seat"]}P' if r["seat"] else "队伍"
+        lines.append(f'预留　{r["purpose"]}　{who} {r["item"]}×{r["count"]}　{label[r["status"]]}')
+    for warning in supplies["warnings"]:
+        lines.append("注意　" + warning)
+    for j in sorted(supplies["actions"] + result["jobs"], key=lambda j: j["chapter"]):
         who = str(j["seat"]) + "P" if j["seat"] else "队伍"
         lines.append(f'第{j["chapter"]}章　{who}　{j["item"]}　{j["action"]}')
     for choice in result["tradeoffs"]:
@@ -264,7 +339,15 @@ def human(result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--team", nargs="+", help="按 1P 到 4P 的顺序输入武将名")
+    parser.add_argument("--team", nargs="+", help="按队伍顺序输入一至四个武将名")
+    parser.add_argument("--seats", type=int, nargs="+", help="实际机位，按武将顺序，如 1 3。省略则从 1P 连排")
+    parser.add_argument("--stock", nargs="+", default=[], help="逐席已确认库存，如 1:古水:1 3:燃烧弹:2。省略为未知")
+    parser.add_argument("--fire-target", type=int, default=4, help="第一章火攻预算，0 至 9 枚。0 跳过，默认 4 不是最低要求")
+    parser.add_argument("--gear", nargs="+", default=[], help="各席当前装备，如 1:长剑:明光铠 2:初始:无甲。看不清填未知")
+    parser.add_argument("--space", nargs="+", default=[], help="普通背包空格数，0 至 8，如 1:0 2:1。未报为未知")
+    parser.add_argument("--handoff", action="store_true", help="安全时比较主动转甲。要看到防具名才按 B+C")
+    parser.add_argument("--ground", nargs="+", default=[], help="已出现的装备，每件报一次，含重名掉落")
+    parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:朱雀 3:跳跃 4:保甲")
     parser.add_argument("--want", nargs="+", default=[], help="按优先级从高到低列出武器和支线目标")
     parser.add_argument("--lost", nargs="+", default=[], help="已无法补救的缺失条件")
     parser.add_argument("--white", choices=WHITE, help="已选白河分支")
@@ -282,13 +365,17 @@ def main():
         print("关张赵共享　真·方天画戟、方天画戟")
         print("额外目标　" + "、".join(SPECIAL))
         print("已失条件　" + "、".join(LOSSES))
+        print("防具　" + "、".join(equipment.ARMOR))
+        print("装备需求　" + "、".join(sorted(equipment.REQUESTS)))
+        print("按席库存　" + "、".join(SUPPLY_ITEMS))
         return
     if not args.team:
         parser.error("请先用 --team 给出实际阵容")
     try:
         result = recommend([normalize(s) for s in args.team], [normalize(s) for s in args.want],
                            [normalize(s) for s in args.lost], args.white, args.fork, args.side,
-                           args.fifth, args.end, args.halberd_seat)
+                           args.fifth, args.end, args.halberd_seat, args.seats, args.stock,
+                           args.fire_target, args.gear, args.need, args.ground, args.space, args.handoff)
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else human(result))

@@ -1,0 +1,89 @@
+# 用 FBA-RR v007 在本机逐帧练习多人配合
+
+这套命令行前端只跑 v007 自带的 `kov2p` 驱动，对应 VM204XX。实例从零启动，按输入推进，空闲时暂停。它不接管正在运行的 Nebula，不读写其他进程，不联网。每名角色有一组独立的街机按钮。这里能验证游戏内的多席输入，实体键盘会不会冲键还要另外测。
+
+## 先选测试方式
+
+- 检查全部离线测试，在本目录运行 `python -B -m unittest discover`。这一步只需 Python，无需游戏或模拟器。
+- 实战验证需要 Windows x64、Python 3.10 以上、可在命令行运行的 MinGW-w64 x64 GCC 和 G++、下述上游源码，以及你有权使用的本地游戏与 PGM BIOS。开发时用的是 GCC 13.2 和 Python 3.13。
+
+## 构建本地程序
+
+1. 从 [Google Code 的 fbarr 归档](https://code.google.com/archive/p/fbarr/downloads) 取得 [v007 源码压缩包](https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/fbarr/fba-rr-v007-src.7z)。只用源码版。原包共 2,698,839 字节，SHA-256 为 `190bce0930c962023e584d6ac94e51f358b38fe79a5c353f97afeb5dc8558484`。可先通过 PowerShell 的 `Get-FileHash` 校验。
+2. 用本机的 7-Zip 等工具解压到仓库之外一个全新的目录，保留文件名和换行。确认根目录内有 `src/license.txt`，阅读原许可及各组件说明。这里提供的是独立编写的前端和构建脚本。用户自己编译的核心、许可证、游戏、截图和存档均留在本地。
+3. 在此目录开 PowerShell，根据自己电脑上的位置填写路径。构建目录要全新，放在源码和技能仓库之外。
+
+```powershell
+$archive = Read-Host 'v007 源码 7z 文件'
+$source = Read-Host '解压后的目录，内含 src 子目录'
+$localBuild = Read-Host '新的本机构建目录'
+$roms = Read-Host '已有 kov2nd.zip 和 pgm.zip 的目录'
+python -B build.py "$source" --archive "$archive" --verify-only
+python -B build.py "$source" --archive "$archive" --out "$localBuild"
+$env:KOV2_PGM_EXE = Join-Path "$localBuild" 'kov2pgm.exe'
+python -B duo.py "$roms"
+```
+
+构建器校验归档和解压后的整个 `src` 文件树，再在临时目录内逐一编译。若只保留了解压目录，可省略 `--archive`，仍会检查文件树。输出目录包含静态链接的命令行程序、原许可全文和用于检查本地文件一致性的 `build.json`。只使用自己从已核验源码生成的程序。若不使用环境变量，可运行 `python -B duo.py "$roms" --exe "$localBuild\kov2pgm.exe"`。
+
+游戏读入使用 v007 的 ROM 清单，匹配长度和 CRC。程序从 `kov2nd.zip` 读 12 项，从 `pgm.zip` 读 3 项，选择官方菜单中的 Older BIOS 和 China 地区。读取时不解压到磁盘，不改名，不补缺失文件。任一项不匹配就停下。现代驱动中的同名条目可能指向别的版本。
+
+## 复现双人验证
+
+`duo.py` 默认只在终端报告检查结果。需要看图时加 `--out` 并指定一个新的本地目录。每张图为原始 448 × 224 帧。在此配置下，预期看到以下现象。
+
+| 帧 | 画面与操作 |
+| --- | --- |
+| 1856 → 1916 | 绿色模式页由 14 人变为 18 人，N 一般任务高亮，已选多人连段。1P 始终按住 B+D，期间点左、左、C、C、右，每次回到只按住 B+D。每段 4 帧，共 44 帧，之后全松。 |
+| 2330 | 1P 在普通马超，2P 在左上角血赵云。 |
+| 2378 → 2438 | 1P 按 B+C+D 4 帧、全松 4 帧，重复六次。刚结束时倒计时是 7，再等 60 帧时回到 9。同一起点只按五次，第 2438 帧为 6。选人页反馈只能证明两种操作有区别。另见[同局取得真·方天画戟](ZHANGHE.md)。 |
+| 2558 → 4479 | 1P 移到普通孔明，2P 保留血赵云，确认并进入第一章。 |
+| 4495 → 4509 | 两人分开后保存现场。每次重载，1P 松手，2P 分别按 A、按 B 或不按。三张图分别显示刺枪、跳跃、待机。重复 A 分支时对比完整画面、工作 RAM 和帧号。 |
+
+参考帧校验只适合上述冷启动流程。不同步时 `start` 会在首次画面差异处停止继续按键。可先用 `g.snap(...)` 查看当时画面。机器时钟会造成跨进程的 RAM 差异，整块 RAM 只在同一进程内做存档对照。
+
+## 选一段练习
+
+所有命令都在本目录运行，沿用上文的 `$roms` 和 `$env:KOV2_PGM_EXE`。只给本地独立实例发街机输入。默认终端没有游戏窗口，想看动作按[观战说明](SPECTATE.md)使用 `--watch`。每次从开机开始，要跳到后面的教学点会先快速跑完前段。
+
+| 练习 | 命令 |
+|---|---|
+| [十八将各练三种输入](PRACTICE.md) | `python -B practice.py "$roms" --all` |
+| [四人同场与各自背包](PARTY.md) | `python -B party.py "$roms" --players 4 --panels` |
+| [三人转甲与误丢整叠](BRONZE.md) | `python -B bronze.py "$roms" --watch --start-at 16950 --paused` |
+| [第一章收将、第二章破闸和曹仁接力](REPLAY.md) | `python -B replay.py "$roms" --relay` |
+| [救少主和井内四箱](LONGBAN.md) | `python -B longban.py "$roms" --compare-well both` |
+| [真戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
+| [孟获、双人赛马与第四章](MENGHUO.md) | `python -B menghuo.py "$roms"` |
+
+## 让 AI 接手
+
+在本目录或将它加入 Python 的模块搜索路径后，传入本机的游戏目录。下面的函数从第一章取得同一个双人现场，在两个候选动作之间回退。示例使用前面设置的 `KOV2_PGM_EXE`，也可传入 `PGM(roms, region=0, exe=exe_path)`。
+
+```python
+from duo import PGM, start
+
+def compare_actions(roms):
+    with PGM(roms, region=0) as g:
+        start(g)
+        g.step(16, "left", "up+right")
+        g.save(0)
+        observations = {}
+        for action in ("a", "b", ""):
+            g.load(0)
+            g.step(4, p2=action)
+            g.step(10)
+            observations[action] = (g.frame, g.png(), g.ram())
+        return observations
+```
+
+- `g.step(n, p1, p2, p3, p4)` 同时施加每席输入并推进 n 帧。默认 1 帧，未给出的席位全松。可用 `coin start up down left right a b c d`，组合如 `right+a`。同一席的反向输入会被拒绝。连续点按需插入松手帧。
+- `g.frame` 为当前帧号。`g.screen()` 返回 BGRX 字节，`g.png()` 返回 PNG 字节。`g.snap(path)` 只创建新图，不覆盖现有文件。
+- `g.ram()` 返回只读的 128 KiB 普通 68K 工作 RAM 副本，按 CPU 大端字节序排列。偏移 0 对应 `0x800000`，最后一个字节对应 `0x81ffff`。`kov2_state.read_ram(g.ram())` 将已校准的字段转成字典。见[各席生命、位置、物品和不确定项](../../references/ram-204.md)。
+- `g.save(slot)` 和 `g.load(slot)` 通过原生 BurnStateCompress / BurnStateDecompress 使用本进程的 0 至 31 号槽位。关进程即清空，只能恢复自己在当前进程里保存的状态。程序不接收外部存档，也没有写内存指令。
+
+## 构建边界和已知限制
+
+核心来自 v007 原始源码。只注册 `kov2p` 与 PGM BIOS，使用 Musashi 和非汇编 CPU 核心。前端关闭可选的 Lua、金手指、IPS 和高分记录，不打开图形或声音设备。宿主适配文件为旧版 ARM7 页表分配与本机指针宽度相称的空间，并满足未调用的汇编 Lua 回调声明。它们不改上游文件、游戏数据或驱动逻辑。
+
+这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人前三章的多个分支和第四章开场。后续仍要分段核对。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。
