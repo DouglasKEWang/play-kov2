@@ -1,6 +1,6 @@
 # 让本地编程助手直接打《群雄争霸》
 
-[返回 Skill](../SKILL.md) · [操作入口](../scripts/play.py) · [决策题](api.md) · [构建与版本核对](../scripts/fbarr/README.md)
+[返回 Skill](../SKILL.md) · [如何更新](#更新技能) · [操作入口](../scripts/play.py) · [决策题](api.md) · [构建与版本核对](../scripts/fbarr/README.md)
 
 有 Python 3.10 以上、完整技能目录和能运行终端命令的助手，就能先读攻略和做离线题。**实战还需要玩家自己的中国版 204 游戏、PGM BIOS 和按构建说明核验过的本机程序**。不需要作者的测试目录。以下操作只给新开的本地练习传街机按键，不接管现有窗口。指定要续玩或有真人一起玩时先看[桌面协作](desktop.md)。
 
@@ -42,6 +42,8 @@ python -B scripts/play.py doctor
 ```
 
 `configure` 只在本机的 `%LOCALAPPDATA%\play-kov2\paths.json` 保存这两个路径，已有不同设置时会保留原文件。也可跳过配置，给 `doctor`、`open` 和 `verify` 传 `--roms`、`--exe`。命令行路径优先，其次是环境变量 `KOV2_ROMS`、`KOV2_PGM_EXE`，最后才读本机配置。也认识 `KOV2_GAME_DIR` 下的 `Roms`。首次开局还会按清单检查游戏文件，核对隐藏十八人、选将和第一屏。
+
+首次打开的返回值里，`opening_checked` 记录通过开局画面核对的版本、模式、连段、人数与首帧。它只描述这次新开练习，不替其他游戏窗口作判断。
 
 ## 三段双人练习
 
@@ -102,3 +104,56 @@ Invoke-Kov2Practice verify $file | Select-Object verified | ConvertTo-Json -Comp
 $a = Invoke-Kov2Practice step $sid --at $opened.frame --p1 "9:14 6A:4 5:15" --p2 "6:18 2 8A" --p3 "3:10 6A:4" --p4 "8:16 6A"
 $b = Invoke-Kov2Practice step $sid --at $a.frame --p1 "6:10 A 5:12 A" --p2 "6A 5:12 6A 5:8 2 8A" --p3 "A 5:14 A" --p4 "9:12 6A"
 ```
+
+## 独立助手实测与回放
+
+一次独立 Codex 试用只给了从公开仓库取得的文件（`508a4fe`），本机已配置好游戏和机台程序。助手没读开发者的对话和私有脚本。它用内置按键开到第一章 F4479，之后根据画面和局面自己决定 24 段双人输入。离线决策题另用 `compact`、种子 204，先作答再评分，12 题全对。没有向其他模型服务发请求。样本只覆盖第一屏，不能代表首次安装、跨模型胜率或整局无人指导通关。
+
+在技能目录用 `python -B scripts/play.py verify assets/first-duo.json` 可从开机复演[这 24 段](../assets/first-duo.json)。看 `verified` 为 24、末帧 F5229、画面校验值 `e578b4ed`。这是环境验收。要考察另一个模型，请让它独立决策并导出自己的记录，评分时再比对。
+
+| 帧 | 核实结果 | 换一个模型时要检查什么 |
+|---|---|---|
+| F4553 | 画面已有 3 HIT，分数仍为零 | 等分数结算。双方都得分时看各席分差 |
+| F4856 | 2P 血赵云捡金元宝，加 8,000 | 拾取也加分，不能用总分替代命中 |
+| F5061 | 同屏 1P 2 HIT、2P 4 HIT，这一段各加 1,800 和 2,000 | 把命中数字和角色位置、时间对应起来 |
+| F5166 → F5210 → F5220 | 前两次观察的地面列表都为空，1P 背包却多了一枚火焰弹，随后开盘确认 | 物品可在两次观察间掉落并被拾取。核对前后背包，不要把当前选中图标当成新拾取物 |
+| F5229 | 普通孔明 1,800 分，血赵云 37,600 分。血量 88、80，命数 2、2，全程无伤 | 报两席分数、血量、物品和复演结果。不把一次成功当作最低分要求 |
+
+## 更新技能
+
+**先结束练习并导出按键，再更新。** 所有模型共用一份目录就只更新一次。模型不会自动取得 GitHub 的改动，重新开个会话或明确让助手重新读 `SKILL.md` 和本次所需的参考页。API 客户端要重新构建提示词，长期驻留的进程也要重启。游戏、BIOS、模拟器和个人路径配置单独保留。
+
+### 用 Git 管理的工作区
+
+在仓库根目录检查工作区、分支和远程地址。仅在本地干净、当前分支是 `main`、`origin` 指向 [DouglasKEWang/play-kov2](https://github.com/DouglasKEWang/play-kov2) 时拉取。若有本地改动或历史分叉，保留原目录，在另一个空目录取新版后逐项比较。不要强制重置。
+
+```text
+git status --short --branch
+git remote get-url origin
+git pull --ff-only origin main
+git rev-parse --short HEAD
+python -B skills/play-kov2/scripts/update.py --local
+```
+
+如果助手实际读取的是单独复制出去的技能，更新 Git 仓库后还要更新那一份。让助手说出它读取的 `SKILL.md` 位置，检查下面的本机指纹。
+
+### 复制安装的目录或已解压的技能
+
+在含 `SKILL.md` 的目录运行，只需 Python 3.10 以上。默认检查时，向 GitHub 读取本项目公开 main 的源代码包，在本机比较，不发送本机文件、路径、按键或密钥。只有 `--apply` 会修改安装内容。确定信任这次改动再执行。
+
+```text
+python -B scripts/update.py --local
+python -B scripts/update.py --check
+python -B scripts/update.py --apply
+python -B scripts/update.py --local
+python -B scripts/play.py doctor
+```
+
+- `--local` 离线核对整个目录。用 `--check --json` 取得本机和目标内容指纹、GitHub 提交号和差异标记。内容指纹与提交号不同，只有首页变化时无需替换技能。要锁定刚核过的版本，在 `--apply` 后加 `--expect` 和上一步的 12 位 `target`。远程版本再变化就会停下。
+- 更新器只处理技能文件。发现自己改过的攻略、额外文件、链接、损坏的包或未知安装时会停止。Python 字节码缓存不参与比较。原样安装的 `027848e`、`508a4fe` 可由**新版脚本**加 `--target` 和旧技能目录更新。更老的副本请另装新版，手工迁移笔记。更新器拒绝写入 Git 工作区。
+- 有变更时，先在技能目录旁生成并核对旧版 ZIP。断网更新或回退可用 `python -B scripts/update.py --package "备份文件.zip" --check`，确认后把 `--check` 改为 `--apply`。仅使用自己信任的本项目完整 ZIP。恢复到没有更新工具的旧版时，后续从新版本运行脚本并指定旧目录。指纹用于发现内容变化，不能证明第三方包的来源。
+- 更新后检查本机状态。若新版练习需要重新构建本机程序，请按[构建说明](../scripts/fbarr/README.md)保留原程序并另行构建。更新器不启动游戏、不改本机配置、不重建程序。已有对局继续使用原版，不能在一条回放中途切版本。
+
+其他 AI 可以直接照这句话操作。
+
+> 找到你实际加载的 play-kov2 技能。先只查版本，报告本机指纹、目标指纹、有无本地改动。按我的更新指示选择 Git 或独立副本方式。更新后重新读 SKILL.md，运行离线决策题预览和 doctor，说明哪些通过了、哪些缺少本机条件。保留游戏文件、按键记录和备份。不要调用付费模型。

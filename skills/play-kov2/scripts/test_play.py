@@ -27,6 +27,14 @@ class Machine:
 
 
 class AgentActions(unittest.TestCase):
+    def test_independent_reader_recording(self):
+        path = Path(__file__).resolve().parents[1] / "assets" / "first-duo.json"
+        log = json.loads(path.read_text(encoding="utf8"))
+        game.validate(log)
+        self.assertEqual(log["start"], [4479, "207b3f31"])
+        self.assertEqual((log["players"], len(log["moves"])), (2, 24))
+        self.assertEqual(log["moves"][-1][1:], [5229, "e578b4ed"])
+
     def test_independent_pad_lengths_and_release(self):
         m = {"1": "2 3 6A", "2": "2 8A"}
         self.assertEqual(game.timeline(m, 2), [

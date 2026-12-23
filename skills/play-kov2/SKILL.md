@@ -50,6 +50,8 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 ## 编程助手直接游玩
 
+用户问技能版本或要更新时，按[检查与更新](references/local-agents.md#更新技能)区分 Git 和独立安装。只问版本时不要更新。已有局先保留，更新后重新读取技能。
+
 用户要在本机新开练习时，读[终端实战指南](references/local-agents.md)，在本技能目录执行 `python -B scripts/play.py doctor`。只有 `ready` 为真才 `open --players 2`，需要三、四人时换人数。需要观战时加 `--watch`。命令只控制独立练习。用户指定接着原局打时，先找对应的窗口或会话，避免另开一局代替。
 
 记住返回的 `session`，用 `look` 读局面，`step` 加最新 `--at` 帧号，一次提交全部代管席位的短动作。每次核对血量、得分、物品归属和 `delta`，有歧义再 `look` 加 `--picture`。按任务目标导出 `export`，用 `verify` 冷启动复演。只关闭自己开且已完成的练习。

@@ -6,6 +6,8 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
+**独立 AI 试用**　只给已有游戏环境的 Codex 一份公开仓库。F4479 起由它自主输入，普通孔明和血赵云首屏无伤合计 39,400 分，拾到金元宝和火焰弹。[24 段操作与复验方法](skills/play-kov2/references/local-agents.md#独立助手实测与回放)已从开机复演到 F5229。其他模型可用同一局校准环境，再独立开局。
+
 **最近验证**　[武器篇](skills/play-kov2/references/weapons.md)的 C 模式复演从开机跑完了 18 名武将、50 组手持。250 次方向 B 分别起手，232 次耗气、18 次未耗气。九对普通和隐藏武将另测了 16 种重叠武器，确认两人各能捡一件。血赵云的两把戟、红缨梨花枪在古墓选 A 后另测到 F189312。
 
 **多人分装**　[阵容规划器](skills/play-kov2/references/equipment.md)会把手持和地上武器分开。用 `--need 1:兽咬 2:独劈华山 3:天灯阵 4:子龙朱雀` 指定要保留的招式，分配时检查各自的普通 A、属性、方向 B 与背包空格。
@@ -14,7 +16,7 @@
 
 **护甲研究**　[十八件护甲与十八名武将的取舍](skills/play-kov2/references/armor.md)包含 [C 模式 36 组换甲](skills/play-kov2/scripts/fbarr/ARMOR.md)和[火攻、爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
 
-**接下来**　把吴线的赤峰剑、毒龙铁胎弓和魏线巫羽的换装对照接进复演。已认出毒龙铁胎弓 `0245`，尚缺马超的玄铁鸳鸯简实物。吴线正门通关、个人五千万分招降周泰都另记，不计入已通过的城后路线。
+**接下来**　补齐拾取时的 POWER、DEFENSE 百分比。把吴线的赤峰剑、毒龙铁胎弓和魏线巫羽的换装对照接进复演。已认出毒龙铁胎弓 `0245`，尚缺马超的玄铁鸳鸯简实物。吴线正门通关、个人五千万分招降周泰都另记，不计入已通过的城后路线。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
@@ -36,6 +38,8 @@
 **[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。做题不需要游戏、模拟器或额外的实测目录。实战环境就绪后，还能[让模型 API 在第一屏打几招](skills/play-kov2/references/api.md#让模型在本机打一小段)，每段都能与导出的按键核对。
 
 **[让 Codex、Claude Code、Antigravity 或 GitHub Copilot CLI 直接玩](skills/play-kov2/references/local-agents.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/play.py doctor`。可在本机新开 2～4 人练习，读局面、同时发各席按键、导出记录并从开机核对。实战用玩家自己准备的游戏和本机构建，无需额外模型密钥。
+
+**[已经安装，如何更新](skills/play-kov2/references/local-agents.md#更新技能)**　共用 Git 目录时，在干净的 `main` 上执行 `git pull --ff-only origin main`。独立副本在 `SKILL.md` 旁运行 `python -B scripts/update.py --check`，核对后用 `--apply` 备份并更新。用户改过的文件会保留。重新让助手读取技能后再开下一局。
 
 ## 路线图
 

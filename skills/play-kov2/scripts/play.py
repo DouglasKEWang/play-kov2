@@ -186,7 +186,10 @@ def _host(args):
                 window.show(g)
             if args.picture:
                 state["picture"] = _picture(g, d)
-            _write(ready, dict(session=args.session, **state))
+            # Only after the selected route has passed every opening checkpoint.
+            checked = dict(version="中国版 M204XX", mode="N 一般任务", combo="多人连段",
+                           players=args.players, starting_frame=state["frame"])
+            _write(ready, dict(session=args.session, opening_checked=checked, **state))
             started = True
             until = time.monotonic() + IDLE
             while time.monotonic() < until:
