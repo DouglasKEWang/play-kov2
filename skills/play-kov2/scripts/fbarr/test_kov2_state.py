@@ -1451,6 +1451,8 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(result["players"][1]["weapon_id_hint"], "0x024C")
 
     def test_halberd_drop_and_highlight(self):
+        self.word(0x13AD0, 0x0103)
+        self.word(0x13DC8, 6)
         self.player(2)
         self.draw(0x175B0, 122, 154, 80, 65, 4, 0x5E1132, 221)
         self.word(0x115F8, 0x0100)
@@ -1464,6 +1466,32 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(s["drops"][0]["item_id"], "0x025C")
         self.assertEqual(s["players"][2]["hud_item_id"], "0x025C")
         self.assertEqual(s["players"][2]["panel_slots"][0]["id"], "0x025C")
+
+        # Same graphics on the ground, HUD, and selected item at Lü Bu's fork.
+        self.word(0x13AD0, 0x0506)
+        self.word(0x13DC8, 14)
+        self.assertEqual(read_ram(self.data)["drops"][0]["item_id"], "0x023F")
+        self.number(0x11602, 0x023F0100)
+        s = read_ram(self.data)
+        self.assertIsNone(s["drops"][0]["item_id"])
+        self.assertEqual(s["drops"][0]["possible_ids"], ["0x023F", "0x025C"])
+        self.assertEqual(s["players"][2]["hud_item_id"], "0x023F")
+        self.assertEqual(s["players"][2]["panel_slots"][0]["id"], "0x023F")
+        self.assertFalse(item_ready(s, 2, "0x025C"))
+
+    def test_lu_bu_seal_is_not_a_halberd(self):
+        self.player(2)
+        self.word(0x115F8, 0x0100)
+        self.data[0x11662] = 1
+        self.number(0x11602, 0x02370100)
+        self.draw(0x1166A, 264, 80, 32, 18, 6, 0x563DAE)
+        self.draw(0x11708, 426, 8, 32, 16, 6, 0x56293A)
+        self.draw(0x11712, 428, 0, 16, 8, 5, 0x564EE6)
+        self.draw(0x175B0, 304, 166, 32, 16, 6, 0x56293A, 194)
+        s = read_ram(self.data)
+        self.assertEqual(s["drops"][0]["item_id"], "0x0237")
+        self.assertEqual(s["players"][2]["hud_item_id"], "0x0237")
+        self.assertEqual(s["players"][2]["panel_slots"][0]["id"], "0x0237")
 
     def test_halberd_and_starting_spear_are_not_interchangeable(self):
         self.word(0x13AD0, 0x0103)
@@ -1480,6 +1508,14 @@ class Snapshot(unittest.TestCase):
         self.assertIsNone(equipped())
         self.draw(0x157BC, 235, 146, 64, 33, 1, 0x0BC2E5)
         self.assertEqual(equipped(), "0x025C")
+        self.word(0x13AD0, 0x0506)
+        self.assertIsNone(equipped())
+        self.data[0x11662] = 2
+        self.number(0x11606, 0x023F0100)
+        self.assertEqual(equipped(), "0x025C")
+        self.number(0x11606, 0x025C0100)
+        self.assertEqual(equipped(), "0x023F")
+        self.data[0x11662] = 1
         self.number(0x11602, 0x025C0100)
         self.assertIsNone(equipped())
         self.number(0xDBA6, 0x38B100)

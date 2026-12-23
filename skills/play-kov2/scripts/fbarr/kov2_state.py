@@ -85,6 +85,7 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
              (5, 0x562B9E): "0x0262", (4, 0x562C52): "0x024D", (8, 0x562C52): "0x0261",
              (5, 0x563336): "0x0227", (6, 0x56335A): "0x0228", (7, 0x562E4A): "0x0214",
+             (6, 0x56293A): "0x0237",
              (6, 0x5628AA): "0x0233", (6, 0x5628CE): "0x0234", (8, 0x562E6E): "0x0215",
              (6, 0x562E02): "0x0212", (8, 0x562E26): "0x0213",
              (6, 0x563312): "0x0226", (4, 0x562A5A): "0x025C",
@@ -100,6 +101,7 @@ BAG_DROPS = {
     (6, 0x5627F6, 32, 16): "0x022E",
     (6, 0x5628AA, 32, 16): "0x0233",
     (6, 0x5628CE, 32, 16): "0x0234",
+    (6, 0x56293A, 32, 16): "0x0237",
     (8, 0x5E1A5B, 32, 17): "0x0215",
     (7, 0x5E002D, 32, 9): "0x022A",
     (6, 0x5E0078, 48, 15): "0x0269",
@@ -122,7 +124,6 @@ BAG_DROPS = {
     (7, 0x5E1A35, 32, 17): "0x0214",
     (7, 0x5E0052, 32, 10): "0x022C",
     (4, 0x5E0FF6, 96, 52): "0x0243",
-    (4, 0x5E1132, 80, 65): "0x025C",
     (6, 0x5E05C3, 80, 16): "0x0248",
     (5, 0x5E05C3, 80, 16): "0x0262",
     (6, 0x5E19E9, 32, 17): "0x0212",
@@ -174,6 +175,7 @@ HIGHLIGHTED_ICONS = {
     0x563DFE: "0x022A", 0x563E26: "0x022B", 0x563E4E: "0x022C", 0x563E76: "0x022D",
     0x564466: "0x021B", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
     0x5643EE: "0x0218", 0x56489E: "0x0226",
+    0x563DAE: "0x0237",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
     0x5648C6: "0x0227", 0x564826: "0x0223", 0x563D0E: "0x0233", 0x564376: "0x0215", 0x564506: "0x021F",
     0x5648EE: "0x0228", 0x56434E: "0x0214", 0x564556: "0x0221",
@@ -285,7 +287,12 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             code = ARMOR_HIGHLIGHTS.get((pal, shape))
         else:
             code = HIGHLIGHTED_ICONS.get(shape) if chosen else HUD_ICONS.get((pal, shape))
-        if code != item["id"] or (code in ("0x0243", "0x024C", "0x024D", "0x025C") and pal != 4):
+        # Both halberds share the normal AND highlighted icon. Match the live slot.
+        if code == "0x025C" and item["id"] == "0x023F":
+            code = item["id"]
+        if code == "0x0237" and pal != 6:
+            return []
+        if code != item["id"] or (code in ("0x023F", "0x0243", "0x024C", "0x024D", "0x025C") and pal != 4):
             return []
         # The highlighted icon is shifted five pixels left and one pixel up.
         dy, dx = divmod(direction - 1, 3)
@@ -325,16 +332,27 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
         if tag == 0x387440 and spares == ["0x024C"]:
             return "0x0248"
         return None
-    weapons = {it["id"] for it in items if it["id"] in ("0x0242", "0x0243", "0x025C")}
+    weapons = {it["id"] for it in items if it["id"] in ("0x023F", "0x0242", "0x0243", "0x025C")}
     if tag == 0x38B100 and "0x0243" not in weapons:
         return "0x0243"
-    if tag == 0x38B0C0 and weapons == {"0x0243"}:
+    if tag == 0x38B0C0 and "0x0243" in weapons and "0x0242" not in weapons:
         pos = 0x15758 + seat*100
         idx = queue.get(ram[pos:pos+10])
         if idx is not None:
             _, _, width, height, palette, _, shape = rows[idx]
             if seat == 1 and palette == seat and (shape, width, height) in HALBERD_TIPS:
-                return "0x025C"
+                # The tip confirms a halberd, never its variant. At the tomb
+                # both fit the same stance. Check which one stayed in the bag.
+                if ram[0x13AD1] == 6:
+                    if weapons == {"0x0243", "0x025C"}:
+                        return "0x023F"
+                    if weapons == {"0x0243", "0x023F"}:
+                        return "0x025C"
+                    return None
+                if weapons == {"0x0243"}:
+                    return "0x025C"
+        if weapons != {"0x0243"}:
+            return None
         # Once the halberd is obtainable a missing tip is ambiguous.
         chapter = ram[0x13AD1]
         section = struct.unpack_from(">H", ram, 0x13DC8)[0]
@@ -402,6 +420,8 @@ def _seat_candidates(ram, rows, queue):
                     elif (spent == b"\x02\x2e\x00" and body == 0x23
                           and tag == 0x38B6C0 and badge == 0x5636BA):
                         form = "程昱"
+        if code == "0x025C" and any(it["slot"] == selected and it["id"] == "0x023F" for it in items):
+            code = "0x023F"
         if not any(it["slot"] == selected and it["id"] == code and it["count"] == count
                    for it in items):
             code, selected = None, None
@@ -1185,7 +1205,19 @@ def _scene(ram, rows, players, queue, labels):
         item_id = BAG_DROPS.get(key)
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
         score = SCORE_DROPS.get(key)
-        if item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
+        if key == (4, 0x5E1132, 80, 65):
+            # M204 draws both halberds with exactly the same sprite. Use the
+            # verified source event only. A thrown weapon can be either one.
+            section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+            if (chapter, phase, section) == (3, 1, 6):
+                item_id = "0x025C"
+            elif (chapter, phase, section, pos) == (6, 5, 14, 0x175B0) and not any(
+                    v["id"] == "0x023F" for p in players.values() for v in p["item_candidates"]):
+                item_id = "0x023F"
+            else:
+                item["possible_ids"] = ["0x023F", "0x025C"]
+            kind = "weapon"
+        elif item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
             kind = "equipment" if item_id in ("0x0269", "0x026A", "0x026B", "0x026C", "0x026F", "0x0275", "0x0277", "0x0279") else "inventory"
