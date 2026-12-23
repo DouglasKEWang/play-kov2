@@ -77,7 +77,7 @@ HUD_DIGITS = {0x564EDA: 0, 0x564EE6: 1, 0x564EF2: 2, 0x564EFE: 3,
 ITEM_DIGITS = {**HUD_DIGITS, 0x564F22: 6, 0x564F2E: 7}
 HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (5, 0x5629A6): "0x022B", (7, 0x562F46): "0x021B",
-             (8, 0x562FFA): "0x0220", (7, 0x562FB2): "0x021E",
+             (8, 0x562FFA): "0x0220", (8, 0x56301E): "0x0221", (7, 0x562FB2): "0x021E",
              (6, 0x5627F6): "0x022E", (6, 0x56283E): "0x0230", (6, 0x562862): "0x0231",
              (6, 0x562886): "0x0232", (7, 0x56323A): "0x023A",
              (7, 0x5632A6): "0x0223", (7, 0x5629EE): "0x022D",
@@ -106,6 +106,7 @@ BAG_DROPS = {
     (7, 0x5E00A9, 48, 14): "0x026A",
     (5, 0x5E00A9, 48, 14): "0x0277",
     (8, 0x5E053F, 32, 22): "0x0220",
+    (8, 0x5E056F, 48, 16): "0x0221",
     (7, 0x5E04C5, 32, 30): "0x021E",
     (7, 0x5E00D7, 48, 15): "0x026B",
     (7, 0x5E02DF, 48, 19): "0x0275",
@@ -175,7 +176,7 @@ HIGHLIGHTED_ICONS = {
     0x5643EE: "0x0218", 0x56489E: "0x0226",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
     0x5648C6: "0x0227", 0x564826: "0x0223", 0x563D0E: "0x0233", 0x564376: "0x0215", 0x564506: "0x021F",
-    0x5648EE: "0x0228", 0x56434E: "0x0214",
+    0x5648EE: "0x0228", 0x56434E: "0x0214", 0x564556: "0x0221",
     0x563EEE: "0x025C", 0x563F8E: "0x0243", 0x563F66: "0x0242", 0x5640F6: "0x024C",
     0x56411E: "0x024D",
 }
@@ -679,6 +680,61 @@ def _fan_chests(ram, rows, lanes, queue, cx, cy):
     return result
 
 
+def _fire_cave(rows, phase, section, cx, cy):
+    """Recognize the two masks in world coordinates. Never infer a missing flash."""
+    outside = (phase, section) == (1, 4)
+    if not outside and (phase != 6 or section not in (4, 5)):
+        return None
+    centers, top, color = ((97, 216), 51, 21) if outside else ((495, 695), 48, 19)
+    found, boxes = {}, []
+    for x, y, width, height, palette, flip, shape in rows:
+        if flip:
+            continue
+        if (not outside and section == 5 and (shape, width, height, palette) == (0x77A066, 64, 29, 8)
+                and x + cx == 563 and -height < y < 224):
+            boxes.append((x + width // 2, y))
+        if (shape not in (0x799E4A, 0x799F2E) or (width, height, palette) != (64, 56, color)
+                or y + cy != top):
+            continue
+        key = x + cx + 32
+        if key in centers:
+            if key in found:
+                return None
+            found[key] = shape
+    if len(found) != 2 or len(boxes) > 1:
+        return None
+    lit = [side for key, side in zip(centers, ("left", "right")) if found[key] == 0x799F2E]
+    if len(lit) > 1 or (lit and not outside):
+        return None
+    return {"area": "entrance" if outside else "chamber",
+            "mask_x": [v - cx for v in centers], "flash": lit[0] if lit else None,
+            "iron_box": list(boxes[0]) if boxes else None}
+
+
+def cave_flashes(samples):
+    """Read a continuous run starting before the first light. Stop after a full triplet."""
+    sequence = []
+    previous = None
+    armed = False
+    for frame, state in samples:
+        scene = state.get("fire_cave")
+        if (not scene or scene["area"] != "entrance" or state.get("transition")
+                or (previous is not None and frame != previous + 1)):
+            return None
+        previous = frame
+        light = scene["flash"]
+        if light is None:
+            armed = True
+        elif armed:
+            sequence.append(light)
+            armed = False
+            if len(sequence) == 3:
+                return tuple(sequence)
+        elif not sequence or light != sequence[-1]:
+            return None
+    return None
+
+
 def _chests(ram, rows, lanes, queue, cx, cy, room):
     """Closed chests. In the well, separate fixed and drifting chests."""
     if room == (7, 8) and struct.unpack_from(">H", ram, 0x13DC8)[0] == 5:
@@ -1171,6 +1227,7 @@ def _scene(ram, rows, players, queue, labels):
             "pause_combat": pause, "prompt": prompt, "choice_marks": marks,
             "hit_lanes": _hit_lanes(ram, rows, queue, lanes, players, cy, labels),
             "phase_byte": phase, "chapter_signal": chapter, "position_suspended": suspended,
+            "fire_cave": _fire_cave(rows, phase, section, cx, cy) if chapter == 6 and camera else None,
             "fire_sites": fires, "chests": chests, "dam": dam, "refuge_cart": cart,
             "road_carts": road, "well": well, "horse_race": race, "wei_ship": ship, "wu_ship": wu,
             "section_signal": section if camera else None, "enemies": enemies, "drops": drops,

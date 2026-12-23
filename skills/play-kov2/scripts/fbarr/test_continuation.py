@@ -12,6 +12,7 @@ if __package__:
     from . import golden, seven
     from . import axu
     from . import win214
+    from . import wood
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -22,6 +23,7 @@ else:
     import golden, seven
     import axu
     import win214
+    import wood
     from test_niujin import expand
 
 zh = continuation.zh
@@ -32,6 +34,7 @@ def variants(mod):
 
 
 CASES = (
+    (wood, 0xf664c94, "8d727e7d48985686be57e2269ba55caa2af71a127a12d5c469602726fe3ba7e6"),
     (win214, 0xe16ee7ce, "0f3fc0cb78bdbb9a1639759b17d060f42447354c3a36c150c4648580841e90ee"),
     (axu, 0x5d7e083, "9c1593c55572608b2b2409fe7465f5b7b35e3fde66abaaadf3ba39a3c199d54f"),
     (golden, 0x6a782f1b, "4a5cb6d0259ec3ea8b0799b8b68c3a286b89fce6dbaa8b10c6f8cba82acef30e"),
@@ -447,6 +450,62 @@ class LessonTest(unittest.TestCase):
             else:
                 self.assertTrue(all(a == x or a == 0 for move, ref in zip(moves, seq)
                                     for a, x in zip(move, ref)))
+
+    def test_wood_ox_requires_the_recipient_to_stand_by_the_cart(self):
+        forks = wood.TRIALS[156732]
+        def branch(key):
+            rows, _, marks = forks[key]
+            return expand(rows), marks[157300].fields
+
+        team, both = branch("team")
+        solo, one = branch("solo")
+        idle, neither = branch("no_ox")
+        self.assertEqual(len(team), len(idle))
+        self.assertEqual(len(team), len(solo))
+        self.assertEqual([(a ^ x, b ^ y) for (a, b), (x, y) in zip(team, idle)
+                          if a != x or b != y], [(512, 0)] * 4)
+        self.assertEqual([a for a, _ in team], [a for a, _ in solo])
+        self.assertEqual(team[26:], solo[26:])
+        for k in ("dun", "he", "niu", "chu", "cheng", "xu", "caoren", "lives", "score"):
+            self.assertEqual((both[k], one[k]), (neither[k], neither[k]))
+        for end, hp, gauge, gold, lotus in ((both, (85, 85), (2, 1), 4, 4),
+                                           (one, (85, 74), (2, 0), 4, 1),
+                                           (neither, (74, 74), (1, 0), 1, 1)):
+            self.assertEqual((end["hp"], end["gauge"]), (hp, gauge))
+            self.assertEqual((end["gold"][0], end["lotus"][1]), (gold, lotus))
+
+    def test_wood_cave_has_three_pulses_but_six_jumps(self):
+        p = lambda f: wood.CHECKS[f].fields
+        self.assertEqual([p(f)["flash"] for f in (153489, 153490, 153529, 153530, 153540, 153580, 153590)],
+                         [None, "right", "right", None, "right", None, "right"])
+        self.assertEqual(p(156063)["masks"], (61, 261))
+        self.assertFalse(p(156448)["iron"])
+        self.assertEqual(p(156449)["iron"], (181, -17))
+        seq = expand(wood.read_inputs())
+        for j in range(6):
+            f = 156063 + j * 68 - wood.START
+            control = [b for a, b in seq[f:f+35]]
+            self.assertEqual(control, [128]*4 + [0]*27 + [64]*4)
+        rows, _, check = wood.TRIALS[156403]["skip"]
+        alternate = expand(rows)
+        f = 156403 - wood.START
+        self.assertEqual([(a ^ x, b ^ y) for (a, b), (x, y) in zip(seq[f:], alternate)
+                          if a != x or b != y], [(0, 64)] * 4)
+        self.assertFalse(check[156495].fields["iron"])
+
+    def test_wood_pickup_confirms_slot_and_waits_to_use_it(self):
+        p = lambda f: wood.CHECKS[f].fields
+        self.assertEqual(p(156664)["ground_ox"], 1)
+        self.assertEqual(p(156680)["ox"], (1, 0))
+        self.assertEqual(p(156706)["panel_sel1"], 7)
+        self.assertEqual(p(157095)["selected1"], "0x0221")
+        self.assertEqual(p(157095)["ox"], (1, 0))
+        for name in ("zhao", "wide"):
+            checks = wood.TRIALS[156620][name][2]
+            self.assertEqual(checks[max(checks)].fields["ground_ox"], 1)
+            self.assertEqual(checks[max(checks)].fields["ox"], (0, 0))
+        last = wood.TRIALS[156732]["hurry"][2][157036].fields
+        self.assertEqual((last["ox"], last["hp"], last["gauge"]), ((0, 0), (74, 74), (1, 0)))
 
 
 if __name__ == "__main__":

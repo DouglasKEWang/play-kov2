@@ -8,10 +8,10 @@ import tempfile
 import unittest
 
 if __package__:
-    from .kov2_state import (compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
+    from .kov2_state import (cave_flashes, compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                              read_screen_hits, read_visual_cues)
 else:
-    from kov2_state import (compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
+    from kov2_state import (cave_flashes, compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                             read_screen_hits, read_visual_cues)
 
 
@@ -526,6 +526,65 @@ class Snapshot(unittest.TestCase):
         self.draw(0x17574, 205, 81, 48, 15, 7, 0x5E02DF, 99)
         actual = read_ram(self.data)["drops"]
         self.assertEqual([(x["item_id"], x["kind"]) for x in actual], [("0x0275", "equipment")])
+
+    def test_cave_masks_scroll_and_count_edges_not_lit_frames(self):
+        self.player()
+        self.word(0x13AD0, 0x0106)
+        self.word(0x13DC8, 4)
+        self.word(0xF5CC, 78)
+        self.draw(0x17C58, -13, 35, 64, 56, 21, 0x799E4A)
+        self.draw(0x17C62, 106, 35, 64, 56, 21, 0x799F2E)
+        on = read_ram(self.data)
+        self.assertEqual(on["fire_cave"]["mask_x"], [19, 138])
+        self.assertEqual(on["fire_cave"]["flash"], "right")
+        off = {"fire_cave": dict(on["fire_cave"], flash=None)}
+        left = {"fire_cave": dict(on["fire_cave"], flash="left")}
+        self.assertEqual(cave_flashes(enumerate([off, on, on, off, on, off, on])),
+                         ("right", "right", "right"))
+        self.assertEqual(cave_flashes(enumerate([off, on, off, left, off, on])),
+                         ("right", "left", "right"))
+        self.assertIsNone(cave_flashes(enumerate([off, on, on, on])))
+        self.assertIsNone(cave_flashes(enumerate([on, off, left, off, on])))
+        self.assertIsNone(cave_flashes([(1, off), (2, on), (4, off), (5, on), (6, off), (7, on)]))
+        self.word(0x13DC8, 5)
+        self.assertIsNone(read_ram(self.data)["fire_cave"])
+
+    def test_mask_chamber_requires_both_faces_and_own_iron_box(self):
+        self.player()
+        self.word(0x13AD0, 0x0606)
+        self.word(0x13DC8, 5)
+        self.word(0xF5CC, 414)
+        self.word(0xF5D2, 27)
+        self.draw(0x17C58, 49, 21, 64, 56, 19, 0x799E4A)
+        self.draw(0x17C62, 149, -17, 64, 29, 8, 0x77A066)
+        self.assertIsNone(read_ram(self.data)["fire_cave"])
+        self.draw(0x17C6C, 249, 21, 64, 56, 19, 0x799E4A)
+        state = read_ram(self.data)
+        self.assertEqual(state["fire_cave"], dict(area="chamber", mask_x=[81, 281],
+                                                 flash=None, iron_box=[181, -17]))
+        self.assertIsNone(cave_flashes([(5, state)]))
+        self.word(0x13DC8, 4)
+        self.assertIsNone(read_ram(self.data)["fire_cave"]["iron_box"])
+
+    def test_wood_ox_stays_distinct_from_horse_and_mismatched_slot(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x02210100)
+        self.draw(0x1153C, 122, 37, 32, 18, 8, 0x564556)
+        self.draw(0x115DA, 186, 8, 32, 16, 8, 0x56301E)
+        self.draw(0x115E4, 186, 0, 16, 8, 5, 0x564EE6)
+        self.draw(0x17592, 155, 118, 48, 16, 8, 0x5E056F, 133)
+        self.draw(0x175CE, 214, 152, 32, 22, 8, 0x5E053F, 200)
+        state = read_ram(self.data)
+        p = state["players"][1]
+        self.assertEqual(p["panel_slots"][0]["id"], "0x0221")
+        self.assertEqual(p["hud_item_id"], "0x0221")
+        self.assertEqual([(d["item_id"], d["kind"]) for d in state["drops"]],
+                         [("0x0221", "inventory"), ("0x0220", "inventory")])
+        self.number(0x114D4, 0x02200100)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+        self.assertFalse(item_ready(read_ram(self.data), 1, "0x0221"))
 
     def test_matching_armor_herb_and_horse_drops(self):
         self.draw(0x175E2, 134, 195, 48, 14, 7, 0x5E00A9, 229)
