@@ -30,9 +30,9 @@ DUO_END, TRIO_END = 63940, 72185
 # Frame -> CRC32 of the raw 448 x 224 BGRX image, summary, water by seat,
 #           vote counts (A, B), and mandatory identified drops when specified.
 DUO = {
-    DUO_START: (0xe4e5b1bd, "先核对双人队伍中已有的古水", (0, 1), (0, 0), None),
+    DUO_START: (0xe4e5b1bd, "先核对双人队伍中已有的神龙古水", (0, 1), (0, 0), None),
     48494: (0x3a113d57, "两票 B，前往江夏求救兵", (0, 1), (0, 2), None),
-    55429: (0x8502b0cd, "司马懿出场前，别把 021E 当成古水", (0, 1), None, ("0x021E", "0x022C")),
+    55429: (0x8502b0cd, "司马懿出场前，别把 021E 当成神龙古水", (0, 1), None, ("0x021E", "0x022C")),
     55753: (0x4f6131ca, "两人对司马懿", (0, 1), None, None),
     62971: (0x74f72e21, "司马懿血条已空，先等战利品落地", (0, 1), None, ()),
     63421: (0xfee9bdac, "地上有金珠、烟雾弹、铁莲花", (0, 1), None, ("0x022A", "0x022C", "0x022D")),
@@ -46,11 +46,11 @@ TRIO = {
     64689: (0x8a6eb63c, "孔明变曹仁，队友保留侧面退路", (0, 0, 0), None, None),
     71210: (0xa527ac34, "司马懿血条已空，先停手", (0, 0, 0), None, ()),
     71573: (0x62263975, "张飞附近有一瓶神龙古水", (0, 0, 0), None, TRIO_LOOT),
-    71600: (0x929c4fb0, "3P 按 A 后显示夜明珠，古水仍在地上", (0, 0, 0), None, TRIO_LOOT),
-    71628: (0x52ebdf8d, "3P 再按 A，第三格有一瓶古水", (0, 0, 1), None, TRIO_LOOT[1:]),
-    71689: (0xf4b755ff, "张飞开道具盘向右，确认古水后切回金珠", (0, 0, 1), None, None),
+    71600: (0x929c4fb0, "3P 按 A 后显示夜明珠，神龙古水仍在地上", (0, 0, 0), None, TRIO_LOOT),
+    71628: (0x52ebdf8d, "3P 再按 A，第三格有一瓶神龙古水", (0, 0, 1), None, TRIO_LOOT[1:]),
+    71689: (0xf4b755ff, "张飞开道具盘向右，确认神龙古水后切回金珠", (0, 0, 1), None, None),
     71740: (0xf3181a96, "孔明与血赵云分别拾取食物回血", (0, 0, 1), None, None),
-    TRIO_END: (0xdf74cffc, "进入下一段，古水仍在 3P 包里", (0, 0, 1), None, ()),
+    TRIO_END: (0xdf74cffc, "进入下一段，神龙古水仍在 3P 包里", (0, 0, 1), None, ()),
 }
 # The fourth seat joins a three-player cabinet in chapter 2.
 VOTES = {
@@ -113,7 +113,7 @@ def _check(g, expected, players, state=None):
         _expect(g.frame, "投票", state["choice_marks"], dict(zip("AB", votes)))
     if g.frame in (71628, 71689, TRIO_END) and players == 3:
         slot = tuple((x["slot"], x["count"]) for x in team[3]["item_candidates"] if x["id"] == WATER)
-        _expect(g.frame, "3P 古水格位和数量", slot, ((3, 1),))
+        _expect(g.frame, "3P 神龙古水格位和数量", slot, ((3, 1),))
         if g.frame == 71689:
             _expect(g.frame, "3P 道具盘", team[3]["open_panel"], "items")
             _expect(g.frame, "3P 当前选中", team[3]["hud_item_id"], WATER)
@@ -161,13 +161,13 @@ def _run(g, rows, players, checks, sweep=None):
                 _check(g, checks[g.frame], players, state)
     _expect(g.frame, "结束帧", g.frame, max(checks))
     if sweep is not None:
-        _expect(g.frame, "古水首次、末次可见帧", (first, last),
+        _expect(g.frame, "神龙古水首次、末次可见帧", (first, last),
                 (None, None) if players == 2 else (71446, 71618))
         print(f"F{sweep} 至 F{g.frame} 逐帧核对到的地面道具 · {', '.join(sorted(ground))}")
         if first is not None:
-            print(f"古水首次出现于 F{first}，最后可见于 F{last}")
+            print(f"神龙古水首次出现于 F{first}，最后可见于 F{last}")
         else:
-            print("这次双人对照未发现新掉落的古水")
+            print("这次双人对照未发现新掉落的神龙古水")
 
 
 def play(g, players=3):

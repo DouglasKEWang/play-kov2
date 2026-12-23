@@ -29,9 +29,9 @@ def niu(crc, text, pixels, **fields):
 
 
 CHECKS = {
-    94005: mark(0x9b485705, "这次让孔明先清兵，赵云分线守", niu=(1, 0), gauge=(0, 0)),
+    94005: mark(0x9b485705, "这次让孔明先清兵，血赵云分线守", niu=(1, 0), gauge=(0, 0)),
     94193: mark(0x5fb7d317, "1P 记六千，留令继续蓄气", score=(21235900, 14310900)),
-    94663: mark(0x046a3847, "赵云避开主攻线", hits=(2,)),
+    94663: mark(0x046a3847, "血赵云避开主攻线", hits=(2,)),
     94945: mark(0x76043e37, "留意气槽右边的整格数", score=(21258900, 14310900)),
     95415: mark(0x032335a2, "孔明攒够一格，确认牛金令仍有一次", gauge=(1, 0),
                 score=START_SCORE, selected1=nj.NIU, niu=(1, 0)),
@@ -44,24 +44,24 @@ CHECKS = {
     96010: niu(0x63691be5, "朝右下前 A，先等对手回落", 1055, timer=95),
     96100: niu(0x1b52e12f, "下、右下各三帧，再点右+A", 1055, pos1=(266, 184)),
     96129: niu(0xb22dfd69, "四连，确认得分开始变化", 1048, hits=(4,), score=(21270900, 14310900)),
-    96190: niu(0xf3777bd8, "二十五连，赵云准备去右侧", 987, hits=(25,), score=(22435100, 14310900)),
-    FORK: niu(0x2c9fc98a, "徐晃回落，牛金再出下前 A，赵云冲右", 977, hits=(25,),
+    96190: niu(0xf3777bd8, "二十五连，血赵云准备去右侧", 987, hits=(25,), score=(22435100, 14310900)),
+    FORK: niu(0x2c9fc98a, "徐晃回落，牛金再出下前 A，血赵云冲右", 977, hits=(25,),
               score=(22435100, 14310900), pos1=(270, 190), pos2=(242, 161)),
     96218: niu(0x9465ea03, "见二十六连，1P 的输入与留守分支相同", 976, hits=(26,)),
-    96272: niu(0x6f948c8e, "赵云已绕到右边，转身向左接 A", 961, hits=(42,)),
+    96272: niu(0x6f948c8e, "血赵云已绕到右边，转身向左接 A", 961, hits=(42,)),
     96280: niu(0xa415b930, "同时看到 43、44，按两席分差核实接力", 958, hits=(43, 44),
                score=(26680300, 15317300)),
-    96312: niu(0x362e357d, "赵云下上 A 之后见 45", 951, hits=(44, 45), score=(26680300, 15872500)),
+    96312: niu(0x362e357d, "血赵云下上 A 之后见 45", 951, hits=(44, 45), score=(26680300, 15872500)),
     96345: niu(0x0936a817, "四十六连。等看落点，别跟着飞出画面", 940, hits=(46,), score=(26680300, 16447700)),
     96358: niu(0x4c8c82ce, "徐晃暂时不在画面，不能按旧坐标追", 940, hits=(46,), actor=None),
-    96415: niu(0x0421df69, "标签暂时消失。赵云往下微调，左+A 再下上 A", 940,
+    96415: niu(0x0421df69, "标签暂时消失。血赵云往下微调，左+A 再下上 A", 940,
                hits=(), score=(26680300, 16447700)),
     96457: niu(0xea247a1a, "四十七连，2P 再得 594400 分", 939, hits=(47,), score=DUO_SCORE),
     END: niu(0xd1b6cb1b, "两人保持血量，接力比留守多得 2751200 分", 939, timer=90,
              score=DUO_SCORE, team_score=43722400, lamp=(1, 0)),
 }
 HOLD = {
-    96280: niu(0xc6381ffc, "对照 · 赵云留在左侧，牛金打到 43", 959, hits=(43,), score=SOLO_SCORE),
+    96280: niu(0xc6381ffc, "对照 · 血赵云留在左侧，牛金打到 43", 959, hits=(43,), score=SOLO_SCORE),
     96358: niu(0x7042ff7f, "对照 · 徐晃已出右边界", 959, hits=(), actor=None),
     96457: niu(0xd879da27, "对照 · 没有出现 47", 959, hits=(), score=SOLO_SCORE),
     END: niu(0x01084e1b, "对照 · 留守得分，回到 25 连的分岔", 959,
@@ -71,7 +71,7 @@ CUES = ((1, "冷机"), (nj.START, "魏船"), (nj.FIGHT, "收牛金"), (START, "�
         (95767, "八阵图"), (95862, "点 A"), (95889, "换牛金"), (96129, "四连"), (FORK, "接应"),
         (96280, "四十四"), (96345, "四十六"), (96457, "四十七"), (END, "核分"))
 GUIDE = (
-    (95415, "赵云分线防守，孔明清兵，攒够一格再考虑八阵图"),
+    (95415, "血赵云分线防守，孔明清兵，攒够一格再考虑八阵图"),
     (95579, "见箭头冲右，留意计时重置"),
     (95736, "向上换线避开飞箭，等徐晃回到阵前"),
     (95767, "1P 下移到同线，2P 往左侧让出空间"),
@@ -118,7 +118,7 @@ def _tail(g, rows, preview, every, compare, checkpoint):
     def reached(game, record):
         capture(game, record)
         if compare and game.frame == FORK:
-            nj._trial(game, _guard(rows), HOLD, "guard", ((END, "对照 · 赵云留在左侧格挡"),),
+            nj._trial(game, _guard(rows), HOLD, "guard", ((END, "对照 · 血赵云留在左侧格挡"),),
                       preview, every, capture)
 
     mh._advance(g, rows, CHECKS, GUIDE, END, nj._observe, preview, every, reached)
@@ -147,7 +147,7 @@ class ChibiViewer(nj.NiuViewer):
 
 
 def _args(argv):
-    return wei._lesson_args(argv, __doc__, START, END, "--compare", "在 25 连处分支，比较赵云留守和绕后接力")
+    return wei._lesson_args(argv, __doc__, START, END, "--compare", "在 25 连处分支，比较血赵云留守和绕后接力")
 
 
 def main(argv=None):

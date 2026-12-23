@@ -314,15 +314,15 @@ class InterfaceTests(unittest.TestCase):
         view = object.__new__(zh.ZhangHeViewer)
         view.frame, view._card_width = 61573, 420
         view._caption_line = Mock()
-        view._values = {"bag2": "背包  梨花枪×1"}
+        view._values = {"bag2": "背包  红缨梨花枪×1"}
         view._put = lambda key, value, *rest: view._values.update({key: value})
         with patch.object(zh.longban.LongbanViewer, "_refresh"):
             view._refresh((0, 0), "", {"players": {2: {"weapon_id_hint": zh.HALBERD}}})
-            self.assertIn("手持真戟", view._values["bag2"])
-            view._values["bag2"] = "手持梨花枪  背包  025C×1"
+            self.assertIn("手持真·方天画戟", view._values["bag2"])
+            view._values["bag2"] = "手持红缨梨花枪  背包  025C×1"
             view._refresh((0, 0), "", {"players": {2: {"weapon_id_hint": zh.PEAR}}})
-            self.assertIn("真戟×1", view._values["bag2"])
-            self.assertNotIn("手持真戟", view._values["bag2"])
+            self.assertIn("真·方天画戟×1", view._values["bag2"])
+            self.assertNotIn("手持真·方天画戟", view._values["bag2"])
 
     def test_cli_cleanup_and_restart(self):
         with patch.object(zh, "PGM") as host, patch.object(zh, "ZhangHeViewer") as view, \

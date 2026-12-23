@@ -124,8 +124,8 @@ class Routes(unittest.TestCase):
             team.recommend(["张飞"], side="wu", fifth="left")
         with self.assertRaises(ValueError):
             team.recommend(["孔明", "张飞"], ["方天画戟"], halberd_seat=1)
-        for name, lost, goal in (("黄忠", "徐晃", "天火双煞弓"), ("关羽", "燃烧弹", "凤翔烈阳刀"),
-                                 ("孔明", "芸香", "天罡劈水扇"), ("赵云", "古水", "真·方天画戟"),
+        for name, lost, goal in (("黄忠", "徐晃", "天火双煞弓"), ("关羽", "火焰弹", "凤翔烈阳刀"),
+                                 ("孔明", "薤叶芸香", "天罡劈水扇"), ("赵云", "神龙古水", "真·方天画戟"),
                                  ("张飞", "选人密码", "虎符")):
             self.assertEqual(team.recommend([name], [goal], [lost])["missed"][0]["goal"], goal)
 
@@ -163,10 +163,10 @@ class Routes(unittest.TestCase):
 class TeamRoles(unittest.TestCase):
     def test_non_adjacent(self):
         r = team.recommend(["孔明", "血赵云"], ["张郃", "真·方天画戟"], seats=(1, 3),
-                           halberd_seat=3, stock=["3:神龙古水:1", "1:古水:0", "1:燃烧弹:2", "3:火弹:1"])
+                           halberd_seat=3, stock=["3:神龙古水:1", "1:神龙古水:0", "1:火焰弹:2", "3:火焰弹:1"])
         seats = {j["item"]: j["seat"] for j in r["jobs"]}
         self.assertEqual([seats[x] for x in ("五火神焰扇", "红缨梨花枪", "真·方天画戟")], [1, 3, 3])
-        water, = [j for j in r["supplies"]["reserves"] if j["item"] == "古水"]
+        water, = [j for j in r["supplies"]["reserves"] if j["item"] == "神龙古水"]
         self.assertEqual((water["seat"], water["count"], water["status"]), (3, 1, "ready"))
         self.assertNotIn("2P ", team.human(r))
         self.assertFalse(r["supplies"]["sends_input"])
@@ -175,14 +175,14 @@ class TeamRoles(unittest.TestCase):
         for seats in ([1, 1], [0, 3], [1, 5], [1], [True, 4], []):
             with self.assertRaises(ValueError):
                 team.recommend(["孔明", "血赵云"], seats=seats)
-        for kwargs in (dict(stock=["2:古水:1"]), dict(halberd_seat=2)):
+        for kwargs in (dict(stock=["2:神龙古水:1"]), dict(halberd_seat=2)):
             with self.assertRaises(ValueError):
                 team.recommend(["孔明", "血赵云"], seats=(1, 3), **kwargs)
 
     def test_common_spellings(self):
         self.assertEqual([team.normalize(v) for v in ("正孔明", "血赵", "红樱梨花枪", "五火神扇",
                                                      "张合", "古龙水", "火焰弹")],
-                         ["孔明", "血赵云", "红缨梨花枪", "五火神焰扇", "张郃", "古水", "燃烧弹"])
+                         ["孔明", "血赵云", "红缨梨花枪", "五火神焰扇", "张郃", "神龙古水", "火焰弹"])
 
 
 def load_tests(loader, standard_tests, pattern):

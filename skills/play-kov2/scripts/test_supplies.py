@@ -6,7 +6,7 @@ import unittest
 from supplies import plan_supplies
 
 
-WATER, FIRE, HERB = "古水", "燃烧弹", "芸香"
+WATER, FIRE, HERB = "神龙古水", "火焰弹", "薤叶芸香"
 TRUE, SPEAR = "真·方天画戟", "红缨梨花枪"
 FAN, ICE, BLADE, BOW = "五火神焰扇", "天罡劈水扇", "凤翔烈阳刀", "天火双煞弓"
 
@@ -62,12 +62,12 @@ class SuppliesTests(unittest.TestCase):
         self.assertIn(dict(seat=3, item=FIRE, count=0), p["inventory"])
         self.assertEqual(reserve(p, FIRE)[0]["status"], "unknown")
         self.assertEqual(reserve(p, HERB)[0]["status"], "ready")
-        for name in ("薤叶芸香", "菲叶芸香", "芸香", "解毒草"):
+        for name in ("薤叶芸香", "菲叶芸香", "薤叶芸香", "解毒草"):
             self.assertEqual(reserve(run("1:" + name + ":1"), HERB)[0]["status"], "ready")
 
     def test_bad_stock_and_conflicts(self):
         for spec in ("", "bad", None, "3::1", "0:古水:1", "2:古水:1", "1:古水:-1",
-                     "1:古水", "1:火焰弹:1.5", "3:古水:0:2", "1:草:0", "1:古水:10"):
+                     "1:神龙古水", "1:火焰弹:1.5", "3:神龙古水:0:2", "1:草:0", "1:神龙古水:10"):
             with self.subTest(spec=spec), self.assertRaises(ValueError):
                 run(spec)
         with self.assertRaises(ValueError):
@@ -145,12 +145,12 @@ class SuppliesTests(unittest.TestCase):
         self.assertIsNone(p["missing"])
         self.assertEqual(p["throws"], [{"seat": 1, "count": 2}])
         self.assertIsNone(run(target=0)["fire_plan"])
-        self.assertEqual(left("3:燃烧弹:5", "1:燃烧弹:1")["fire_plan"]["throws"], [])
-        self.assertEqual(left("3:燃烧弹:7", "1:燃烧弹:6")["fire_plan"]["throws"],
+        self.assertEqual(left("3:火焰弹:5", "1:火焰弹:1")["fire_plan"]["throws"], [])
+        self.assertEqual(left("3:火焰弹:7", "1:火焰弹:6")["fire_plan"]["throws"],
                          [{"seat": 1, "count": 4}])
 
     def test_guan_separate_pile_and_spark(self):
-        p = left("3:火弹:5", "1:燃烧弹:1")
+        p = left("3:火焰弹:5", "1:火焰弹:1")
         r = reserve(p, FIRE, 5)
         self.assertEqual([(x["seat"], x["count"], x["status"]) for x in r],
                          [(3, 5, "ready"), (1, 1, "ready")])
@@ -158,15 +158,15 @@ class SuppliesTests(unittest.TestCase):
         self.assertIn("还差 4", description(p, FIRE))
         self.assertIn("B+C", description(p, FIRE))
         self.assertIn("关羽再 D", description(p, FIRE))
-        p = left("3:火弹:5", "1:燃烧弹:5")
+        p = left("3:火焰弹:5", "1:火焰弹:5")
         self.assertEqual(reserve(p, FIRE, 1)[0]["status"], "ready")
 
     def test_no_split_from_bigger_pile(self):
-        p = left("3:火弹:8", "1:火弹:0")
+        p = left("3:火焰弹:8", "1:火焰弹:0")
         r = reserve(p, FIRE, 5)
         self.assertEqual([x["status"] for x in r], ["ready", "short"])
         self.assertIn("下方木箱", description(p, FIRE))
-        p = left("3:火弹:3", "1:火弹:3")
+        p = left("3:火焰弹:3", "1:火焰弹:3")
         self.assertEqual(reserve(p, FIRE, 5)[0]["status"], "short")
         self.assertIn("整叠转交", "".join(p["warnings"]))
         p = run("1:燃烧弹:6", team=("关羽",), seats=(1,), fifth="left", offers=(BLADE,))
@@ -184,7 +184,7 @@ class SuppliesTests(unittest.TestCase):
         self.assertFalse(reserve(p, HERB))
 
     def test_wu_grass_single_and_hand_off(self):
-        p = run("4:菲叶芸香:1", "1:芸香:0", team=("孔明", "庞统"),
+        p = run("4:菲叶芸香:1", "1:薤叶芸香:0", team=("孔明", "庞统"),
                 seats=(1, 4), offers=(ICE, "吴钩"))
         self.assertEqual(len(reserve(p, HERB)), 1)
         self.assertEqual([x["seat"] for x in jobs(p, HERB)], [4, 1])
@@ -206,7 +206,7 @@ class SuppliesTests(unittest.TestCase):
         self.assertFalse(reserve(p, "烟雾弹"))
 
     def test_give_excess_before_whole_pile_transfer(self):
-        p = left("3:火弹:3", "1:火弹:7")
+        p = left("3:火焰弹:3", "1:火焰弹:7")
         self.assertEqual(reserve(p, FIRE, 1)[0]["status"], "ready")
         self.assertEqual(reserve(p, FIRE, 5)[1]["status"], "short")
         self.assertIn("下方木箱", description(p, FIRE))
@@ -214,7 +214,7 @@ class SuppliesTests(unittest.TestCase):
     def test_lost_conditions_stay_lost(self):
         p = run(lost=(WATER, FIRE, HERB), goals=("张郃", ICE), offers=())
         self.assertEqual([r["status"] for r in p["reserves"]], ["lost"] * 3)
-        self.assertNotIn("撞取古水", "".join(p["warnings"]))
+        self.assertNotIn("撞取神龙古水", "".join(p["warnings"]))
         self.assertFalse(p["actions"])
 
     def test_tie_breaker_and_solo(self):
@@ -226,7 +226,7 @@ class SuppliesTests(unittest.TestCase):
 
     def test_only_distinct_reserves_marked_ready(self):
         for a, b in itertools.product(range(10), repeat=2):
-            p = left(f"3:火弹:{a}", f"1:火弹:{b}")
+            p = left(f"3:火焰弹:{a}", f"1:火焰弹:{b}")
             first = reserve(p, FIRE, 1)[0]
             pile, spark = reserve(p, FIRE, 5)
             self.assertEqual(pile["status"] == "ready", a >= 5)

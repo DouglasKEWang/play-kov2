@@ -229,7 +229,7 @@ def practice(g, count, frames=LIMIT, *, preview=None, collect_fire=False):
             continue
         waiting = 0
         masks, targets = decide(state, tick, fire_seat)
-        label = "  ".join(f"{i}P 接火弹" if v == -2 else f"{i}P 拾分" if v == -1 else
+        label = "  ".join(f"{i}P 接火焰弹" if v == -2 else f"{i}P 拾分" if v == -1 else
                           f"{i}P→敌{v}" if v is not None else f"{i}P 前进"
                           for i, v in enumerate(targets[:count], 1))
         for i, mask in enumerate(masks[:count]):

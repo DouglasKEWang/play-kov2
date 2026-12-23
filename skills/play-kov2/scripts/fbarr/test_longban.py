@@ -542,11 +542,11 @@ class InterfaceTests(unittest.TestCase):
         }}}
         with patch.object(lb.spectate.Spectator, "_refresh"):
             view._refresh((0, 0), "", state)
-            self.assertIn("手持梨花枪", lines["bag2"])
-            self.assertIn("原枪×1", lines["bag2"])
+            self.assertIn("手持红缨梨花枪", lines["bag2"])
+            self.assertIn("长枪×1", lines["bag2"])
             state["players"][2]["equipment_candidates"] = [{"slot": 1, "id": lb.BLADE}]
             view._refresh((0, 0), "", state)
-            self.assertTrue(lines["bag2"].startswith("手持梨花枪"))
+            self.assertTrue(lines["bag2"].startswith("手持红缨梨花枪"))
             self.assertIn("反刃甲", lines["bag2"].split("背包")[0])
             del state["players"][2]["weapon_id_hint"]
             view._refresh((0, 0), "", state)

@@ -192,7 +192,7 @@ class Equipment(unittest.TestCase):
         self.assertIn("指定给 3P", team.human(k))
 
     def test_reject_invalid_inputs(self):
-        for kw in [{"gear": ["2:初始:无甲"]}, {"gear": ["1:梨花枪:明光铠"]},
+        for kw in [{"gear": ["2:初始:无甲"]}, {"gear": ["1:红缨梨花枪:明光铠"]},
                    {"gear": ["1:长剑:乱码"]}, {"gear": ["1:长剑:明光铠"] * 2},
                    {"space": ["1:9"]}, {"space": ["2:0"]}, {"space": ["1:2", "1:1"]},
                    {"needs": ["1:子龙朱雀"]}, {"needs": ["1:随意"]},

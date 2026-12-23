@@ -27,23 +27,23 @@ class AllyTests(unittest.TestCase):
 
     def test_corner_reserves_turtle_on_support_not_summoner(self):
         def turtles(result):
-            return [v for v in result["supplies"]["reserves"] if v["item"] == "玄武"]
+            return [v for v in result["supplies"]["reserves"] if v["item"] == "玄武神器"]
         start = dict(seats=[2, 4], seals=["2:牛金:1"], scores=["2:21262100", "4:14310900"])
         with_item = self.plan(stock=["4:玄武神器:1"], **start)
         reserve, = turtles(with_item)
         self.assertEqual((reserve["seat"], reserve["status"]), (4, "ready"))
         self.assertIn("第五轮", team.human(with_item))
         self.assertEqual(turtles(self.plan(**start))[0]["status"], "unknown")
-        need = self.plan(stock=["2:玄武:1"], **start)
+        need = self.plan(stock=["2:玄武神器:1"], **start)
         self.assertEqual(turtles(need)[0]["status"], "short")
         self.assertIn("变身中按 D", team.human(need))
-        self.assertFalse(turtles(self.plan(lost=["玄武"], **start)))
+        self.assertFalse(turtles(self.plan(lost=["玄武神器"], **start)))
         self.assertFalse(turtles(self.plan(focus="速杀", **start)))
         self.assertFalse(turtles(self.plan(seals=["1:牛金:0"])))
         self.assertFalse(turtles(self.plan(scores=["1:85519300", "2:15674900"])))
         self.assertFalse(turtles(self.plan([], side="wu", focus="刷分")))
         multi = team.recommend(["血赵云", "孔明", "黄忠"], ["真吕布"], seats=[4, 2, 3],
-                               seals=["2:牛金:1"], stock=["3:玄武:1"])
+                               seals=["2:牛金:1"], stock=["3:玄武神器:1"])
         self.assertEqual(turtles(multi)[0]["seat"], 3)
         self.assertIn("只核过双打", team.human(multi))
 
@@ -122,12 +122,12 @@ class AllyTests(unittest.TestCase):
         self.assertIn("用尽　2P 徐晃×0", team.human(r))
 
     def test_recruit_before_fire_puzzle(self):
-        r = team.recommend(["孔明", "血赵云", "关羽"], ["许褚", "凤翔烈阳刀"], lost=["燃烧弹"],
+        r = team.recommend(["孔明", "血赵云", "关羽"], ["许褚", "凤翔烈阳刀"], lost=["火焰弹"],
                            fifth="left", seals=["2:徐晃:1"])
         self.assertEqual([v["goal"] for v in r["missed"]], ["凤翔烈阳刀"])
         self.assertIn("徐晃", r["allies"]["reserves"])
-        self.assertTrue(self.plan(["夏侯渊"], lost=["燃烧弹"])["missed"])
-        r = self.plan(["夏侯渊"], lost=["燃烧弹"], seals=["1:夏侯惇:1"])
+        self.assertTrue(self.plan(["夏侯渊"], lost=["火焰弹"])["missed"])
+        r = self.plan(["夏侯渊"], lost=["火焰弹"], seals=["1:夏侯惇:1"])
         self.assertFalse(r["missed"])
         self.assertTrue(r["allies"]["inventory"][0]["has_uses"])
 
@@ -145,10 +145,10 @@ class AllyTests(unittest.TestCase):
 
     def test_drink_one_keep_one_and_recheck(self):
         goals = ["真·方天画戟", "张郃"]
-        r = self.plan(goals, stock=["1:古龙水:1", "2:古水:1"], gauges=["1:0", "2:1"])
+        r = self.plan(goals, stock=["1:神龙古水:1", "2:神龙古水:1"], gauges=["1:0", "2:1"])
         self.assertEqual([p["decision"] for p in r["supplies"]["refills"]], ["drink", "save"])
-        self.assertEqual(next(x["seat"] for x in r["supplies"]["reserves"] if x["item"] == "古水"), 2)
-        r = self.plan(goals, stock=["1:古水:1", "2:古水:0"], gauges=["1:0", "2:0"])
+        self.assertEqual(next(x["seat"] for x in r["supplies"]["reserves"] if x["item"] == "神龙古水"), 2)
+        r = self.plan(goals, stock=["1:神龙古水:1", "2:神龙古水:0"], gauges=["1:0", "2:0"])
         self.assertEqual([p["decision"] for p in r["supplies"]["refills"]], ["reserve", "empty"])
         r = self.plan(goals, stock=["2:神龙古水:2"], gauges=["1:0", "2:1:2"])
         first, second = r["supplies"]["refills"]
@@ -157,12 +157,12 @@ class AllyTests(unittest.TestCase):
         self.assertIn("确认仅剩一瓶", second["action"])
 
     def test_water_after_zhang_he(self):
-        r = self.plan(["张郃"], water_given=True, gauges=["2:0"], stock=["2:古水:1"])
+        r = self.plan(["张郃"], water_given=True, gauges=["2:0"], stock=["2:神龙古水:1"])
         self.assertEqual(r["supplies"]["refills"][0]["decision"], "drink")
-        self.assertFalse(any(x["item"] == "古水" for x in r["supplies"]["reserves"]))
+        self.assertFalse(any(x["item"] == "神龙古水" for x in r["supplies"]["reserves"]))
         self.assertIn("五格气", team.human(r))
         self.assertNotIn("留一瓶救张郃", team.human(r))
-        r = self.plan(["徐晃"], water_given=True, gauges=["1:0", "2:0"], stock=["1:古水:0", "2:古水:0"])
+        r = self.plan(["徐晃"], water_given=True, gauges=["1:0", "2:0"], stock=["1:神龙古水:0", "2:神龙古水:0"])
         self.assertEqual([v["decision"] for v in r["supplies"]["refills"]], ["empty", "empty"])
         r = self.plan([], gauges=["4:0", "3:5:5"], seats=[3, 4], stock=["4:古龍水:1"])
         self.assertEqual([v["decision"] for v in r["supplies"]["refills"]], ["save", "drink"])

@@ -53,17 +53,17 @@ CHECKS = {
                  pos2=(162, 119)),
     129221: both(0x89831ac3, "巫羽、程昱令和烟雾弹同时出现", hp=(84, 79), ground_cheng=1, ground_wuyu=1,
                  ground_smoke=1),
-    129282: both(0xc1daae8f, "孔明左上，赵云向左防", hp=(84, 79), pos1=(104, 220), pos2=(415, 162)),
+    129282: both(0xc1daae8f, "孔明左上，血赵云向左防", hp=(84, 79), pos1=(104, 220), pos2=(415, 162)),
     129323: both(0xc24f6c0e, "先捡令，再向右防", hp=(84, 79), pos1=(95, 184), ground_cheng=1),
     129371: both(0x256edb32, "令在第七格，准备转向右上", hp=(84, 79), cheng=(1, 0), used=(7, 6),
                  ground_wuyu=1, ground_smoke=1),
     129410: both(0x7c62b8cb, "对准巫羽，避开烟雾弹", hp=(84, 79), pos1=(203, 173)),
-    129450: both(0xa6f36cc9, "巫羽进第八格，手里仍是火扇", hp=(84, 79), wuyu=(1, 0), smoke=(0, 0),
+    129450: both(0xa6f36cc9, "巫羽进第八格，手里仍是五火神焰扇", hp=(84, 79), wuyu=(1, 0), smoke=(0, 0),
                  weapon1="0x024C", used=(8, 6)),
     129539: both(0x633548d6, "吃包子，左上选备用巫羽", hp=(104, 79), wuyu=(1, 0), used=(8, 6)),
-    129605: both(0xfbdb9e9d, "巫羽在手，火扇转为备用", hp=(104, 79), weapon1="0x0261", fan=(1, 0),
+    129605: both(0xfbdb9e9d, "巫羽在手，五火神焰扇转为备用", hp=(104, 79), weapon1="0x0261", fan=(1, 0),
                  selected1="0x024C", used=(8, 6)),
-    129681: both(0xe0b3bdd1, "丢出火扇，空出一格", hp=(104, 79), fan=(0, 0), used=(7, 6)),
+    129681: both(0xe0b3bdd1, "丢出五火神焰扇，空出一格", hp=(104, 79), fan=(0, 0), used=(7, 6)),
     129784: both(0x67f0013a, "确认许褚仍有两次", hp=(104, 79), chu=(2, 0), used=(7, 6)),
     129848: both(0x6e8eb7b0, "孔明选中最后一枚火焰弹", hp=(104, 79), selected1="0x022B", bomb=(1, 0)),
     129940: both(0x6b02102a, "两人各腾出一格，曹操战继续", hp=(104, 79), used=(6, 5), cheng=(1, 0),
@@ -89,7 +89,7 @@ GUIDE = (
     (129190, "等程昱道谢，点攻击键后向下撤"),
     (129371, "先取程昱令，再向右上取扇"),
     (129539, "包子补满，左上选巫羽"),
-    (129605, "核对手持，丢火扇"),
+    (129605, "核对手持，丢五火神焰扇"),
     (END, "用掉火焰弹，留两格借将"),
 )
 TRIALS = {
@@ -183,7 +183,7 @@ def main(argv=None):
         args = _args(argv)
         cues = (north.recruit.corner.CUES[:-1] + north.recruit.CUES[:-1]
                 + north.CUES[:-1] + CUES)
-        wei._run_lesson(args, "北彝陵 · 火扇换巫羽", END, cues, GoldenViewer,
+        wei._run_lesson(args, "北彝陵 · 五火神焰扇换巫羽", END, cues, GoldenViewer,
                         play, args.compare, "两人同跳，救下程昱")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc

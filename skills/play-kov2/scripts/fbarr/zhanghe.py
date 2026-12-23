@@ -1,4 +1,4 @@
-"""大陆 204 第三章双打，从井口继续，交水再战、冲撞取真戟和收服张郃。"""
+"""大陆 204 第三章双打，从井口继续，交水再战、冲撞取真·方天画戟和收服张郃。"""
 import argparse
 import json
 from pathlib import Path
@@ -45,12 +45,12 @@ def after(crc, text, **fields):
 
 
 CHECKS = {
-    55458: point(0x6471c729, "孔明投烟雾弹，古水仍是两人各一瓶", 704,
+    55458: point(0x6471c729, "孔明投烟雾弹，神龙古水仍是两人各一瓶", 704,
                  water=(1, 1), smoke=(1, 1), score=(2991600, 2060100)),
     55545: point(0x700a78de, "孔明向右出招，血赵云跟进", 685, water=(1, 1)),
     57566: point(0xefe901b7, "骑兵也在场，认准张郃的血条", 309, water=(1, 1)),
     58465: point(0x33739076, "孟获也有血条，张郃还剩 30 像素", 30, water=(1, 1)),
-    58564: point(0xda455051, "张郃首次血条归零，两瓶古水都还在", 0,
+    58564: point(0xda455051, "张郃首次血条归零，两瓶神龙古水都还在", 0,
                  water=(1, 1), score=FIRST_SCORE, slots=(7, 7)),
     58655: point(0x4ef2975c, "先停手，等张郃开口", 0, water=(1, 1)),
     58762: point(0x8040e93a, "张郃表示不服，准备让孔明交水", 0, water=(1, 1), prompt="dialogue"),
@@ -78,18 +78,18 @@ CHECKS = {
     60245: point(0x6024a360, "双方仍在移动，别把冲刺输入次数当成命中次数", 208, loot=None),
     60479: point(0x483bd10e, "孔明在下，血赵云已在上方让开", 188, loot=None),
     60512: point(0xdf9ec188, "孔明向右冲到张郃身边，准备接右+A", 188, loot=None, halberd=(0, 0)),
-    LOOT: point(0x25f42120, "孔明撞中，真方天画戟已落地，尚未入袋", 187,
+    LOOT: point(0x25f42120, "孔明撞中，真·方天画戟已落地，尚未入袋", 187,
                 loot=(HALBERD, 340, 213), halberd=(0, 0)),
     60541: point(0x38856094, "戟的位置已变化，孔明让位，血赵云准备接近", 178,
                  loot=(HALBERD, 304, 213), halberd=(0, 0), slots=(6, 7)),
-    PICK: point(0x70ee5528, "血赵云已捡到戟，手上仍是梨花枪，古水还剩一瓶", 178,
+    PICK: point(0x70ee5528, "血赵云已捡到戟，手上仍是红缨梨花枪，神龙古水还剩一瓶", 178,
                 loot=None, halberd=(0, 1), pear=(0, 0), slots=(6, 8),
                 selected2=longban.BOOK, score=FIRST_SCORE),
     60769: point(0xcd23956d, "2P 拾戟后仍有一瓶水，先继续压制张郃", 140,
                  gauge=(0, 0), halberd=(0, 1), slots=(6, 8)),
     60800: point(0x3ec471da, "血赵云打开道具盘，高亮自己的神龙古水", 140,
                  water=(0, 1), selected2=WATER, panel2="items", gauge=(0, 0)),
-    DRINK: point(0xf42c3f64, "关盘确认古水只剩一瓶，张郃已经收过水", 140,
+    DRINK: point(0xf42c3f64, "关盘确认神龙古水只剩一瓶，张郃已经收过水", 140,
                  water=(0, 1), slots=(6, 8), selected2=WATER, gauge=(0, 0), can_drink=True),
     60853: point(0xbe510f0c, "血赵云按 D 喝水，气从零格升到五格", 140,
                  water=(0, 0), slots=(6, 7), gauge=(0, 5), halberd=(0, 1), selected2=replay.FIRE, can_drink=False),
@@ -104,7 +104,7 @@ CHECKS = {
     62601: point(0x88cf5047, "对话结束前，孔明还空着两格", 0, water=(0, 0), slots=(6, 7)),
     62698: after(0xff2f0c76, "孔明靠近地面道具，令还没进包", token=(0, 0), slots=(6, 7)),
     62743: after(0x8c29e13f, "1P 拾取张郃令，已占第七格", token=(1, 0), token_slot=(7, None), slots=(7, 7)),
-    62773: after(0xd4d73294, "孔明道具盘高亮张郃令，血赵云手持梨花枪、包里有真戟",
+    62773: after(0xd4d73294, "孔明道具盘高亮张郃令，血赵云手持红缨梨花枪、包里有真·方天画戟",
                  token=(1, 0), token_slot=(7, None), slots=(7, 7), selected1=TOKEN,
                  panel1="items", weapon1=longban.FAN, form1=None),
 }
@@ -124,11 +124,11 @@ SWAP = {
                  loot=(HALBERD, 246, 205), halberd=(0, 0)),
     61425: point(0x09cd02d4, "2P 已拾取，血条剩 7 像素", 66, hp=(13, 7),
                  halberd=(0, 1), loot=None, slots=(6, 8)),
-    61526: point(0xbe1af34a, "2P 高亮真方天画戟，手持梨花枪", 66, hp=(13, 7),
+    61526: point(0xbe1af34a, "2P 高亮真·方天画戟，手持红缨梨花枪", 66, hp=(13, 7),
                  panel2="items", selected2=HALBERD, halberd=(0, 1), pear=(0, 0)),
-    61573: point(0xbdea915d, "按 D 换上真戟，梨花枪回到包里", 66, hp=(13, 7),
+    61573: point(0xbdea915d, "按 D 换上真·方天画戟，红缨梨花枪回到包里", 66, hp=(13, 7),
                  weapon2=HALBERD, selected2=PEAR, halberd=(0, 0), pear=(0, 1)),
-    61620: point(0xa8450c2a, "再按 D 换回梨花枪，真戟进包", 66, hp=(13, 7),
+    61620: point(0xa8450c2a, "再按 D 换回红缨梨花枪，真·方天画戟进包", 66, hp=(13, 7),
                  selected2=HALBERD, halberd=(0, 1), pear=(0, 0), slots=(6, 8)),
 }
 
@@ -139,22 +139,22 @@ RECRUIT = {
 
 END = max(CHECKS)
 CUES = ((1, "冷启动"), (START, "出井"), (55458, "烟雾弹"), (58465, "首轮收尾"),
-        (58564, "首轮归零"), (58860, "开盘交水"), (58909, "古水落地"),
+        (58564, "首轮归零"), (58860, "开盘交水"), (58909, "神龙古水落地"),
         (59032, "张郃复战"), (59379, "换线"), (FORK, "取戟路线"),
-        (60479, "孔明冲撞"), (LOOT, "真戟落地"), (60541, "血赵云接近"), (PICK, "核对背包"),
+        (60479, "孔明冲撞"), (LOOT, "真·方天画戟落地"), (60541, "血赵云接近"), (PICK, "核对背包"),
         (60769, "血赵云喝水"), (60853, "五格气"), (62080, "再战收尾"),
         (62358, "张郃认服"), (62698, "拿令"), (END, "查令与变身"))
 
 LABELS = (
-    (55458, "1P 按 C 重新选烟雾弹，收盘再按 D，保留古水"),
+    (55458, "1P 按 C 重新选烟雾弹，收盘再按 D，保留神龙古水"),
     (55545, "孔明下、右下、右+A，血赵云错开接招"),
     (57566, "双人轮替进攻，看到对手逼近就转向格挡"),
     (58465, "留意骑兵与孟获，继续看张郃的血条"),
     (58564, "孔明向左出招，血赵云下接上+A"),
     (58860, "张郃倒下后两人停手，等对话提示"),
-    (58894, "1P 按 A 推进对话，按 C 开盘，本局按左上选古水"),
-    (58909, "1P 按 C 收盘，等 6 帧，按 B+C 5 帧丢出古水"),
-    (59032, "确认地上的古水消失，等孔明提出再战"),
+    (58894, "1P 按 A 推进对话，按 C 开盘，本局按左上选神龙古水"),
+    (58909, "1P 按 C 收盘，等 6 帧，按 B+C 5 帧丢出神龙古水"),
+    (59032, "确认地上的神龙古水消失，等孔明提出再战"),
     (59243, "1P 按 A 推进对话，观察张郃血条回升"),
     (59379, "两人一起按上 136 帧，从上方绕开"),
     (59517, "孔明与血赵云上下分开，2P 尝试向右冲撞"),
@@ -166,7 +166,7 @@ LABELS = (
     (60541, "看画面下方的戟，先别离开"),
     (60634, "孔明右上让开，血赵云从上方移到下方"),
     (PICK, "2P 按 A 4 帧后松手，检查背包和手持武器"),
-    (60769, "孔明左+C 掩护，2P 用梨花枪压制"),
+    (60769, "孔明左+C 掩护，2P 用红缨梨花枪压制"),
     (60800, "2P 按 C 开盘，右上选神龙古水"),
     (60853, "2P 收盘后按 D 喝水，确认五格气"),
     (60943, "2P 向右 35 帧，下 4 帧、上+B 4 帧"),
@@ -271,7 +271,7 @@ def _play_tail(g, data, preview, every, swap, recruit, checkpoint, compare_drink
     if compare_drink:
         # The same 42 frames as the main log, omitting only 2P's four-frame D.
         data = dict(data, keep_water=[(29, 288, 0), (13, 0, 0)])
-        trials[DRINK] = "keep_water", KEEP_WATER, "这次不喝古水，核对 2P 的气和空格"
+        trials[DRINK] = "keep_water", KEEP_WATER, "这次不喝神龙古水，核对 2P 的气和空格"
     if recruit:
         trials[END] = "recruit", RECRUIT, "关盘按 D，查看张郃变身"
 
@@ -351,9 +351,9 @@ class ZhangHeViewer(longban.LongbanViewer):
         player = state.get("players", {}).get(2)
         if not player:
             return
-        bag = self._values["bag2"].replace("025C×", "真戟×")
+        bag = self._values["bag2"].replace("025C×", "真·方天画戟×")
         if player.get("weapon_id_hint") == HALBERD:
-            bag = "手持真戟   " + bag
+            bag = "手持真·方天画戟   " + bag
         self._put("bag2", bag, self._card_width-24)
         self._caption_line()
 
@@ -388,14 +388,14 @@ def run(args):
             return
         text = f"F{g.frame} · {record['lesson']} · 画面已匹配"
         if "hp_pixels" in record:
-            text += f" · 血条 {record['hp_pixels']} · 古水 {record['water']} · 整格气 {record['gauge_full']}"
+            text += f" · 血条 {record['hp_pixels']} · 神龙古水 {record['water']} · 整格气 {record['gauge_full']}"
         if "boss" in record:
             text += f" · 张郃 {record['boss']}/{record['boss_width']}"
         print(text, flush=True)
 
     view = None
     if args.watch:
-        lesson = spectate.Lesson("张郃与真戟", END, CUES)
+        lesson = spectate.Lesson("张郃与真·方天画戟", END, CUES)
         view = ZhangHeViewer(title=lesson.title, mode="回放", lesson=lesson, speed=args.speed,
                              paused=args.paused, start_at=args.start_at)
     elif replay.read_ram is None:

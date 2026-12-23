@@ -32,7 +32,7 @@
 | 莽张飞 | 虎符 `elephant` | 走少主线，确认孟获在场，打倒他。桥头吓退和击倒是不同目标 |
 | 普通庞统 | 令旗 `wood` | 走江夏，司马懿剩一条血以内时用冲撞命中并检查是否得到 |
 
-[大陆版秘籍表](https://www.962.net/gl/47828.html)和[日文分区说明](https://arkwright1.blog.fc2.com/blog-entry-1525.html)都指向普通马超。个别中文资料写锦马超。这次 204 N 由 1P 在普通马超处按六次，倒计时回到 9，第三章实际撞出真戟。见[开局对照](../scripts/fbarr/README.md)和[张郃复战](../scripts/fbarr/ZHANGHE.md)。只选择血赵云不要求开启真戟。队里需要靠飞天和猛龙出闸接段时，先给他保留枪。
+[大陆版秘籍表](https://www.962.net/gl/47828.html)和[日文分区说明](https://arkwright1.blog.fc2.com/blog-entry-1525.html)都指向普通马超。个别中文资料写锦马超。这次 204 N 由 1P 在普通马超处按六次，倒计时回到 9，第三章实际撞出真·方天画戟。见[开局对照](../scripts/fbarr/README.md)和[张郃复战](../scripts/fbarr/ZHANGHE.md)。只选择血赵云不要求开启真·方天画戟。队里需要靠飞天和猛龙出闸接段时，先给他保留枪。
 
 ```text
 python -B scripts/kov2.py --offline --region cn --unlock roster

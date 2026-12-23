@@ -91,7 +91,7 @@ CHECKS = {
     90514: battle(0x757ed1d9, "火焰弹还剩最后一枚", 62, tactic=(0, 0), fire=(0, 1)),
     90666: battle(0xbe67fb62, "血条首次核到零，等画面恢复", 0, hits=(4, 5), fire=(0, 0), tactic=(0, 0)),
     90841: battle(0xd712dfc9, "倒计时停在 64，两人血条未减", 0, timer=64, lamp=(1, 0)),
-    90939: battle(0xdfa50813, "赵云与牛金对话，停止攻击", 0, prompt="dialogue"),
+    90939: battle(0xdfa50813, "血赵云与牛金对话，停止攻击", 0, prompt="dialogue"),
     91161: pair(0xa715ebaf, "牛金答应归降，令还没落地", section=7, prompt="dialogue", ground_niu=0),
     91319: pair(0xd234e068, "不要提前离场，孔明留好最后一格", used=(7, 6), ground_niu=0),
     91399: pair(0xb6837ee5, "令已落地。孔明去捡，血赵云去拿项链", ground_niu=1, niu=(0, 0)),

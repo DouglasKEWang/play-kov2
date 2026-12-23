@@ -54,12 +54,12 @@ python -B elements.py "$roms" --compare
 | [三人转甲与误丢整叠](BRONZE.md) | `python -B bronze.py "$roms" --watch --start-at 16950 --paused` |
 | [第一章收将、第二章破闸和曹仁接力](REPLAY.md) | `python -B replay.py "$roms" --relay` |
 | [救少主和井内四箱](LONGBAN.md) | `python -B longban.py "$roms" --compare-well both` |
-| [真戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
+| [真·方天画戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
 | [孟获、双人赛马与第四章](MENGHUO.md) | `python -B menghuo.py "$roms"` |
 | [魏船双门、两次跳打、分装和出舱](WEI.md) | `python -B wei.py "$roms" --compare-candles` |
 | [收牛金、保七星灯与赤壁开场用令对照](NIUJIN.md) | `python -B niujin.py "$roms" --compare` |
 | [赤壁八阵图换牛金，血赵云接 47 连](CHIBI.md) | `python -B chibi.py "$roms" --compare` |
-| [抢收徐晃，子龙朱雀期间火扇补伤害](XUHUANG.md) | `python -B xuhuang.py "$roms" --compare` |
+| [抢收徐晃，子龙朱雀期间五火神焰扇补伤害](XUHUANG.md) | `python -B xuhuang.py "$roms" --compare` |
 
 ## 后半程怎么选
 
@@ -67,7 +67,7 @@ python -B elements.py "$roms" --compare
 
 | 练习 | 命令 |
 |---|---|
-| [江夏的古水](JIANGXIA.md)，席位可换 2、3、4 | `python -B jiangxia.py --roms "$roms" --players 3` |
+| [江夏的神龙古水](JIANGXIA.md)，席位可换 2、3、4 | `python -B jiangxia.py --roms "$roms" --players 3` |
 | [左角 113 连与奖命](CORNER.md) | `python -B corner.py "$roms" --compare` |
 | [牛金与血赵云十轮接到 214 连](RELAY214.md) | `python -B relay214.py "$roms" --compare` |
 | [214 连后收徐晃，五组右下收招对照](WIN214.md) | `python -B win214.py "$roms" --compare` |
@@ -80,8 +80,8 @@ python -B elements.py "$roms" --compare
 | [沙摩柯 · 孔明点 A 弹飞，许褚坐压接六丁开山 9 连](HAMMER.md) | `python -B hammer.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
-| [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
-| [吴船赤峰](WU.md) → [南郡正门取冰扇](ICE.md) → [孙权战三武器插招](SUN.md) | `python -B sun.py "$roms" --compare` |
+| [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江神龙古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
+| [吴船赤峰剑](WU.md) → [南郡正门取天罡劈水扇](ICE.md) → [孙权战三武器插招](SUN.md) | `python -B sun.py "$roms" --compare` |
 | [孙权 · 漏 A 的对照与子龙朱雀接大鹏展翅 14 连](PHOENIX.md) | `python -B phoenix.py "$roms" --compare` |
 | [南郡城后吕蒙、借还和补气](LUMENG.md) | `python -B lumeng.py "$roms" --compare` |
 

@@ -15,12 +15,12 @@ PAIRS = (("关羽", "逆关羽"), ("张飞", "莽张飞"), ("赵云", "血赵云
          ("貂蝉", "伪貂蝉"), ("庞统", "隐庞统"), ("孙权", "霸孙权"))
 BASE = {name: group[0] for group in PAIRS for name in group}
 ALIASES = {**SUPPLY_NAMES, "血赵": "血赵云", "红樱梨花枪": "红缨梨花枪", "梨花枪": "红缨梨花枪",
-           "五火神扇": "五火神焰扇", "古龙水": "古水", "张合": "张郃",
+           "五火神扇": "五火神焰扇", "张合": "张郃",
            "诸葛亮": "孔明", "智诸葛亮": "智孔明", "红张飞": "莽张飞", "血云": "血赵云",
            "赤锋剑": "赤峰剑", "赤锋": "赤峰剑", "赤峰": "赤峰剑", "真方天画戟": "真·方天画戟",
            "青钢剑": "青釭剑", "玄铁鸳鸯剑": "玄铁鸳鸯简", "盘龙三结棍": "盘龙三节棍",
            "火扇": "五火神焰扇", "冰扇": "天罡劈水扇",
-           "许诸": "许褚", "許褚": "许褚", "許諸": "许褚", "吕布": "吕布令", "神农古水": "古水", "薤叶芸香": "芸香", "神龙古水": "古水"}
+           "许诸": "许褚", "許褚": "许褚", "許諸": "许褚", "吕布": "吕布令"}
 SHARED = ("关羽", "张飞", "赵云")
 GEAR = {
     "关羽": ("青龙偃月刀", "凤翔烈阳刀"), "张飞": ("丈八蛇矛",),
@@ -32,7 +32,7 @@ GEAR = {
 OWNER = {item: (who,) for who, items in GEAR.items() for item in items}
 OWNER.update({"方天画戟": SHARED, "真·方天画戟": SHARED})
 SPECIAL = (*allies.PROFILES, "真吕布")
-LOSSES = ("夏侯惇", "牛金", "徐晃", "玄武", "古水", "芸香", "燃烧弹", "选人密码")
+LOSSES = ("夏侯惇", "牛金", "徐晃", "玄武神器", "神龙古水", "薤叶芸香", "火焰弹", "选人密码")
 WHITE = {"dam": "A 水淹白河", "forest": "B 白河上游"}
 FORK = {"rescue": "A 救少主", "help": "B 江夏找援军"}
 FIFTH = {"left": "曹线 · 北彝陵左室", "right": "曹线 · 北彝陵右室",
@@ -78,7 +78,7 @@ def choices(p, bases, goals, lost, held=()):
             return
         offers[item] = (chapter, action)
 
-    if "夏侯惇" not in lost and "燃烧弹" not in lost:
+    if "夏侯惇" not in lost and "火焰弹" not in lost:
         add(1, "夏侯惇", "压低血量，引到雷区用火攻触发劝降，选劝降后再击败")
     add(1, "青龙偃月刀", "天亮前撞夏侯惇三次，其他人停火")
     add(2, "血匕首", "放火上屋顶，跳打从左边飞来的鹰")
@@ -91,15 +91,15 @@ def choices(p, bases, goals, lost, held=()):
     add(3, "丈八蛇矛", "先领踏云天衣，能开井前栅栏就进屋三跳打包袱。桥上吓退会影响虎符")
     if p.fork == "rescue":
         add(3, "青釭剑", "破两批冲车，撞胖子阵的弓兵队长")
-        add(3, "五火神焰扇", "留兵，先让一人向右贴井加 B，入井后另一人 A 捡阿斗再跳。先右口再冲最左口，上箱反刃甲，下方首箱火扇")
+        add(3, "五火神焰扇", "留兵，先让一人向右贴井加 B，入井后另一人 A 捡阿斗再跳。先右口再冲最左口，上箱反刃甲，下方首箱五火神焰扇")
         if "选人密码" not in lost:
             add(3, "虎符", "先在莽张飞头像开密码，打倒孟获，不要吓退")
     elif "选人密码" not in lost:
         add(3, "令旗", "先在普通庞统头像开密码，司马懿剩一条以内冲撞")
-    if "古水" not in lost:
+    if "神龙古水" not in lost:
         if "选人密码" not in lost and "真·方天画戟" in goals:
-            add(3, "真·方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真戟，看到掉物再捡")
-        add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真戟先撞，再打倒招降")
+            add(3, "真·方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真·方天画戟，看到掉物再捡")
+        add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真·方天画戟先撞，再打倒招降")
 
     if p.wei:
         if "牛金" not in lost:
@@ -110,14 +110,14 @@ def choices(p, bases, goals, lost, held=()):
         if p.fifth in ("left", "right") and "徐晃" not in lost:
             add(5, "许褚", "北彝陵确认开石。徐晃收尾，见闪光切回本体贴身蹲下")
         add(5, "程昱", "由个人达四千五百万分的角色挡下曹操出场攻击，见归降才算")
-        add(5, "曹操", "准备两神器与民兵册，先核实是否要保留白虎给终战")
-        if p.fifth == "left" and "燃烧弹" not in lost:
+        add(5, "曹操", "准备两神器与民兵册，先核实是否要保留白虎神器给终战")
+        if p.fifth == "left" and "火焰弹" not in lost:
             add(5, "凤翔烈阳刀", "速杀徐晃，进洞打许褚走左。关羽整叠放栅栏，再另取一枚引爆")
-        if p.fifth == "right" and "燃烧弹" not in lost:
+        if p.fifth == "right" and "火焰弹" not in lost:
             add(5, "天火双煞弓", "速杀徐晃，进洞打许褚走右。点燃弩车，向右撞车开路")
         if p.fifth == "gourd":
             add(5, "盘龙三节棍", "不进许褚洞，葫芦口洞内清兵贴右蹲行，破铁箱")
-            if "夏侯惇" in held or ("夏侯惇" not in lost and "燃烧弹" not in lost):
+            if "夏侯惇" in held or ("夏侯惇" not in lost and "火焰弹" not in lost):
                 add(5, "夏侯渊", "夏侯惇击倒夏侯渊，维持降将形态在倒地处按 A+B")
                 add(5, "飞天虎爪", "第一章先收夏侯惇。用他击倒夏侯渊，在倒地处按 AB")
         add(5, "巫羽", "个人四千五百万分，挡下曹操对程昱的攻击")
@@ -131,9 +131,9 @@ def choices(p, bases, goals, lost, held=()):
             add(5, "周泰", "个人五千万分的角色收尾，权衡放弃人参")
             add(5, "玄铁鸳鸯简", "个人五千万分的玩家收尾周泰")
             add(5, "毒龙铁胎弓", "周泰后撞桥上跳跃的弓兵")
-            if "芸香" not in lost:
-                add(5, "天罡劈水扇", "正门上行，芸香喂龟，三轮只打铁箱")
-                add(5, "吴钩", "正门上行，芸香喂龟，三轮只打木箱")
+            if "薤叶芸香" not in lost:
+                add(5, "天罡劈水扇", "正门上行，薤叶芸香喂龟，三轮只打铁箱")
+                add(5, "吴钩", "正门上行，薤叶芸香喂龟，三轮只打木箱")
         else:
             add(5, "飞天虎爪", "背后跟睡兵换边蹲。入室踩板，先开四角再开中央第一箱")
             if "方天画戟" in goals:
@@ -171,6 +171,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
                 raise ValueError(goal + " 需要 " + " / ".join(OWNER[goal]) + " 在队")
         elif goal not in SPECIAL:
             raise ValueError("无法识别目标 " + goal + "。用 --list 查名称")
+    lost = [SUPPLY_NAMES.get(item, item) for item in lost]
     for item in lost:
         if item not in LOSSES:
             raise ValueError("未知的已失去条件 " + item)
@@ -205,7 +206,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
                 ends.append(option)
     else:
         ends = [end]
-    if water_given and "古水" in lost:
+    if water_given and "神龙古水" in lost:
         raise ValueError("张郃已收过水时，用 --stock 报当前剩余量，不要把交水条件标为已失")
     seal_stock = allies.inventory(seats, seals)
     held = {name for (_, name), qty in seal_stock.items() if qty}
@@ -251,11 +252,11 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     offers = options[best]
     notes = []
     if water_given:
-        notes.append("张郃已收过水，不再留第二瓶。剩余古水可给缺气者自用。")
+        notes.append("张郃已收过水，不再留第二瓶。剩余神龙古水可给缺气者自用。")
         if "张郃" in offers:
-            offers["张郃"] = (3, "交水已完成。如要真戟先撞出，再打倒招降")
+            offers["张郃"] = (3, "交水已完成。如要真·方天画戟先撞出，再打倒招降")
         if "真·方天画戟" in offers:
-            offers["真·方天画戟"] = (3, "已交水，复战错线让路，66A 撞出真戟，看到掉物再捡")
+            offers["真·方天画戟"] = (3, "已交水，复战错线让路，66A 撞出真·方天画戟，看到掉物再捡")
     if fulfilled:
         notes.append("已经手持，不重复争取　" + "、".join(sorted(fulfilled)))
     if pending:
@@ -271,7 +272,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     if len(team) != len(set(bases)):
         notes.append("同系武将共用掉落。先确认本局可同选，每份装备只记一位物主。")
     if best.fork == "rescue" and "张飞" in bases:
-        notes.append("井口和栅栏对留兵的要求不同。要火扇就先保井，再看栅栏或桥头机会。")
+        notes.append("井口和栅栏对留兵的要求不同。要五火神焰扇就先保井，再看栅栏或桥头机会。")
     if not best.wei and best.fifth == "front" and {"天罡劈水扇", "吴钩"}.intersection(offers):
         if {"天罡劈水扇", "吴钩"}.issubset(offers):
             first = next((x for x in goals if x in ("吴钩", "天罡劈水扇")), "天罡劈水扇")
@@ -286,14 +287,14 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         notes.append("先查 hidden.md，在 1P 蓝色选人页按目标头像逐项输入大陆版密码。")
     if best.fifth in ("left", "right"):
         notes.append("第五章徐晃首战须在逃走前速杀。没开石改用 --side wei --lost 徐晃 重新评估。")
-        if "燃烧弹" in lost:
-            notes.append("缺燃烧弹仍可争取收许褚，先放弃依赖火攻的火刀或天火弓。")
+        if "火焰弹" in lost:
+            notes.append("缺火焰弹仍可争取收许褚，先放弃依赖火攻的火刀或天火弓。")
     duo = best.wei and {"孔明", "血赵云"}.issubset(team)
     scoring = (focus == "刷分" or (not focus and best.end == "true" and tally["gap"] != 0))
     niu_left = [n for (_, name), n in seal_stock.items() if name == "牛金"]
     corner = duo and scoring and "牛金" not in lost and (not niu_left or any(niu_left))
     if duo and {"徐晃", "许褚"}.intersection(offers) and not corner:
-        notes.append("牛金后紧接徐晃，走子龙朱雀速杀时孔明和血赵云各留一格。先看古水和气，缺气者打路兵。"
+        notes.append("牛金后紧接徐晃，走子龙朱雀速杀时孔明和血赵云各留一格。先看神龙古水和气，缺气者打路兵。"
                      "八阵图托住，轻点 A，血赵云同线接子龙朱雀。")
     if best.end == "true":
         notes.append("进古墓打过普通吕布就不能再沿这条线挑战真吕布。")
@@ -393,12 +394,12 @@ def human(result):
         lines.append(f'预留　{r["purpose"]}　{who} {r["item"]}×{r["count"]}　{label[r["status"]]}')
     sixth = result["selections"].get("sixth")
     if sixth == "cave":
-        lines.append("第6章　上方火焰洞，跳过竹筏古水。")
+        lines.append("第6章　上方火焰洞，跳过竹筏神龙古水。")
     elif sixth == "raft":
         lines.append("第6章　两人以上留意最右一席，先靠近下箭头，再一起下桥。")
-    if sixth or supplies["refills"] or any(k["item"] == "古水" for k in supplies["inventory"]):
+    if sixth or supplies["refills"] or any(k["item"] == "神龙古水" for k in supplies["inventory"]):
         for src in supplies["water_sources"]:
-            lines.append(f"古水候选　第{src['chapter']}章　{src['source']}。{src['condition']}")
+            lines.append(f"神龙古水候选　第{src['chapter']}章　{src['source']}。{src['condition']}")
     for warning in supplies["warnings"]:
         lines.append("注意　" + warning)
     for j in sorted(supplies["actions"] + result["jobs"], key=lambda j: j["chapter"]):
@@ -414,14 +415,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--team", nargs="+", help="按队伍顺序输入一至四个武将名")
     parser.add_argument("--seats", type=int, nargs="+", help="实际机位，按武将顺序，如 1 3。省略则从 1P 连排")
-    parser.add_argument("--stock", nargs="+", default=[], help="逐席已确认库存，如 1:古水:1 3:燃烧弹:2。省略为未知")
+    parser.add_argument("--stock", nargs="+", default=[], help="逐席已确认库存，如 1:神龙古水:1 3:火焰弹:2。省略为未知")
     parser.add_argument("--gauge", nargs="+", default=[], help="席位:当前整格[:计划用几格]，如 1:1 2:0:2。未报不算")
-    parser.add_argument("--water-given", action="store_true", help="已给张郃交过一瓶，按当前剩余古水评估自用")
+    parser.add_argument("--water-given", action="store_true", help="已给张郃交过一瓶，按当前剩余神龙古水评估自用")
     parser.add_argument("--fire-target", type=int, default=4, help="第一章火攻预算，0 至 9 枚。0 跳过，默认 4 不是最低要求")
     parser.add_argument("--gear", nargs="+", default=[], help="各席当前装备，如 1:长剑:明光铠 2:初始:无甲。看不清填未知")
     parser.add_argument("--space", nargs="+", default=[], help="普通背包空格数，0 至 8，如 1:0 2:1。未报为未知")
     parser.add_argument("--seal", nargs="+", default=[], help="按席报已持降将和次数，如 1:牛金:1 2:曹仁:0")
-    parser.add_argument("--sixth", choices=("raft", "cave"), help="第六章下桥油江，或火焰洞。影响后续古水候选")
+    parser.add_argument("--sixth", choices=("raft", "cave"), help="第六章下桥油江，或火焰洞。影响后续神龙古水候选")
     parser.add_argument("--refill", nargs="?", const="auto", metavar="降将",
                         help="每张军令状给拾取者携带的每位降将各补一次。按 --seal 和 --space 比较，急需某将时用 --refill 徐晃")
     parser.add_argument("--tablets", type=int, choices=(1, 2),

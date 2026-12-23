@@ -74,7 +74,7 @@ class JiangxiaTest(unittest.TestCase):
 
         g = Cabinet()
         with (patch.object(jiangxia, "read_ram", read), redirect_stdout(StringIO()),
-              self.assertRaisesRegex(RuntimeError, "古水")):
+              self.assertRaisesRegex(RuntimeError, "神龙古水")):
             jiangxia._run(g, [[9, 64, 0]], 2, checks, 4)
         self.assertEqual([r[0] for r in g.steps], [4, 1, 1, 1, 1, 1])
 

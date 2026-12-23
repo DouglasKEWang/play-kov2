@@ -2,20 +2,20 @@
 
 stock 逐项写成「席位:物品:当前数量」，例如 1:神龙古水:1 和 3:火焰弹:2。
 没填的格子是未知，明确填 0 表示目前没有。lost 只表示该局已无法补救的条件。
-fire_target 是首关招降火弹预算，设为 0 可略过这项预算。数字不代表实测阈值。
+fire_target 是首关招降火焰弹预算，设为 0 可略过这项预算。数字不代表实测阈值。
 """
 from collections.abc import Iterable
 from unicodedata import normalize
 
-WATER, FIRE, HERB, SMOKE, PEARL = "古水", "燃烧弹", "芸香", "烟雾弹", "金珠"
+WATER, FIRE, HERB, SMOKE, PEARL = "神龙古水", "火焰弹", "薤叶芸香", "烟雾弹", "金珠"
 ALIASES = {
-    "古龙水": WATER, "古龍水": WATER, "神龙古水": WATER, "神农古水": WATER, "神龍古水": WATER, "神農古水": WATER,
-    "火焰弹": FIRE, "火弹": FIRE, "燃燒彈": FIRE, "火焰彈": FIRE, "火彈": FIRE,
-    "薤叶芸香": HERB, "菲叶芸香": HERB, "解毒草": HERB, "薤葉芸香": HERB,
-    "玄武神器": "玄武",
+    "古水": WATER, "古龙水": WATER, "古龍水": WATER, "神龙古水": WATER, "神农古水": WATER, "神龍古水": WATER, "神農古水": WATER,
+    "燃烧弹": FIRE, "火焰弹": FIRE, "火弹": FIRE, "燃燒彈": FIRE, "火焰彈": FIRE, "火彈": FIRE,
+    "芸香": HERB, "薤叶芸香": HERB, "菲叶芸香": HERB, "解毒草": HERB, "薤葉芸香": HERB,
+    "玄武": "玄武神器",
     "煙霧彈": SMOKE, "毒气桶": SMOKE,
 }
-TURTLE = "玄武"
+TURTLE = "玄武神器"
 ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL, TURTLE)
 TRUE_HALBERD, SPEAR = "真·方天画戟", "红缨梨花枪"
 BLADE, BOW = "凤翔烈阳刀", "天火双煞弓"
@@ -24,12 +24,12 @@ FAN, ICE = "五火神焰扇", "天罡劈水扇"
 
 def _inventory(seats, stock, lost):
     if isinstance(stock, (str, bytes)) or not isinstance(stock, Iterable):
-        raise ValueError("库存应为多项，如 1:古水:1 3:火焰弹:2")
+        raise ValueError("库存应为多项，如 1:神龙古水:1 3:火焰弹:2")
     result = {}
     for spec in stock:
         fields = normalize("NFKC", spec).split(":") if isinstance(spec, str) else []
         if len(fields) != 3:
-            raise ValueError("库存须写成 席位:物品:数量，如 3:古水:1")
+            raise ValueError("库存须写成 席位:物品:数量，如 3:神龙古水:1")
         who, name, count = (v.strip() for v in fields)
         if who not in ("1", "2", "3", "4") or int(who) not in seats:
             raise ValueError("库存席位不在本队，请用实际席位数字 1 至 4")
@@ -78,7 +78,7 @@ class _Plan:
         if any(type(s) is not int or not 1 <= s <= 4 for s in seats):
             raise ValueError("实际席位须为 1 到 4 的整数")
         if type(fire_target) is not int or not 0 <= fire_target <= 9:
-            raise ValueError("首关火弹预算应为 0 到 9 的整数")
+            raise ValueError("首关火焰弹预算应为 0 到 9 的整数")
         self.role = dict(zip(seats, team))
         self.seats = tuple(seats)
         self.goals, self.offers = set(goals), set(offers)
@@ -121,7 +121,7 @@ class _Plan:
         if WATER in self.lost:
             if self.goals & {TRUE_HALBERD, "张郃"}:
                 self.reserve(3, None, WATER, 1, "lost", "救起张郃")
-                self.warnings.append("古水已无补给，放弃张郃复战与真戟。普通方天画戟不用水。")
+                self.warnings.append("神龙古水已无补给，放弃张郃复战与真·方天画戟。普通方天画戟不用水。")
             return
         amounts = {s: self.amount(s, WATER) for s in self.seats}
         single = [s for s, n in amounts.items() if n == 1]
@@ -137,7 +137,7 @@ class _Plan:
         second = next((s for s in empty + maybe if s != holder), None)
         if full:
             self.warnings.append("、".join(f"{s}P" for s in full) +
-                                 " 已叠古水。204 实测 B+C 整叠丢出，换人捡仍是一叠。优先交单瓶，缺气且有两瓶时可先 D 一次，复查余一瓶。")
+                                 " 已叠神龙古水。204 实测 B+C 整叠丢出，换人捡仍是一叠。优先交单瓶，缺气且有两瓶时可先 D 一次，复查余一瓶。")
         early = "夏侯惇" not in self.lost
         intro = "天亮前撞夏侯惇一次取首瓶。" if early and not (single or full) else ""
         if len(self.seats) > 1:
@@ -145,14 +145,14 @@ class _Plan:
             intro += f"{second}P 空手才接第二瓶。" if second else "已有水的人别再叠。"
         else:
             intro += "单人注意别把备用水整叠丢掉。"
-        intro += "留一瓶救张郃，别按 D 喝。" if need else "若不收张郃也不取真戟，缺气可 D 补到五格。"
+        intro += "留一瓶救张郃，别按 D 喝。" if need else "若不收张郃也不取真·方天画戟，缺气可 D 补到五格。"
         self.add(1 if early else 3, holder, WATER, intro)
         if need:
             status = "ready" if single else "unknown" if maybe else "short"
             purpose = "、".join(x for x in ("张郃", TRUE_HALBERD) if x in need)
             self.reserve(3, holder, WATER, 1, status, purpose)
             if self.route["fork"] == "rescue":
-                source = "未拿到古水，井中第二漂箱补。"
+                source = "未拿到神龙古水，井中第二漂箱补。"
             elif len(self.seats) >= 3:
                 source = "江夏三人以上查司马懿掉落。"
             else:
@@ -163,7 +163,7 @@ class _Plan:
             if "张郃" in need:
                 delivery += "再打倒招降。"
             if status == "short" and not full:
-                self.warnings.append("所报古水均为零。先核实补给，仍无水就放弃张郃复战。")
+                self.warnings.append("所报神龙古水均为零。先核实补给，仍无水就放弃张郃复战。")
             self.add(3, holder, WATER, (source if not (single or full) else "") + delivery)
 
     def refills(self):
@@ -179,7 +179,7 @@ class _Plan:
             elif WATER in self.lost or count == 0:
                 decision, text = "empty", "本席无水，改普攻、道具或让有气的队友接。"
             elif count is None:
-                decision, text = "check", "先开盘查本席古水数量，别直接按 D。"
+                decision, text = "check", "先开盘查本席神龙古水数量，别直接按 D。"
             elif count <= keep:
                 decision, text = "reserve", "此瓶留给张郃，先换人接招。"
             else:
@@ -201,29 +201,29 @@ class _Plan:
         if not self.water_given:
             add(1, "夏侯惇", "天亮前首次跑撞命中后捡。", True)
             if self.route["fork"] == "rescue":
-                add(3, "井下第二漂箱", "先让已有古水的人离开。", True)
+                add(3, "井下第二漂箱", "先让已有神龙古水的人离开。", True)
             elif len(self.seats) >= 3:
                 add(3, "江夏司马懿", "三人实测第二波末尾才见水，双人未见。四人按攻略，另看背包。", len(self.seats) == 3)
         fifth = self.route["fifth"]
         if fifth == "wagon":
-            add(5, "江陵道张辽", "护黄盖上马车，击败张辽后分辨古水和旁边的芸香。", True)
+            add(5, "江陵道张辽", "护黄盖上马车，击败张辽后分辨神龙古水和旁边的薤叶芸香。", True)
         elif fifth == "gourd":
             add(5, "葫芦口夏侯渊", "击败后查两枚铁莲花右上方，核实入袋。招降结果另核。", True)
         elif fifth == "back":
-            add(5, "下水道吕蒙", "城后双打实测，古水在水兵策、烟雾弹左下。先让队友处理上方两件。", True)
+            add(5, "下水道吕蒙", "城后双打实测，神龙古水在水兵策、烟雾弹左下。先让队友处理上方两件。", True)
         if self.route.get("sixth") != "cave":
             add(6, "油江竹筏尽头", "孟优后下桥。双打实测靠岸左边拿铲胖兵掉水，右边掉烟雾弹。看图标再捡。", True)
         return points
 
     def fire(self):
-        """首关 D 可分席。火刀先保一整组，再另找点火弹，两者不可复用。"""
+        """首关 D 可分席。火刀先保一整组，再另找点火焰弹，两者不可复用。"""
         left = self.route["fifth"] == "left" and BLADE in self.offers
         right = self.route["fifth"] == "right" and BOW in self.offers
         early = self.fire_target and "夏侯惇" not in self.lost
         if FIRE in self.lost:
             if early:
                 self.reserve(1, None, FIRE, self.fire_target, "lost", "招降夏侯惇预算")
-                self.warnings.append("已无法补火弹，首关改直杀，放弃火攻招降。")
+                self.warnings.append("已无法补火焰弹，首关改直杀，放弃火攻招降。")
             return
         held = {s: self.amount(s, FIRE) for s in self.seats}
         free = dict(held)
@@ -245,7 +245,7 @@ class _Plan:
                 names = "、".join(f"{s}P" for s in donors)
                 self.warnings.append(f"火刀要 {owner}P 一叠至少五枚。{names} 的弹未合并，进房前在安全处 B+C 整叠转交并核数。")
             self.reserve(5, owner, FIRE, 5, pile, "火刀栅栏整组")
-            # 可在首关先用转交者的富余弹。整叠转交后，同席余数不可再算作点火弹。
+            # 可在首关先用转交者的富余弹。整叠转交后，同席余数不可再算作点火焰弹。
             separate = [s for s in rest if s not in donors]
             spare = next((s for s in separate if free[s]), None)
             if spare:
@@ -253,11 +253,11 @@ class _Plan:
                 backup = f"由 {spare}P 在安全位丢出备用弹，关羽另捡。"
                 status = "ready"
             else:
-                backup = "开下方木箱，给关羽另捡点火弹。"
+                backup = "开下方木箱，给关羽另捡点火焰弹。"
                 status = _state([free[s] for s in separate], 1)
             if pile == "short" and not donors:
-                self.warnings.append(f"{owner}P 尚未攒到一叠五枚火弹，缺弹可改选右室或葫芦口。")
-            self.reserve(5, spare, FIRE, 1, status, "火刀另备点火弹")
+                self.warnings.append(f"{owner}P 尚未攒到一叠五枚火焰弹，缺弹可改选右室或葫芦口。")
+            self.reserve(5, spare, FIRE, 1, status, "火刀另备点火焰弹")
             self.add(5, owner, FIRE, "许褚后走左，关羽 B+C 整组放栅外炸药旁，准备至少五枚。" +
                      backup + "关羽再 D 点火，力争五秒内完成。")
         if right:
@@ -297,7 +297,7 @@ class _Plan:
             note += "，先查 " + "、".join(f"{s}P" for s in unknown) + " 的余量"
         note += "，可分人 D。" if len(self.seats) > 1 else "，用 D 点火。"
         if left or right:
-            note += "另留整组五枚和点火弹给关羽。" if left else "另留一枚点车。"
+            note += "另留整组五枚和点火焰弹给关羽。" if left else "另留一枚点车。"
         self.add(1, holder, FIRE, "首屏草间往上，沿雷区下缘收弹。天亮后炸药场再撞夏侯惇试补一枚。" +
                  note + "四处留最后一处等残血入圈，缺弹可直杀。")
 
@@ -307,7 +307,7 @@ class _Plan:
         if HERB in self.lost:
             if self.goals & {ICE, "吴钩"}:
                 self.reserve(5, None, HERB, 1, "lost", "龟房投喂")
-                self.warnings.append("已无芸香，放弃喂龟。曹线的草不能带回吴线。")
+                self.warnings.append("已无薤叶芸香，放弃喂龟。曹线的草不能带回吴线。")
             return
         if not self.offers & {ICE, "吴钩"}:
             return
@@ -317,7 +317,7 @@ class _Plan:
         state = _state([self.amount(s, HERB) for s in self.seats], 1)
         self.reserve(5, target, HERB, 1, state, "龟房投喂")
         if state != "ready":
-            source = "新野连 A 放火，不用库存火弹。屋顶留兵三跳，出库开弩车旁木箱。"
+            source = "新野连 A 放火，不用库存火焰弹。屋顶留兵三跳，出库开弩车旁木箱。"
             source += ("错过可查江夏第二台炸弹车和末段骑兵。" if self.route["fork"] == "help"
                        else "救少主线不能绕去江夏补。")
             self.add(2, target, HERB, source + "留一份，不按 D 解毒。")
@@ -353,22 +353,22 @@ class _Plan:
             return
         self.add(5, kong, "牛金", "孔明有一格气和可用令再开八阵图。近身召牛金打中，退回中间朝左吸，第三轮前微上。")
         if TURTLE in self.lost:
-            self.warnings.append("玄武已错过，先让牛金单独打，赵云守落点。不要照抄有玄武的整段时间。")
+            self.warnings.append("玄武神器已错过，先让牛金单独打，赵云守落点。不要照抄有玄武神器的整段时间。")
             return
         other = [zhao] + [s for s in self.seats if s not in (zhao, kong)]
         carriers = [s for s in other if self.amount(s, TURTLE)]
         owner = carriers[0] if carriers else zhao
         status = _state([self.amount(s, TURTLE) for s in other], 1)
         if not carriers and self.amount(kong, TURTLE):
-            self.warnings.append(f"玄武在 {kong}P 孔明手中。变身中按 D 会退场，先查空格和能否交给 {owner}P，接到再用。")
+            self.warnings.append(f"玄武神器在 {kong}P 孔明手中。变身中按 D 会退场，先查空格和能否交给 {owner}P，接到再用。")
             status = "short"
         self.reserve(5, owner, TURTLE, 1, status, "赤壁八阵图牛金接力")
         if status != "ready":
-            self.add(3, owner, TURTLE, "若孟获战地上有玄武，留一格给不换牛金的队友。取到才按有货走。")
+            self.add(3, owner, TURTLE, "若孟获战地上有玄武神器，留一格给不换牛金的队友。取到才按有货走。")
         if status == "short":
-            self.warnings.append("接应席缺玄武，未补齐时先避开主攻线，等落点再接。")
+            self.warnings.append("接应席缺玄武神器，未补齐时先避开主攻线，等落点再接。")
             return
-        self.add(5, owner, TURTLE, "确认有一枚。牛金入场打中后，选玄武、关盘、按 D，再让牛金开始吸。")
+        self.add(5, owner, TURTLE, "确认有一枚。牛金入场打中后，选玄武神器、关盘、按 D，再让牛金开始吸。")
         self.add(5, zhao, "接力", "同线面向左墙，左+A、A、A。第五轮吸之前用下上 A，分够就转速杀。")
         if len(self.seats) > 2:
             self.warnings.append("连击数字和出招时机只核过双打。其他人先挡兵，避免把首领击飞出屏。")
