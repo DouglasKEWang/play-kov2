@@ -1468,6 +1468,31 @@ def read_hit_labels(data):
     return _hit_labels(list(_sprites(ram)))
 
 
+def _effects(ram):
+    # Other spells also set the first counter and the marker. On M204 the
+    # observed Stone Formation keeps *two* phase clocks exactly 50 ticks ahead.
+    values = struct.unpack_from(">8H", ram, 0x1100C)
+    stones, phase, status, marker = values[0], values[4], values[6], values[7]
+    match = (0 < stones <= 350 and marker == 18 and phase == status == stones + 50
+             and not any(values[i] for i in (1, 2, 3, 5)))
+    # These three independent HUD counters were matched to an item being
+    # consumed. Timer units are not seconds. Never infer the owner from them.
+    items = {}
+    if ram[0x10A22] == 1:
+        for code, offset in (("0x0212", 0x10A1E), ("0x0215", 0x10A1F), ("0x0214", 0x10A20)):
+            left = ram[offset]
+            if 0 < left <= 25:
+                items[code] = left
+    return {"bagua": {"stone_ticks": stones, "status_ticks": status} if match else None,
+            "shared_status_ticks": status if 0 < status <= 400 else None,
+            "artifact_counters": items}
+
+
+def read_effects(data):
+    """Read spell and artifact clocks only. These signals prove neither a hit nor a launch."""
+    return _effects(_buffer(data, 0x20000, "M204 68000 work RAM"))
+
+
 def read_ram(data, *, sprites=False):
     """Decode g.ram() in 68000 byte order. Empty or ambiguous seats stay None."""
     ram = _buffer(data, 0x20000, "M204 68000 work RAM")
@@ -1477,7 +1502,7 @@ def read_ram(data, *, sprites=False):
         desc = ram[index * 10:index * 10 + 10]
         queue[desc] = index if desc not in queue else None
     seats = list(_seat_candidates(ram, rows, queue))
-    state = {"sprite_count": len(rows), "seat_candidates": seats, "hit_labels": _hit_labels(rows),
+    state = {"effects": _effects(ram), "sprite_count": len(rows), "seat_candidates": seats, "hit_labels": _hit_labels(rows),
              "players": {i: value for i, value in enumerate(seats, 1) if value is not None}}
     state.update(_scene(ram, rows, state["players"], queue, state["hit_labels"]))
     if sprites:
