@@ -38,6 +38,29 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
+**四条路线已通关，两条剧情分支打到中途。** 古墓选 A 另做了一组武器对照，已经测完换装和出招，尚未打到结算。
+
+### 已通关的路线
+
+| 路线 | 结局 | 双人结算分 | 回放 |
+|---|---|---:|---|
+| **魏线主线 · 北彝陵** | 收服吕布，孙权与曹操已击败 | **294,545,400** | [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
+| 魏线 · 江陵道 | 绕开古墓吕布，拾再战金牌，真吕布已击败 | 283,980,900 | [真吕布与结算](skills/play-kov2/scripts/fbarr/DUEL.md) |
+| 魏线 · 普通结局 | 孙权与曹操已击败 | 134,085,300 | [第六章结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
+| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [城后终战和结算](skills/play-kov2/scripts/fbarr/WUEND.md) |
+
+### 未打到结算的分支
+
+| 分支 | 已完成的目标与最后核对位置 | 双人当时合计 | 回放 |
+|---|---|---:|---|
+| 魏线 · 徐晃 214 连 | 214 连后招降徐晃，血赵云拾取徐晃令并换回红缨梨花枪。F101241 到第五章分路，尚未选择北彝陵或江陵道 | 380,540,500 | [214 连](skills/play-kov2/scripts/fbarr/RELAY214.md) → [招降和分路](skills/play-kov2/scripts/fbarr/WIN214.md) |
+| 吴线 · 南郡正门 | 已击败第五章孙权并领取过关奖励。F125683 进入第六章，尚未打完本章 | 69,729,300 | [撤离、分装和第六章入口](skills/play-kov2/scripts/fbarr/SUNRISE.md) |
+| 魏线 · 古墓选 A 取武器 | 血赵云已有真方天画戟，再捡方天画戟。随后把两把戟与红缨梨花枪分别对照，完成打熊、换枪和方向 B 测试。F189312 为攒气对照的末帧 | 217,082,000 | [选 A 取戟](skills/play-kov2/scripts/fbarr/LUBU.md) → [武器对照](skills/play-kov2/references/weapons.md#血赵云换戟后能不能接力) |
+
+**三行都是中途分数。** 古墓选 A 的分数取自武器测试，攒气时血赵云损失一命。 294,545,400 分的主线走[徐晃 113 连](skills/play-kov2/scripts/fbarr/CORNER.md)，古墓选 B 收服吕布。132,834,300 分的吴线走南郡城后。各局的武器、血量和分数分开记录，不能将不同分支的前后段拼成一次通关。
+
+### 其他实测
+
 **独立 AI 试用**　只给已有游戏环境的 Codex 一份公开仓库。F4479 起由它自主输入，普通孔明和血赵云首屏无伤合计 39,400 分，拾到金元宝和火焰弹。[24 段操作与复验方法](skills/play-kov2/references/local-agents.md#独立助手实测与回放)已从开机复演到 F5229。其他模型可用同一局校准环境，再独立开局。
 
 **装备读数**　[武器篇](skills/play-kov2/references/weapons.md)列出了 30 件武器的 POWER 与出招代价，[护甲篇](skills/play-kov2/references/armor.md)列出了 18 件防具的 DEFENSE。孙权拾盘龙三节棍显示 −18%，对同一个程昱四次 A 却从 4 击变成 8 击。22 件可拾取武器和 18 件防具都已逐件核对，表值换算与实机浮字 40/40 一致。可以[只读本机游戏包](skills/play-kov2/references/ram-204.md#读游戏包与拾取浮字)，也可核对拾取时的实时浮字。
@@ -56,18 +79,7 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 
 **更新与复验**　594 项测试通过。两种安装方式都已在独立副本实测。其他助手拿到新版后，可以从[更新步骤](skills/play-kov2/references/local-agents.md#更新技能)核对本机内容，回报 `skill_version` 和 `prompt_id`。答题预览为零次外部请求，模型实答和实机通关分别验证。
 
-**接下来**　吴线正门主线停在第六章入口，仍需单独验证结局。周泰的收服条件暂按个人五千万分规划，本次只验证了过线后的成功样本。
-
-| 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
-|---|---|---:|---|
-| **魏线主线 · 北彝陵** | 收服吕布，孙权与曹操已击败 | **294,545,400** | [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
-| 魏线 · 江陵道 | 绕开古墓吕布，拾再战金牌，真吕布已击败 | 283,980,900 | [真吕布与结算](skills/play-kov2/scripts/fbarr/DUEL.md) |
-| 魏线 · 普通结局 | 孙权与曹操已击败 | 134,085,300 | [第六章结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [城后终战和结算](skills/play-kov2/scripts/fbarr/WUEND.md) |
-| 吴线 · 南郡正门 | 孙权已击败，进入第六章 | 69,729,300（入场） | [正门第六章入口](skills/play-kov2/scripts/fbarr/SUNRISE.md) |
-| 魏线 · 徐晃 214 连 | 已招降徐晃，停在第五章分路 | 380,540,500（分路） | [收将和换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md) |
-
-最后两行记录的是中途分数。主线走[徐晃 113 连](skills/play-kov2/scripts/fbarr/CORNER.md)，[214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)是另一次尝试。各行独立计分，互斥路线的装备和降将不能合并。公开回放由按键和检查点组成，实战需要自行准备游戏、BIOS 和本机程序。
+**接下来**　吴线正门第六章和徐晃 214 连后的分路还需分别跑到结算。周泰的收服条件暂按个人五千万分规划，精确门槛待验证。
 
 [开始使用](#开始使用) · [路线图](#路线图) · [分段回放](#分段回放) · [提交记录](https://github.com/DouglasKEWang/play-kov2/commits/main/)
 
@@ -85,7 +97,7 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 
 ## 路线图
 
-颜色表示实机进度。绿色已打到结算或已完成该节点的目标，橙色停在注明的位置。公开回放的范围以上表最后一列为准。
+绿色表示已验证的剧情节点，蓝色表示分路。橙色表示[尚未打到结算的剧情分支](#未打到结算的分支)，紫色表示单独完成的武器测试。
 
 ```mermaid
 flowchart TD
@@ -94,14 +106,14 @@ flowchart TD
     B -->|吴船| D["过甘宁，取赤峰剑"]
     C --> E{"第五章徐晃战"}
     E -->|普通路线| F["收徐晃，过江陵道与华容道"]
-    E -->|挑战连段| T["徐晃 214 连，收将<br/>停在第五章分路"]
+    E -->|挑战连段| T["徐晃 214 连，已收将<br/>第五章分路 · 未通关<br/>380,540,500 分"]
     E -->|冲分收将| G["徐晃 113 连，收将"]
     G -->|北彝陵| H["收许褚、救程昱<br/>得巫羽，军令状补七将"]
     G -->|江陵道| I["救黄盖，取巫羽，过曹操"]
     H --> U["第六章 · 孟优、火焰洞、沙摩柯"]
     U --> V["双人机关、仙鹤指路、四木人"]
     V --> R{"古墓吕布战后"}
-    R -->|选 A 对照| W["方天画戟<br/>核对两把画戟后停止"]
+    R -->|选 A 取方天画戟| W["两把戟与红缨梨花枪<br/>打熊与出招对照完成<br/>F189312 · 未打到结算"]
     R -->|选 B 主线| S["血赵云收服吕布，过三熊"]
     S --> X["击败孙权与曹操<br/>294,545,400 分"]
     I --> J["跳过古墓吕布，拾再战金牌<br/>击败真吕布，283,980,900 分"]
@@ -110,15 +122,17 @@ flowchart TD
     D --> M{"第五章南郡"}
     M -->|正门| N["过周泰，取天罡劈水扇"]
     M -->|城后| O["过吕蒙，分配降将和神龙古水"]
-    N --> P["击败孙权，停在第六章入口<br/>69,729,300 分"]
+    N --> P["已击败第五章孙权<br/>第六章入口 · 未通关<br/>69,729,300 分"]
     O --> Q["过黄盖与孙权，进入第六章"]
     Q --> Y["击败孙权与曹操<br/>132,834,300 分"]
     classDef done fill:#DCFCE7,stroke:#15803D,color:#123B26
     classDef partial fill:#FEF3C7,stroke:#B45309,color:#633409
+    classDef test fill:#F3E8FF,stroke:#7E22CE,color:#421365
     classDef fork fill:#DBEAFE,stroke:#2563EB,color:#123467
     class A,C,D,F,G,H,I,J,K,L,N,O,Q,S,U,V,X,Y done
     class B,E,M,R fork
-    class P,T,W partial
+    class P,T partial
+    class W test
 ```
 
 ## 分段回放
@@ -128,14 +142,15 @@ flowchart TD
 | 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
 | 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md) |
 | 北彝陵 · 第五章 | [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [军令状补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) |
-| 北彝陵 · 第六章 | [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md) → [双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md) → [仙鹤指路](skills/play-kov2/scripts/fbarr/SANCTUM.md) → [收吕布或拿武器](skills/play-kov2/scripts/fbarr/LUBU.md) → [古墓撤离](skills/play-kov2/scripts/fbarr/DEN.md) → [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
+| 北彝陵 · 第六章 | [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md) → [双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md) → [仙鹤指路](skills/play-kov2/scripts/fbarr/SANCTUM.md) → [选 B 收服吕布](skills/play-kov2/scripts/fbarr/LUBU.md) → [古墓撤离](skills/play-kov2/scripts/fbarr/DEN.md) → [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
+| 古墓选 A · 武器对照 | [取方天画戟](skills/play-kov2/scripts/fbarr/LUBU.md) → [同一只熊的四击伤害](skills/play-kov2/references/weapons.md#血赵云的同一只熊先看四次-a-再选戟) → [方向 B 和换回枪](skills/play-kov2/references/weapons.md#血赵云换戟后能不能接力)。在技能目录运行 `python -B scripts/weapon_check.py --bear` |
 | 江陵道 · 真吕布 | [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) → [两次借将](skills/play-kov2/scripts/fbarr/MEDAL.md) → [再战金牌与真吕布](skills/play-kov2/scripts/fbarr/DUEL.md) |
 | 吴线 · 正门 | [取赤峰剑](skills/play-kov2/scripts/fbarr/WU.md) → [正门取天罡劈水扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [撤离与换甲](skills/play-kov2/scripts/fbarr/SUNRISE.md)。另练[子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md) |
 | 吴线 · 城后 | [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) → [冲撞取风神袍](skills/play-kov2/scripts/fbarr/WINDCOAT.md) → [黄盖与孙权](skills/play-kov2/scripts/fbarr/WUHALL.md) |
 | 吴线 · 城后第六章 | [孟优与油江](skills/play-kov2/scripts/fbarr/WUMOUNT.md) → [左慈与三熊](skills/play-kov2/scripts/fbarr/WUCRANE.md) → [孙权、曹操与八件奖励](skills/play-kov2/scripts/fbarr/WUEND.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [神龙古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 
-按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
+公开回放由按键和检查点组成。按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)自行准备游戏、BIOS 和本机程序后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
 
 ## 游戏准备与多人分工
 
