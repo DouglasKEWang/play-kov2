@@ -15,6 +15,7 @@ if __package__:
     from . import wood
     from . import hammer
     from . import grotto, sanctum
+    from . import lubu, den, twin
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -28,6 +29,7 @@ else:
     import wood
     import hammer
     import grotto, sanctum
+    import lubu, den, twin
     from test_niujin import expand
 
 zh = continuation.zh
@@ -38,6 +40,9 @@ def variants(mod):
 
 
 CASES = (
+    (lubu, 0x25790182, "e18cea5fe790736ea79969142fca9fb234addf37ed0c83f2df1303253ad5e314"),
+    (den, 0x62e8c727, "9f28dd8d82e84d5d7a47e827f8559bf9f4e78fd472ccdf50f89dd89899739afe"),
+    (twin, 0xaeb25975, "a2bfbbc12eac3df4fb3bebb5257723587a101e85cf8fd4363c7430b9d06945a8"),
     (grotto, 0xed37cb68, "98dffd52ddc350e932ff6bc349fc1e11e3a65961c269db29ae1f8bd28026debf"),
     (sanctum, 0xc6bd7d2b, "49b1dda0a9ba54ef3dc934d7c33b44ac6bb669513b25856adb6f2690c2bd382c"),
     (hammer, 0x7c87091e, "c6beb01eb9f954a7ebdcd5e6745e0a9b8099bf90e192d83986dd73828a3a4c16"),
@@ -568,6 +573,71 @@ class LessonTest(unittest.TestCase):
         self.assertEqual((k(172968)["selected2"], k(173068)["canon"]), ("0x0229", (0, 0)))
         self.assertEqual(k(sanctum.END)["hp"], g(166730)["hp"])
         self.assertEqual((k(sanctum.END)["boss_name"], k(sanctum.END)["boss"]), ("吕布", 1408))
+
+    def test_lu_and_ordinary_halberd_are_exclusive(self):
+        award = lubu.CHECKS
+        weapon = lubu.TRIALS[184012]["weapon"][2]
+        self.assertEqual(award[174811].fields["hits"], (9,))
+        self.assertEqual(award[184420].fields["ground_lu"], 1)
+        self.assertEqual(award[184537].fields["lu"], (0, 1))
+        self.assertEqual(award[lubu.END].fields["ordinary_halberd"], (0, 0))
+        self.assertEqual(weapon[184510].fields["selected2"], "0x023F")
+        two = weapon[184531].fields
+        self.assertEqual((two["lu"], two["ordinary_halberd"], two["halberd"]),
+                         ((0, 0), (0, 1), (0, 1)))
+        self.assertEqual((two["selected2"], two["weapon2"]), ("0x025C", "0x0243"))
+        for mark, direction in ((award[184588], 7), (twin.CHECKS[188332], 1)):
+            self.assertEqual((mark.fields["selected2"], mark.fields["panel_sel2"]),
+                             ("0x0237", direction))
+
+    def test_only_kongming_leaves_early(self):
+        start = 184752
+        rows, _, marks = den.TRIALS[start]["wait"]
+        main = expand(den.read_inputs())[start - den.START:]
+        alt = expand(rows)
+        self.assertEqual(main[:79], [(8, b) for _, b in alt[:79]])
+        self.assertEqual(alt[:79], [(0, b) for _, b in main[:79]])
+        for path in (marks, den.CHECKS):
+            self.assertEqual(path[184831].fields["timer"], 0)
+            self.assertEqual(path[184831].fields["bomb"], (0, 1))
+        self.assertEqual(marks[185411].fields["lives"], (2, 1))
+        self.assertEqual(den.CHECKS[185197].fields["lives"], (3, 2))
+        self.assertEqual(den.CHECKS[den.END].fields["hp"], (85, 103))
+
+    def test_lu_jump_changes_one_boss_at_a_time(self):
+        main = expand(twin.read_inputs())
+        for start, tag, cut, end, fields in (
+                (188812, "first", 188881, 189028, (660, 600)),
+                (188812, "repeat", 188917, 189028, (583, 600)),
+                (188812, "rise", 188940, 189028, (583, 600)),
+                (189124, "strike", 189146, 189307, (481, 600)),
+                (189124, "follow", 189190, 189307, (481, 549))):
+            rows, _, marks = twin.TRIALS[start][tag]
+            baseline = main[start - twin.START:end - twin.START]
+            self.assertEqual(expand(rows),
+                             [(a, b & ~128 if cut <= f < cut + 4 else b)
+                              for f, (a, b) in enumerate(baseline, start)])
+            last = marks[end].fields
+            self.assertEqual((last["boss"], last["second_hp"]), fields)
+            gain = twin.CHECKS[end].fields["score"][1] - last["score"][1]
+            self.assertEqual(gain, 56000 if tag in ("first", "strike") else 0)
+        self.assertEqual(twin.CHECKS[189220].fields["hp"], (76, 95))
+        self.assertEqual(twin.TRIALS[189124]["follow"][2][189220].fields["hp"], (76, 85))
+
+    def test_ko_is_not_a_safe_exit_and_rewards_are_counted_once(self):
+        p = lambda f: twin.CHECKS[f].fields
+        failed = twin.TRIALS[192260]["fall"][2]
+        self.assertEqual((p(192786)["second_hp"], failed[192785].fields["second_hp"]), (0, 0))
+        self.assertEqual(failed[192910].fields["hp"], (1, 1))
+        self.assertEqual(failed[193005].fields["hp"], (0, 0))
+        self.assertEqual(failed[193281].fields["lives"], (2, 1))
+        self.assertEqual((p(193391)["hp"], p(193391)["lives"]), ((1, 17), (3, 2)))
+        drops = p(193153)["treasure"]
+        self.assertEqual((len(drops), sum(drops)), (8, 503000))
+        self.assertEqual(p(193391)["team_score"] - p(193153)["team_score"], sum(drops))
+        self.assertEqual(p(195215), p(twin.END))
+        self.assertEqual(p(twin.END)["score"], (211232900, 83312500))
+        self.assertEqual(p(twin.END)["team_score"], 294545400)
 
 
 if __name__ == "__main__":

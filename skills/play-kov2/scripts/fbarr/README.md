@@ -82,6 +82,9 @@ python -B elements.py "$roms" --compare
 | [沙摩柯 · 孔明点 A 弹飞，许褚坐压接六丁开山 9 连](HAMMER.md) | `python -B hammer.py "$roms" --compare` |
 | [沙摩柯后半战、木牛补给和双人机关](GROTTO.md) | `python -B grotto.py "$roms"` |
 | [两本道书、四个木人与古墓吕布](SANCTUM.md) | `python -B sanctum.py "$roms"` |
+| [古墓选 B 收吕布，对照 A 取方天画戟](LUBU.md) | `python -B lubu.py "$roms" --compare` |
+| [倒数撤离、超时扣命和三熊阵](DEN.md) | `python -B den.py "$roms" --compare` |
+| [吕布与许褚打双首领，掉命对照与结算](TWIN.md) | `python -B twin.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江神龙古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
