@@ -36,7 +36,7 @@ python -B elements.py "$roms" --compare
 | --- | --- |
 | 1856 → 1916 | 绿色模式页由 14 人变为 18 人，N 一般任务高亮，已选多人连段。1P 始终按住 B+D，期间点左、左、C、C、右，每次回到只按住 B+D。每段 4 帧，共 44 帧，之后全松。 |
 | 2330 | 1P 在普通马超，2P 在左上角血赵云。 |
-| 2378 → 2438 | 1P 按 B+C+D 4 帧、全松 4 帧，重复六次。刚结束时倒计时是 7，再等 60 帧时回到 9。同一起点只按五次，第 2438 帧为 6。选人页反馈只能证明两种操作有区别。另见[同局取得真·方天画戟](ZHANGHE.md)。 |
+| 2378 → 2438 | 1P 按 B+C+D 4 帧、全松 4 帧，重复六次。刚结束时倒计时是 7，再等 60 帧时回到 9。同一起点只按五次，第 2438 帧为 6。选人页反馈只能证明两种操作有区别。另见[同局取得真方天画戟](ZHANGHE.md)。 |
 | 2558 → 4479 | 1P 移到普通孔明，2P 保留血赵云，确认并进入第一章。 |
 | 4495 → 4509 | 两人分开后保存现场。每次重载，1P 松手，2P 分别按 A、按 B 或不按。三张图分别显示刺枪、跳跃、待机。重复 A 分支时对比完整画面、工作 RAM 和帧号。 |
 
@@ -54,7 +54,7 @@ python -B elements.py "$roms" --compare
 | [三人转甲与误丢整叠](BRONZE.md) | `python -B bronze.py "$roms" --watch --start-at 16950 --paused` |
 | [第一章收将、第二章破闸和曹仁接力](REPLAY.md) | `python -B replay.py "$roms" --relay` |
 | [救少主和井内四箱](LONGBAN.md) | `python -B longban.py "$roms" --compare-well both` |
-| [真·方天画戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
+| [真方天画戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
 | [孟获、双人赛马与第四章](MENGHUO.md) | `python -B menghuo.py "$roms"` |
 | [魏船双门、两次跳打、分装和出舱](WEI.md) | `python -B wei.py "$roms" --compare-candles` |
 | [收牛金、保七星灯与赤壁开场用令对照](NIUJIN.md) | `python -B niujin.py "$roms" --compare` |

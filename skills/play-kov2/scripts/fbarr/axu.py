@@ -41,7 +41,7 @@ CHECKS = {
     150592: both(0x48e672d9, "许褚尚未使用，蓝书留到这里", hp=(36, 74), chapter=6, boss=89, box=(1, 0),
                  gold=(1, 0), chu=(2, 0)),
     150646: both(0x54516d82, "选择连环火甲车", hp=(36, 74), chapter=6, selected1="0x0224", box=(1, 0)),
-    150744: both(0xd57fb918, "火甲车出场，腾出一格", hp=(36, 74), chapter=6, box=(0, 0), used=(7, 4)),
+    150744: both(0xd57fb918, "连环火甲车出场，腾出一格", hp=(36, 74), chapter=6, box=(0, 0), used=(7, 4)),
     150802: both(0x6088c210, "再选金珠，向左投", hp=(36, 74), chapter=6, selected1="0x022A", gold=(1, 0),
                  boss=70),
     150907: both(0x0f04e720, "孔明回到六格，留两格借令", hp=(36, 74), chapter=6, used=(6, 4), box=(0, 0),

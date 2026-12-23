@@ -58,7 +58,7 @@ CHECKS = {
                 smoke=(1, 1), lotus=(1, 0), tactic=(0, 0), panel2="items", selected2=zh.replay.SMOKE),
     66308: packed(0xc2aaf5c0, "2P 丢烟取刀兵策，1P 铁莲花已叠到两枚", smoke=1,
                   ground_tactic=0, ground_smoke=2),
-    66337: packed(0x50566dab, "2P 左上高亮刀兵策，真·方天画戟和玄武神器都保留", smoke=1,
+    66337: packed(0x50566dab, "2P 左上高亮刀兵策，真方天画戟和玄武神器都保留", smoke=1,
                   panel2="items", selected2=TACTIC),
     66460: packed(0xd0a3c1b2, "孔明叠到两枚烟雾弹，地上还有一枚", smoke=2, ground_smoke=1),
     66516: packed(0xf13a43b7, "孔明已收齐三枚烟雾弹，两人背包各八格", ground_smoke=0,

@@ -22,6 +22,14 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(s.ITEMS["0x0214"], "朱雀神器")
         self.assertNotIn("子龙朱雀", s.ITEMS.values())
 
+    def test_each_known_menu_icon_has_a_label(self):
+        from kov2_state import HUD_ICONS
+        self.assertEqual(set(HUD_ICONS.values()) - set(s.ITEMS), set())
+        self.assertEqual([s.ITEMS[k] for k in ("0x0218", "0x0223", "0x0227")],
+                         ["民兵策", "水兵策", "刀兵策"])
+        self.assertEqual(s.ITEMS["0x025C"], "真方天画戟")
+        self.assertEqual(s.ITEMS["0x023A"], "将军印（曹仁）")
+
     def test_picture_and_geometry(self):
         raw = game().screen()
         ppm = s._ppm(raw)
@@ -50,7 +58,7 @@ class OfflineTest(unittest.TestCase):
     def test_exhausted_seal_in_slot_order(self):
         player = dict(item_candidates=[dict(id="0x0234", slot=8, count=1)], hud_item_id="0x0234",
                       spent_seals=[dict(id="0x0233", slot=5, count=0)])
-        self.assertEqual(s._bag(player), "张郃令×0   ▸牛金令×1")
+        self.assertEqual(s._bag(player), "张郃×0   ▸牛金×1")
         self.assertEqual(len(player["item_candidates"]), 1)
 
     def test_cli_routes_match_recordings(self):

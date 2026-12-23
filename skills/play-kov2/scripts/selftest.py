@@ -125,7 +125,7 @@ class Routes(unittest.TestCase):
         with self.assertRaises(ValueError):
             team.recommend(["孔明", "张飞"], ["方天画戟"], halberd_seat=1)
         for name, lost, goal in (("黄忠", "徐晃", "天火双煞弓"), ("关羽", "火焰弹", "凤翔烈阳刀"),
-                                 ("孔明", "薤叶芸香", "天罡劈水扇"), ("赵云", "神龙古水", "真·方天画戟"),
+                                 ("孔明", "薤叶芸香", "天罡劈水扇"), ("赵云", "神龙古水", "真方天画戟"),
                                  ("张飞", "选人密码", "虎符")):
             self.assertEqual(team.recommend([name], [goal], [lost])["missed"][0]["goal"], goal)
 
@@ -162,10 +162,10 @@ class Routes(unittest.TestCase):
 
 class TeamRoles(unittest.TestCase):
     def test_non_adjacent(self):
-        r = team.recommend(["孔明", "血赵云"], ["张郃", "真·方天画戟"], seats=(1, 3),
+        r = team.recommend(["孔明", "血赵云"], ["张郃", "真方天画戟"], seats=(1, 3),
                            halberd_seat=3, stock=["3:神龙古水:1", "1:神龙古水:0", "1:火焰弹:2", "3:火焰弹:1"])
         seats = {j["item"]: j["seat"] for j in r["jobs"]}
-        self.assertEqual([seats[x] for x in ("五火神焰扇", "红缨梨花枪", "真·方天画戟")], [1, 3, 3])
+        self.assertEqual([seats[x] for x in ("五火神焰扇", "红缨梨花枪", "真方天画戟")], [1, 3, 3])
         water, = [j for j in r["supplies"]["reserves"] if j["item"] == "神龙古水"]
         self.assertEqual((water["seat"], water["count"], water["status"]), (3, 1, "ready"))
         self.assertNotIn("2P ", team.human(r))

@@ -75,7 +75,7 @@ class Equipment(unittest.TestCase):
     def test_ordered_weapon_routes(self):
         for loot in (["真方天画戟", "红樱梨花枪"], ["红缨梨花枪", "真方天画戟"]):
             k = self.plan(*loot, needs=["2:子龙朱雀"])
-            self.assertEqual(next(m for m in k["weapon_moves"] if m["item"] == "真·方天画戟")["seat"], 4)
+            self.assertEqual(next(m for m in k["weapon_moves"] if m["item"] == "真方天画戟")["seat"], 4)
         k = self.plan("真方天画戟", needs=["2:子龙朱雀"], halberd_seat=2)
         self.assertIn("备用", k["weapon_moves"][0]["action"])
 
@@ -139,12 +139,12 @@ class Equipment(unittest.TestCase):
         self.assertEqual(k["weapon_moves"][0]["seat"], 2)
         self.assertIn("备用", k["weapon_moves"][0]["action"])
         self.assertIsNone(self.plan("真方天画戟", space=["4:0","2:0"])["weapon_moves"][0]["seat"])
-        k = team.recommend(["张飞"], goals=["真·方天画戟"], gear=["1:初始:无甲"],
+        k = team.recommend(["张飞"], goals=["真方天画戟"], gear=["1:初始:无甲"],
                            ground=["丈八蛇矛", "真方天画戟"])["equipment"]
         self.assertEqual([(m["item"], m["seat"]) for m in k["weapon_moves"]],
-                         [("真·方天画戟", 1), ("丈八蛇矛", None)])
+                         [("真方天画戟", 1), ("丈八蛇矛", None)])
         k = team.recommend(["关羽", "张飞", "血赵云"], gear=["1:初始:无甲", "2:初始:无甲", "3:初始:无甲"],
-                           ground=["真方天画戟", "红缨梨花枪", "丈八蛇矛"], goals=["真·方天画戟"],
+                           ground=["真方天画戟", "红缨梨花枪", "丈八蛇矛"], goals=["真方天画戟"],
                            needs=["2:破障", "3:子龙朱雀"])["equipment"]
         self.assertEqual([r["seat"] for r in k["weapon_moves"]], [1, 2, 3])
 
@@ -157,7 +157,7 @@ class Equipment(unittest.TestCase):
         self.assertNotIn("天罡劈水扇", [row["item"] for row in k["jobs"]])
 
     def test_current_drop_supersedes_route_job(self):
-        item = "真·方天画戟"
+        item = "真方天画戟"
         k = team.recommend(self.roster, [item], gear=self.gear, ground=[item],
                            space=["4:0", "2:1"], needs=["2:子龙朱雀"])
         self.assertEqual(k["pending"], [item])
@@ -180,7 +180,7 @@ class Equipment(unittest.TestCase):
             self.assertIn("地上待确认", team.human(k))
 
     def test_team_halberd_goal_and_personal_goal(self):
-        item = "真·方天画戟"
+        item = "真方天画戟"
         gear = ["1:真方天画戟:无甲", "3:初始:无甲"]
         k = team.recommend(["血赵云", "张飞"], [item], seats=[1, 3], gear=gear)
         self.assertEqual(k["fulfilled"], [item])
@@ -211,6 +211,16 @@ class Equipment(unittest.TestCase):
             team.recommend(["赵云"], needs=["1:子龙朱雀"])
         with self.assertRaisesRegex(ValueError, "普通孔明"):
             team.recommend(["智孔明"], needs=["1:八阵图"])
+
+    def test_legacy_input_and_panel_names(self):
+        for item in ("朱雀鼎", "朱雀神器"):
+            r = team.recommend(["孔明", "血赵云"], stock=["1:"+item+":1"],
+                               goals=["真·方天画戟"], needs=["2:子龙朱雀"])
+            self.assertEqual(r["supplies"]["inventory"], [dict(seat=1, item="朱雀神器", count=1)])
+            self.assertIn("真方天画戟", [j["item"] for j in r["jobs"]])
+        for item in ("朱雀", "子龙朱雀"):
+            with self.assertRaisesRegex(ValueError, "朱雀神器.*子龙朱雀"):
+                team.recommend(["血赵云"], stock=["1:"+item+":1"])
 
     def test_conservation_and_no_imaginary_swaps(self):
         for loot in itertools.combinations_with_replacement(

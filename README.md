@@ -75,7 +75,7 @@ python -B skills/play-kov2/scripts/kov2.py --offline --team 1:attack:right 2:att
 python -B skills/play-kov2/scripts/kov2.py --offline --region cn --unlock roster
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 红缨梨花枪 五火神焰扇
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 真吕布 许褚 --focus 刷分 --seal 1:牛金:1 1:张郃:0 2:曹仁:0 --space 1:0 2:2 --score 1:21229900 2:14310900
-python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:五火神焰扇:明光铠 2:红缨梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:子龙朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真·方天画戟 --want 真·方天画戟 天火双煞弓 张郃
+python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:五火神焰扇:明光铠 2:红缨梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:子龙朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 牛金 徐晃 许褚 --focus 招降 --water-given --stock 1:神龙古水:0 2:神龙古水:1 --gauge 1:1 2:0
 python -B skills/play-kov2/scripts/selftest.py
 ```
@@ -98,7 +98,7 @@ python -B skills/play-kov2/scripts/selftest.py
 | 边打边分道具 | [两至四人接敌练习](skills/play-kov2/scripts/fbarr/COACH.md)每四帧按现场位置分工，以背包确认第一处火焰弹。 |
 | 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙出闸末段补 A、落雷术和八阵图接子龙朱雀。 |
 | 背包与分装 | [首章与第二章回放](skills/play-kov2/scripts/fbarr/REPLAY.md)核对四次火焰弹投掷、首领和破闸。[三人转甲](skills/play-kov2/scripts/fbarr/BRONZE.md)演示选错装备栏会丢掉整叠物品。 |
-| 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到红缨梨花枪、五火神焰扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真·方天画戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |
+| 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到红缨梨花枪、五火神焰扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真方天画戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |
 | 第四章 | [魏船地下室](skills/play-kov2/scripts/fbarr/WEI.md)验证铁环、灯序、满包取物和左侧出口，附两次跳打的对照。[招降牛金](skills/play-kov2/scripts/fbarr/NIUJIN.md)实测两席轮换曹仁和张郃，保住七星灯。 |
 | 第五章抢分 | [赤壁抢分](skills/play-kov2/scripts/fbarr/CHIBI.md)实测八阵图换牛金。血赵云绕到右边接应，43 连提高到 47 连，两席合计多 2,751,200 分。 |
 | 第五章招降 | [留气抢收徐晃](skills/play-kov2/scripts/fbarr/XUHUANG.md)，孔明持牛金，血赵云收徐晃。另对照子龙朱雀还在打时插五火神焰扇下前 A 的时机，七连多打 33，八连多打 44。 |

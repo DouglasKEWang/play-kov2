@@ -144,7 +144,7 @@ class AllyTests(unittest.TestCase):
         self.assertIn("4P 已到线", team.human(r))
 
     def test_drink_one_keep_one_and_recheck(self):
-        goals = ["真·方天画戟", "张郃"]
+        goals = ["真方天画戟", "张郃"]
         r = self.plan(goals, stock=["1:神龙古水:1", "2:神龙古水:1"], gauges=["1:0", "2:1"])
         self.assertEqual([p["decision"] for p in r["supplies"]["refills"]], ["drink", "save"])
         self.assertEqual(next(x["seat"] for x in r["supplies"]["reserves"] if x["item"] == "神龙古水"), 2)

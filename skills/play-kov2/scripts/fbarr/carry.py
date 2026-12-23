@@ -17,10 +17,10 @@ LOAN = 111266
 
 CHECKS = {
     96754: both(0x248de804, "分铁莲花，保住吴子兵法", hp=(68, 55), book=(0, 2), lotus=(5, 0)),
-    97405: both(0xd82f4e49, "血赵云选中了兵法，这一拍松开道具键", hp=(68, 55), book=(0, 2)),
+    97405: both(0xd82f4e49, "血赵云选中了吴子兵法，这一拍松开道具键", hp=(68, 55), book=(0, 2)),
     97504: both(0xd7ba2c63, "确认两本都还在", hp=(68, 55), book=(0, 2), boss=611),
-    97904: both(0xb084d689, "准备换真·方天画戟", hp=(68, 55), book=(0, 2), boss=495),
-    98239: both(0x8a5b241a, "中途不需补交兵法", hp=(68, 55), book=(0, 2), boss=354, weapon2=None),
+    97904: both(0xb084d689, "准备换真方天画戟", hp=(68, 55), book=(0, 2), boss=495),
+    98239: both(0x8a5b241a, "中途不需补交吴子兵法", hp=(68, 55), book=(0, 2), boss=354, weapon2=None),
     98942: both(0xf6b2a281, "换回红缨梨花枪", hp=(68, 55), weapon2="0x0243", book=(0, 2)),
     99744: both(0x837aa2f8, "徐晃血条清空，孔明最后一击", hp=(68, 55), boss=0, hits=(11,)),
     100431: both(0xb006d617, "血赵云捡到徐晃令，书还在", hp=(68, 55), xu=(0, 1), book=(0, 2)),
@@ -33,7 +33,7 @@ CHECKS = {
     107419: both(0xa12ecf6e, "每人至少一格气", hp=(68, 79), gauge=(1, 1)),
     108300: both(0x881a5ee0, "张辽战换甲", hp=(68, 79), armor_drop="0x026C"),
     108710: both(0x14e261d3, "子龙朱雀中五火神焰扇补伤", hp=(68, 79), hits=(8,), boss=516),
-    110946: both(0x10bf054c, "张辽归零，保住两本兵法", hp=(68, 79), boss=0, book=(0, 2)),
+    110946: both(0x10bf054c, "张辽归零，保住两本吴子兵法", hp=(68, 79), boss=0, book=(0, 2)),
     111266: both(0xa939077e, "一人六格一人五格，先不捡水与牌", hp=(68, 79), used=(6, 5), refill=2,
                  book=(0, 2), xu=(0, 1), spent1=((2, "0x0230"), (4, "0x0233"), (5, "0x0234")),
                  spent2=((1, "0x023A"),)),
@@ -52,7 +52,7 @@ CHECKS = {
     111572: both(0xef35ef13, "第二张再补五次，一共十一次", hp=(68, 79), xu=(3, 0), caoren=(2, 0),
                  niu=(2, 0), he=(2, 0), dun=(2, 0), refill=0),
     111601: both(0xfd02232d, "血赵云吃东西，孔明盘中选徐晃", hp=(68, 99), used=(8, 4)),
-    111627: both(0x30f0b8b9, "徐晃先还，保留水与兵法", hp=(68, 104), ground_xu=1, xu=(0, 0), water=(0, 1),
+    111627: both(0x30f0b8b9, "徐晃先还，保留水与吴子兵法", hp=(68, 104), ground_xu=1, xu=(0, 0), water=(0, 1),
                  book=(0, 2)),
     111640: both(0x634d38c8, "地上图标不能说明还有几次", hp=(68, 104), ground_xu=1),
     111662: both(0x693f2bd9, "血赵云接回三次徐晃", hp=(68, 104), xu=(0, 3), used=(7, 5)),
@@ -62,7 +62,7 @@ CHECKS = {
                  xu=(0, 3), caoren=(0, 2), niu=(2, 0), he=(2, 0), dun=(2, 0), used=(7, 6)),
 }
 CUES = (
-    (START, "省兵法"),
+    (START, "省吴子兵法"),
     (100959, "走江陵"),
     (108471, "八阵图接子龙朱雀"),
     (111266, "借令"),
@@ -89,7 +89,7 @@ def read_inputs(path=LOG):
     base = recruit.read_inputs()
     spare, _, checks = recruit.trials(base)[97405]["book"]
     if max(checks) != rescue.START or not cart.START < LOAN < cart.END:
-        raise ValueError("省兵法或借令的接续点已变动")
+        raise ValueError("省吴子兵法或借令的接续点已变动")
     result = (wei.prefix(base, 97405 - START) + spare + rescue.read_inputs()
               + wei.prefix(cart.read_inputs(), LOAN - cart.START)
               + zh.replay.read_inputs(path, frames=END - LOAN))

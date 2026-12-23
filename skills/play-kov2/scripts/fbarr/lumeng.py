@@ -186,7 +186,7 @@ TRIALS = {
             (4, 40, 256), (13, 40, 0), (4, 40, 512), (13, 8, 0), (4, 64, 0),
             (59, 0, 0), (4, 0, 512), (84, 0, 0), (4, 0, 256), (14, 0, 0),
             (9, 0, 36), (4, 0, 0),
-        ], "零次曹仁将军印能否补完再用", {
+        ], "零次将军印（曹仁）能否补完再用", {
             109925: both(0xf4a45a4c, "血赵云先变身曹仁", form2="曹仁", caoren=(0, 0)),
             110035: both(0xc74f83b6, "回来，开盘确认曹仁零次", panel2="items", caoren=(0, 0),
                          used=(7, 7)),
@@ -196,7 +196,7 @@ TRIALS = {
                          panel2="items"),
             110251: both(0xd0895b48, "血赵云再次变身，孔明拿水", form2="曹仁", caoren=(0, 0),
                          water=(1, 0)),
-            110370: both(0xfe4e9266, "回来，再看曹仁将军印归零", caoren=(0, 0), used=(8, 7),
+            110370: both(0xfe4e9266, "回来，再看将军印（曹仁）归零", caoren=(0, 0), used=(8, 7),
                          panel2="items"),
         }),
     },
@@ -247,7 +247,7 @@ def main(argv=None):
     try:
         args = _args(argv)
         wei._run_lesson(args, "城后 · 吕蒙与三令", END, wu.CUES[:-1] + CUES, LuViewer,
-                        play, args.compare, "复查曹仁将军印和神龙古水")
+                        play, args.compare, "复查将军印（曹仁）和神龙古水")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc
 

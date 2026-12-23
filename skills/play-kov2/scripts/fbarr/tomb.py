@@ -63,7 +63,7 @@ CHECKS = {
                  used=(7, 7)),
     158472: both(0xcd6c405f, "血赵云开盘，徐晃零次仍占第三格", hp=(37, 62), spent2=((3, "0x0231"),),
                  ready_xu=False, used=(7, 7)),
-    158504: both(0x265cc5b8, "选中右边灰令，别误选真·方天画戟", hp=(37, 62), panel2="items",
+    158504: both(0x265cc5b8, "选中右边灰令，别误选真方天画戟", hp=(37, 62), panel2="items",
                  spent2=((3, "0x0231"),), halberd=(0, 1)),
     158537: both(0xd912638e, "关盘后朝左交令，孔明在左边等", hp=(37, 62), panel2=None,
                  spent2=((3, "0x0231"),)),

@@ -12,12 +12,13 @@ ALIASES = {
     "古水": WATER, "古龙水": WATER, "古龍水": WATER, "神龙古水": WATER, "神农古水": WATER, "神龍古水": WATER, "神農古水": WATER,
     "燃烧弹": FIRE, "火焰弹": FIRE, "火弹": FIRE, "燃燒彈": FIRE, "火焰彈": FIRE, "火彈": FIRE,
     "芸香": HERB, "薤叶芸香": HERB, "菲叶芸香": HERB, "解毒草": HERB, "薤葉芸香": HERB,
-    "玄武": "玄武神器",
+    "玄武": "玄武神器", "朱雀鼎": "朱雀神器",
     "煙霧彈": SMOKE, "毒气桶": SMOKE,
 }
 TURTLE = "玄武神器"
-ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL, TURTLE)
-TRUE_HALBERD, SPEAR = "真·方天画戟", "红缨梨花枪"
+VERMILION = "朱雀神器"
+ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL, TURTLE, VERMILION)
+TRUE_HALBERD, SPEAR = "真方天画戟", "红缨梨花枪"
 BLADE, BOW = "凤翔烈阳刀", "天火双煞弓"
 FAN, ICE = "五火神焰扇", "天罡劈水扇"
 
@@ -34,6 +35,8 @@ def _inventory(seats, stock, lost):
         if who not in ("1", "2", "3", "4") or int(who) not in seats:
             raise ValueError("库存席位不在本队，请用实际席位数字 1 至 4")
         seat, item = int(who), ALIASES.get(name, name)
+        if item in {"朱雀", "子龙朱雀"}:
+            raise ValueError("--stock 请填朱雀神器。血赵云的子龙朱雀是招式，用 --need 指定")
         if item not in ITEMS:
             raise ValueError("未知库存物品 " + name + "，支持 " + "、".join(ITEMS))
         if len(count) != 1 or count not in "0123456789":
@@ -81,7 +84,9 @@ class _Plan:
             raise ValueError("首关火焰弹预算应为 0 到 9 的整数")
         self.role = dict(zip(seats, team))
         self.seats = tuple(seats)
-        self.goals, self.offers = set(goals), set(offers)
+        def canonical(values):
+            return {TRUE_HALBERD if name == "真·方天画戟" else name for name in values}
+        self.goals, self.offers = canonical(goals), canonical(offers)
         self.lost = {ALIASES.get(x, x) for x in lost}
         self.route = selections
         self.count = _inventory(seats, stock, self.lost)
@@ -121,7 +126,7 @@ class _Plan:
         if WATER in self.lost:
             if self.goals & {TRUE_HALBERD, "张郃"}:
                 self.reserve(3, None, WATER, 1, "lost", "救起张郃")
-                self.warnings.append("神龙古水已无补给，放弃张郃复战与真·方天画戟。普通方天画戟不用水。")
+                self.warnings.append("神龙古水已无补给，放弃张郃复战与真方天画戟。普通方天画戟不用水。")
             return
         amounts = {s: self.amount(s, WATER) for s in self.seats}
         single = [s for s, n in amounts.items() if n == 1]
@@ -145,7 +150,7 @@ class _Plan:
             intro += f"{second}P 空手才接第二瓶。" if second else "已有水的人别再叠。"
         else:
             intro += "单人注意别把备用水整叠丢掉。"
-        intro += "留一瓶救张郃，别按 D 喝。" if need else "若不收张郃也不取真·方天画戟，缺气可 D 补到五格。"
+        intro += "留一瓶救张郃，别按 D 喝。" if need else "若不收张郃也不取真方天画戟，缺气可 D 补到五格。"
         self.add(1 if early else 3, holder, WATER, intro)
         if need:
             status = "ready" if single else "unknown" if maybe else "short"

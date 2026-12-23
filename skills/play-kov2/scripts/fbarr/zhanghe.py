@@ -1,4 +1,4 @@
-"""大陆 204 第三章双打，从井口继续，交水再战、冲撞取真·方天画戟和收服张郃。"""
+"""大陆 204 第三章双打，从井口继续，交水再战、冲撞取真方天画戟和收服张郃。"""
 import argparse
 import json
 from pathlib import Path
@@ -78,7 +78,7 @@ CHECKS = {
     60245: point(0x6024a360, "双方仍在移动，别把冲刺输入次数当成命中次数", 208, loot=None),
     60479: point(0x483bd10e, "孔明在下，血赵云已在上方让开", 188, loot=None),
     60512: point(0xdf9ec188, "孔明向右冲到张郃身边，准备接右+A", 188, loot=None, halberd=(0, 0)),
-    LOOT: point(0x25f42120, "孔明撞中，真·方天画戟已落地，尚未入袋", 187,
+    LOOT: point(0x25f42120, "孔明撞中，真方天画戟已落地，尚未入袋", 187,
                 loot=(HALBERD, 340, 213), halberd=(0, 0)),
     60541: point(0x38856094, "戟的位置已变化，孔明让位，血赵云准备接近", 178,
                  loot=(HALBERD, 304, 213), halberd=(0, 0), slots=(6, 7)),
@@ -104,7 +104,7 @@ CHECKS = {
     62601: point(0x88cf5047, "对话结束前，孔明还空着两格", 0, water=(0, 0), slots=(6, 7)),
     62698: after(0xff2f0c76, "孔明靠近地面道具，令还没进包", token=(0, 0), slots=(6, 7)),
     62743: after(0x8c29e13f, "1P 拾取张郃令，已占第七格", token=(1, 0), token_slot=(7, None), slots=(7, 7)),
-    62773: after(0xd4d73294, "孔明道具盘高亮张郃令，血赵云手持红缨梨花枪、包里有真·方天画戟",
+    62773: after(0xd4d73294, "孔明道具盘高亮张郃令，血赵云手持红缨梨花枪、包里有真方天画戟",
                  token=(1, 0), token_slot=(7, None), slots=(7, 7), selected1=TOKEN,
                  panel1="items", weapon1=longban.FAN, form1=None),
 }
@@ -124,11 +124,11 @@ SWAP = {
                  loot=(HALBERD, 246, 205), halberd=(0, 0)),
     61425: point(0x09cd02d4, "2P 已拾取，血条剩 7 像素", 66, hp=(13, 7),
                  halberd=(0, 1), loot=None, slots=(6, 8)),
-    61526: point(0xbe1af34a, "2P 高亮真·方天画戟，手持红缨梨花枪", 66, hp=(13, 7),
+    61526: point(0xbe1af34a, "2P 高亮真方天画戟，手持红缨梨花枪", 66, hp=(13, 7),
                  panel2="items", selected2=HALBERD, halberd=(0, 1), pear=(0, 0)),
-    61573: point(0xbdea915d, "按 D 换上真·方天画戟，红缨梨花枪回到包里", 66, hp=(13, 7),
+    61573: point(0xbdea915d, "按 D 换上真方天画戟，红缨梨花枪回到包里", 66, hp=(13, 7),
                  weapon2=HALBERD, selected2=PEAR, halberd=(0, 0), pear=(0, 1)),
-    61620: point(0xa8450c2a, "再按 D 换回红缨梨花枪，真·方天画戟进包", 66, hp=(13, 7),
+    61620: point(0xa8450c2a, "再按 D 换回红缨梨花枪，真方天画戟进包", 66, hp=(13, 7),
                  selected2=HALBERD, halberd=(0, 1), pear=(0, 0), slots=(6, 8)),
 }
 
@@ -141,7 +141,7 @@ END = max(CHECKS)
 CUES = ((1, "冷启动"), (START, "出井"), (55458, "烟雾弹"), (58465, "首轮收尾"),
         (58564, "首轮归零"), (58860, "开盘交水"), (58909, "神龙古水落地"),
         (59032, "张郃复战"), (59379, "换线"), (FORK, "取戟路线"),
-        (60479, "孔明冲撞"), (LOOT, "真·方天画戟落地"), (60541, "血赵云接近"), (PICK, "核对背包"),
+        (60479, "孔明冲撞"), (LOOT, "真方天画戟落地"), (60541, "血赵云接近"), (PICK, "核对背包"),
         (60769, "血赵云喝水"), (60853, "五格气"), (62080, "再战收尾"),
         (62358, "张郃认服"), (62698, "拿令"), (END, "查令与变身"))
 
@@ -351,9 +351,9 @@ class ZhangHeViewer(longban.LongbanViewer):
         player = state.get("players", {}).get(2)
         if not player:
             return
-        bag = self._values["bag2"].replace("025C×", "真·方天画戟×")
+        bag = self._values["bag2"].replace("025C×", "真方天画戟×")
         if player.get("weapon_id_hint") == HALBERD:
-            bag = "手持真·方天画戟   " + bag
+            bag = "手持真方天画戟   " + bag
         self._put("bag2", bag, self._card_width-24)
         self._caption_line()
 
@@ -395,7 +395,7 @@ def run(args):
 
     view = None
     if args.watch:
-        lesson = spectate.Lesson("张郃与真·方天画戟", END, CUES)
+        lesson = spectate.Lesson("张郃与真方天画戟", END, CUES)
         view = ZhangHeViewer(title=lesson.title, mode="回放", lesson=lesson, speed=args.speed,
                              paused=args.paused, start_at=args.start_at)
     elif replay.read_ram is None:

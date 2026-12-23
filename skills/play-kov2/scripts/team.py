@@ -17,7 +17,7 @@ BASE = {name: group[0] for group in PAIRS for name in group}
 ALIASES = {**SUPPLY_NAMES, "血赵": "血赵云", "红樱梨花枪": "红缨梨花枪", "梨花枪": "红缨梨花枪",
            "五火神扇": "五火神焰扇", "张合": "张郃",
            "诸葛亮": "孔明", "智诸葛亮": "智孔明", "红张飞": "莽张飞", "血云": "血赵云",
-           "赤锋剑": "赤峰剑", "赤锋": "赤峰剑", "赤峰": "赤峰剑", "真方天画戟": "真·方天画戟",
+           "赤锋剑": "赤峰剑", "赤锋": "赤峰剑", "赤峰": "赤峰剑",
            "青钢剑": "青釭剑", "玄铁鸳鸯剑": "玄铁鸳鸯简", "盘龙三结棍": "盘龙三节棍",
            "火扇": "五火神焰扇", "冰扇": "天罡劈水扇",
            "许诸": "许褚", "許褚": "许褚", "許諸": "许褚", "吕布": "吕布令"}
@@ -30,7 +30,7 @@ GEAR = {
     "貂蝉": ("血匕首", "飞天虎爪"), "庞统": ("巫刀", "吴钩"), "孙权": ("盘龙三节棍",)
 }
 OWNER = {item: (who,) for who, items in GEAR.items() for item in items}
-OWNER.update({"方天画戟": SHARED, "真·方天画戟": SHARED})
+OWNER.update({"方天画戟": SHARED, "真方天画戟": SHARED})
 SPECIAL = (*allies.PROFILES, "真吕布")
 LOSSES = ("夏侯惇", "牛金", "徐晃", "玄武神器", "神龙古水", "薤叶芸香", "火焰弹", "选人密码")
 WHITE = {"dam": "A 水淹白河", "forest": "B 白河上游"}
@@ -97,9 +97,9 @@ def choices(p, bases, goals, lost, held=()):
     elif "选人密码" not in lost:
         add(3, "令旗", "先在普通庞统头像开密码，司马懿剩一条以内冲撞")
     if "神龙古水" not in lost:
-        if "选人密码" not in lost and "真·方天画戟" in goals:
-            add(3, "真·方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真·方天画戟，看到掉物再捡")
-        add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真·方天画戟先撞，再打倒招降")
+        if "选人密码" not in lost and "真方天画戟" in goals:
+            add(3, "真方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真方天画戟，看到掉物再捡")
+        add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真方天画戟先撞，再打倒招降")
 
     if p.wei:
         if "牛金" not in lost:
@@ -110,7 +110,7 @@ def choices(p, bases, goals, lost, held=()):
         if p.fifth in ("left", "right") and "徐晃" not in lost:
             add(5, "许褚", "北彝陵确认开石。徐晃收尾，见闪光切回本体贴身蹲下")
         add(5, "程昱", "由个人达四千五百万分的角色挡下曹操出场攻击，见归降才算")
-        add(5, "曹操", "准备两神器与民兵册，先核实是否要保留白虎神器给终战")
+        add(5, "曹操", "准备两神器与民兵策，先核实是否要保留白虎神器给终战")
         if p.fifth == "left" and "火焰弹" not in lost:
             add(5, "凤翔烈阳刀", "速杀徐晃，进洞打许褚走左。关羽整叠放栅栏，再另取一枚引爆")
         if p.fifth == "right" and "火焰弹" not in lost:
@@ -163,6 +163,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         if name not in BASE:
             raise ValueError("无法识别武将 " + name + "。用 --list 查看阵容")
     bases = [BASE[x] for x in team]
+    goals = ["真方天画戟" if name == "真·方天画戟" else name for name in goals]
     if len(set(goals)) != len(goals):
         raise ValueError("目标重复，请只列一次")
     for goal in goals:
@@ -254,9 +255,9 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     if water_given:
         notes.append("张郃已收过水，不再留第二瓶。剩余神龙古水可给缺气者自用。")
         if "张郃" in offers:
-            offers["张郃"] = (3, "交水已完成。如要真·方天画戟先撞出，再打倒招降")
-        if "真·方天画戟" in offers:
-            offers["真·方天画戟"] = (3, "已交水，复战错线让路，66A 撞出真·方天画戟，看到掉物再捡")
+            offers["张郃"] = (3, "交水已完成。如要真方天画戟先撞出，再打倒招降")
+        if "真方天画戟" in offers:
+            offers["真方天画戟"] = (3, "已交水，复战错线让路，66A 撞出真方天画戟，看到掉物再捡")
     if fulfilled:
         notes.append("已经手持，不重复争取　" + "、".join(sorted(fulfilled)))
     if pending:
@@ -281,9 +282,9 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             # Present the optional second box after the normal one.
             offers[second] = offers.pop(second)
             notes.append("龟房先取" + first + "。第二把看追加箱，不能把铁木两类混打。")
-    if {"方天画戟", "真·方天画戟"}.intersection(offers):
+    if {"方天画戟", "真方天画戟"}.intersection(offers):
         notes.append("戟可能封招。血赵云练飞天或猛龙出闸时保留枪，换戟前先复核分工。")
-    if {"真·方天画戟", "虎符", "令旗"}.intersection(offers):
+    if {"真方天画戟", "虎符", "令旗"}.intersection(offers):
         notes.append("先查 hidden.md，在 1P 蓝色选人页按目标头像逐项输入大陆版密码。")
     if best.fifth in ("left", "right"):
         notes.append("第五章徐晃首战须在逃走前速杀。没开石改用 --side wei --lost 徐晃 重新评估。")
@@ -447,7 +448,7 @@ def main():
     if args.list:
         for a, b in PAIRS:
             print(a + " / " + b + "　" + "、".join(GEAR[a]))
-        print("关张赵共享　真·方天画戟、方天画戟")
+        print("关张赵共享　真方天画戟、方天画戟")
         print("额外目标　" + "、".join(SPECIAL))
         print("已失条件　" + "、".join(LOSSES))
         print("防具　" + "、".join(equipment.ARMOR))
