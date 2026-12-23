@@ -2,6 +2,38 @@
 
 给能操作桌面的 AI 一份可执行的街机攻略。主线采用中国版 204、N 一般任务，支持分配 1～4P 的控制权、检查按键冲突、选隐藏武将、练连段和规划武器路线。附原版 Rev 100 / 106 的独立说明。
 
+## 给 AI 的启动提示词
+
+把下面整段复制给能运行本机终端的 AI，例如 Codex、Claude Code 或 GitHub Copilot CLI。首次练习只打三段，方便核对结果。[跳到实战进度](#实战进度)
+
+实战需要 Windows、Python 3.10 以上和玩家自行准备的[游戏、BIOS 与本机程序](skills/play-kov2/references/local-agents.md#第一次检查)。只有 Python 也能做 12 道离线决策题。
+
+```text
+请直接运行 play-kov2，带我试一局《三国战纪2 群雄争霸》中国版 204 的 N 一般任务。
+你控制 1P 普通孔明和 2P 血赵云，目标是首屏两人无伤并得分。
+
+1. 优先使用工作区的 skills/play-kov2 或已安装的 play-kov2。
+   如果都没有，把 https://github.com/DouglasKEWang/play-kov2.git 克隆到新目录。
+   进入含 SKILL.md 的技能目录，读 SKILL.md 和 references/local-agents.md。
+   后面的命令都在这个目录运行。
+2. 运行 python -B scripts/play.py doctor。仅在 ready 为 true 时运行
+   python -B scripts/play.py open --players 2，新开独立练习，保留我原来的对局。
+3. 核对模式和两名角色，记住 session。沿用这局，按指南的「三段双人练习」发按键。
+   每次 step 都用最新 frame 填 --at，同时提交两席动作。每段核对血量和得分。
+   有人受伤、角色不符或状态不清就停手。只读状态，只发街机按键，
+   禁止修改游戏内存、存档或程序，禁止使用作弊工具。
+4. 用 export 把按键记录保存到技能目录外的新文件。只关闭你开的练习，
+   再用 verify 从开机复演。用中文报告 skill_version、两人各自增分和失血、
+   复演通过的段数及记录位置。不要把预期结果当作实测。
+
+如果无法开局，说明具体原因，跳过实战步骤。能运行 Python 时，改用
+python -B scripts/api_test.py --show-prompt 独立答题，
+再用 python -B scripts/api_test.py --grade - 从标准输入提交答案 JSON。
+报告离线答题得分和错题。不要下载游戏或模拟器，也不要调用付费模型接口。
+```
+
+想看操作画面，可在提示词中给 `open --players 2` 追加 `--watch`。第一次练习用[固定按键](skills/play-kov2/references/local-agents.md#三段双人练习)核对环境。想测试 AI 自己的打法，可把第 3 步的固定练习改成「每段先用 `look` 读局面，自行决定两席动作，最多三段」。
+
 ## 实战进度
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
