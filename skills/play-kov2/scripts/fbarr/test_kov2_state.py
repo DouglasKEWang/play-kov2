@@ -1352,6 +1352,11 @@ class Snapshot(unittest.TestCase):
         self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
         self.number(0x114D4, 0x024C0100)
         self.assertEqual(read_ram(self.data)["players"][1]["weapon_id_hint"], "0x0261")
+        self.number(0x114D4, 0x02300000)
+        self.assertEqual(read_ram(self.data)["players"][1]["weapon_id_hint"], "0x0261")
+        self.number(0x114D4, 0x02610100)
+        self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
+        self.number(0x114D4, 0x024C0100)
         self.number(0xDB8E, 0x00020201)
         self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
 

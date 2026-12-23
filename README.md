@@ -31,7 +31,7 @@ flowchart TD
     W --> X["沙摩柯 · 八阵图点 A<br/>许褚坐压接开山，9 连"]
     X --> R{"高分第六章 · 古墓分流"}
     I --> R
-    R -->|入密室| S["待测 · 古墓吕布"]
+    R -->|入密室| S["木牛补给、双人机关、两次仙鹤<br/>已到古墓吕布，待同步终战"]
     R -->|绕开密室| J["待测 · 再战金牌与真吕布"]
     F --> K["第六章 · 孟优、油江<br/>古墓左慈、三熊"]
     K --> L["已通关 · 普通终战<br/>曹操、孙权归零并结算"]
@@ -46,14 +46,14 @@ flowchart TD
     classDef fork fill:#DBEAFE,stroke:#2563EB,color:#123467
     class A,C,D,F,G,H,I,K,L,N,O,T,U,V,W,X done
     class B,E,M,R fork
-    class P partial
-    class J,Q,S pending
+    class P,S partial
+    class J,Q pending
 ```
 
 | 想看哪条线 | 可直接复演的片段 |
 |---|---|
 | 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) |
+| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md) → [双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md) → [仙鹤指路](skills/play-kov2/scripts/fbarr/SANCTUM.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) |
 | 吴船与南郡 | [取赤峰剑](skills/play-kov2/scripts/fbarr/WU.md) → [正门取天罡劈水扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [神龙古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 

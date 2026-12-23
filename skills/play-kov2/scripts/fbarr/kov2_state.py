@@ -333,7 +333,8 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
             return "0x0262"
         if tag == 0x387480 and spares == ["0x024C", "0x0262"]:
             return "0x024D"
-        if tag == 0x387540 and spares == ["0x024C"]:
+        # On the northern route the fire fan may already have been dropped.
+        if tag == 0x387540 and spares in ([], ["0x024C"]):
             return "0x0261"
         if tag == 0x387440 and spares == ["0x024C"]:
             return "0x0248"

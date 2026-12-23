@@ -14,6 +14,7 @@ if __package__:
     from . import win214
     from . import wood
     from . import hammer
+    from . import grotto, sanctum
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -26,6 +27,7 @@ else:
     import win214
     import wood
     import hammer
+    import grotto, sanctum
     from test_niujin import expand
 
 zh = continuation.zh
@@ -36,6 +38,8 @@ def variants(mod):
 
 
 CASES = (
+    (grotto, 0xed37cb68, "98dffd52ddc350e932ff6bc349fc1e11e3a65961c269db29ae1f8bd28026debf"),
+    (sanctum, 0xc6bd7d2b, "49b1dda0a9ba54ef3dc934d7c33b44ac6bb669513b25856adb6f2690c2bd382c"),
     (hammer, 0x7c87091e, "c6beb01eb9f954a7ebdcd5e6745e0a9b8099bf90e192d83986dd73828a3a4c16"),
     (wood, 0xf664c94, "8d727e7d48985686be57e2269ba55caa2af71a127a12d5c469602726fe3ba7e6"),
     (win214, 0xe16ee7ce, "0f3fc0cb78bdbb9a1639759b17d060f42447354c3a36c150c4648580841e90ee"),
@@ -543,6 +547,27 @@ class LessonTest(unittest.TestCase):
             self.assertTrue(all(y == 0 for x, y in other))
             self.assertEqual(sum(a != b for a, b in zip(moves, other)), diff)
             self.assertEqual(marks[hammer.END].fields["boss"], hp)
+
+    def test_cave_supplies_plate_positions_and_crane_books(self):
+        g = lambda f: grotto.CHECKS[f].fields
+        self.assertEqual(g(165990)["boss"], 0)
+        self.assertEqual(g(165990)["hp"], (74, 74))
+        self.assertEqual((g(166333)["selected1"], g(166390)["ox"]), ("0x0221", (0, 0)))
+        self.assertEqual((g(166644)["gold"], g(166644)["lotus"]), ((4, 0), (0, 4)))
+        self.assertEqual(g(166730)["hp"], (94, 112))
+        self.assertEqual(g(167142)["gauge"], (1, 1))
+        self.assertEqual((g(169620)["pos1"], g(169620)["pos2"]), ((100, 127), (150, 209)))
+        self.assertEqual(g(169825)["timer"], 10)
+        k = lambda f: sanctum.CHECKS[f].fields
+        self.assertEqual(k(171341)["manual"], (0, 1))
+        self.assertEqual(k(171410)["manual"], (0, 0))
+        self.assertEqual(k(172013)["weapon1"], "0x0261")
+        self.assertEqual([k(f)["lotus"][1] for f in (172013, 172217, 172304)], [4, 1, 0])
+        self.assertEqual((k(172571)["timer"], k(172571)["hp"]), (93, (94, 112)))
+        self.assertEqual((k(172846)["ground_canon"], k(172846)["ground_manual"]), (1, 0))
+        self.assertEqual((k(172968)["selected2"], k(173068)["canon"]), ("0x0229", (0, 0)))
+        self.assertEqual(k(sanctum.END)["hp"], g(166730)["hp"])
+        self.assertEqual((k(sanctum.END)["boss_name"], k(sanctum.END)["boss"]), ("吕布", 1408))
 
 
 if __name__ == "__main__":
