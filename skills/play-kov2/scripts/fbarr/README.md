@@ -21,6 +21,7 @@ python -B build.py "$source" --verify-only
 python -B build.py "$source" --out "$localBuild"
 $env:KOV2_PGM_EXE = Join-Path "$localBuild" 'kov2pgm.exe'
 python -B duo.py "$roms"
+python -B elements.py "$roms" --compare
 ```
 
 `--verify-only` 校验整个 `src` 文件树。构建时会再次校验，再在临时目录内逐一编译。遇到版本或换行不符请核对本地源码。输出目录包含静态链接的命令行程序、原许可全文和用于检查本地文件一致性的 `build.json`。只使用自己从已核验源码生成的程序。若不使用环境变量，可运行 `python -B duo.py "$roms" --exe "$localBuild\kov2pgm.exe"`。
@@ -108,6 +109,7 @@ def compare_actions(roms):
 - `g.step(n, p1, p2, p3, p4)` 同时施加每席输入并推进 n 帧。默认 1 帧，未给出的席位全松。可用 `coin start up down left right a b c d`，组合如 `right+a`。同一席的反向输入会被拒绝。连续点按需插入松手帧。
 - `g.frame` 为当前帧号。`g.screen()` 返回 BGRX 字节，`g.png()` 返回 PNG 字节。`g.snap(path)` 只创建新图，不覆盖现有文件。
 - `g.ram()` 返回只读的 128 KiB 普通 68K 工作 RAM 副本，按 CPU 大端字节序排列。偏移 0 对应 `0x800000`，最后一个字节对应 `0x81ffff`。`kov2_state.read_ram(g.ram())` 将已校准的字段转成字典。见[各席生命、位置、物品和不确定项](../../references/ram-204.md)。
+- `g.combat()` 另读当前战斗槽的实血、角色、形态和冰火雷爆系数。见[按目标选招](../../references/elements.md)。更新过脚本要用新目录重建前端。`elements.py --compare` 独立开机两次，验证同一输入在 15 个时点的画面与血条一致，再核对存档和恢复后的实血。
 - `g.save(slot)` 和 `g.load(slot)` 通过原生 BurnStateCompress / BurnStateDecompress 使用本进程的 0 至 31 号槽位。关进程即清空，只能恢复自己在当前进程里保存的状态。程序不接收外部存档，也没有写内存指令。
 
 ## 构建边界和已知限制

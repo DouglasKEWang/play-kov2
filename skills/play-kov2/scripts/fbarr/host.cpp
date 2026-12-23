@@ -166,6 +166,38 @@ static int workram(Byte* out,unsigned len) {
     return !gotRam;
 }
 
+// Between frames, sample the combatants through the driver's normal 68000 bus.
+// Field selection and bounds are fixed. The parent cannot specify bus addresses.
+static int combat(Byte* out, unsigned len) {
+    if (!active || !out || len!=12*7*sizeof(unsigned) || SekGetActive()>0) return 1;
+    // SekScan deselects the single CPU on a save or restore. Reattach its bus
+    // just as the next frame would, without executing a guest instruction.
+    const bool detached=SekGetActive()<0;
+    if (detached) SekOpen(0);
+    unsigned rows[12][7]={};
+    for (unsigned n=0; n<12; ++n) {
+        const unsigned base=0xd07000+0x400*n;
+        auto role = [](unsigned at) -> unsigned {
+            const unsigned pointer=SekReadLong(at);
+            if (pointer<0x200000 || pointer>=0x4fffff) return 255;
+            const unsigned id=SekReadByte(pointer+1);
+            return id<100 ? id : 255;
+        };
+        const unsigned id=role(base+0x54);
+        rows[n][0]=id;
+        if (id==255) continue;
+        rows[n][1]=role(base+0x58);
+        rows[n][2]=SekReadWord(base+0x6c);
+        // Only channels observed in this driver: ice, fire, lightning and the
+        // explosive hit of the Wu Yu fan. Keep an actual zero and skip other bytes.
+        for (unsigned i=0; i<3; ++i) rows[n][3+i]=SekReadByte(0x21605b+6*id+i);
+        rows[n][6]=SekReadByte(0x21605f+6*id);
+    }
+    if (detached) SekClose();
+    std::memcpy(out,rows,len);
+    return 0;
+}
+
 // Only load snapshots created here, with the exact same driver, core and process.
 static int save_slot(unsigned id) {
     if (!active||id>=32) return 1;
@@ -261,6 +293,7 @@ int main() {
             case 4: rc=save_slot(cmd[1]);break;
             case 5: rc=load_slot(cmd[1]);break;
             case 6: rc=diagnostics(cmd[1]);break;
+            case 20: n=12*7*sizeof(unsigned);rc=combat(buf.data(),n);break;
             default: rc=99;
         }
         if (!result(rc,buf.data(),n)) break;

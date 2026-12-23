@@ -84,6 +84,24 @@ def read_entries(archive, indices, manifest):
             yield data
 
 
+def _combat_rows(raw):
+    """Fixed M204 actor records. Stale records can outlive a visible enemy."""
+    words = unpack("<84I", raw)
+    rows = {}
+    for i in range(12):
+        role, form, hp, ice, fire, lightning, blast = words[7*i:7*i+7]
+        if role == 255:
+            continue
+        if (role >= 100 or (form != 255 and form >= 100) or hp > 65535
+                or max(ice, fire, lightning, blast) > 255):
+            raise ValueError("Unexpected combat data. Check the v007 host build.")
+        rows[28+i] = {
+            "role": role, "form": form if form != 255 else None, "hp": hp,
+            "ice64": ice, "fire64": fire, "lightning64": lightning, "blast64": blast,
+        }
+    return rows
+
+
 class PGM:
     """One private emulator process. Use a context manager and one controlling thread."""
 
@@ -166,6 +184,16 @@ class PGM:
     def ram(self):
         """Return a read-only 128 KiB copy of ordinary 68K work RAM in CPU byte order."""
         return self._command(3, expected=RAM_SIZE)
+
+    def combat(self):
+        """Read the 12 battle slots without advancing a frame. Available on newer builds."""
+        try:
+            raw = self._command(20, expected=12 * 7 * 4)
+        except RuntimeError as exc:
+            if "command failed with code 99" in str(exc):
+                raise RuntimeError("Rebuild the v007 host with build.py to use combat()") from exc
+            raise
+        return _combat_rows(raw)
 
     def png(self):
         return png(self.screen())
