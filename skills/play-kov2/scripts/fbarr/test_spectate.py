@@ -27,6 +27,7 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(set(HUD_ICONS.values()) - set(s.ITEMS), set())
         self.assertEqual([s.ITEMS[k] for k in ("0x0218", "0x0223", "0x0227")],
                          ["民兵策", "水兵策", "刀兵策"])
+        self.assertEqual(s.ITEMS["0x021C"], "威灵仙")
         self.assertEqual(s.ITEMS["0x025C"], "真方天画戟")
         self.assertEqual(s.ITEMS["0x023A"], "将军印（曹仁）")
 

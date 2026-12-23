@@ -29,7 +29,8 @@ SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, None)
 # Use the item panel's wording. A general's name is the summon in this panel.
 ITEMS = {
     "0x0212": "青龙神器", "0x0213": "白虎神器", "0x0214": "朱雀神器", "0x0215": "玄武神器",
-    "0x0218": "民兵策", replay.WATER: "神龙古水", replay.HERB: "薤叶芸香", "0x021F": "七星灯",
+    "0x0218": "民兵策", replay.WATER: "神龙古水", "0x021C": "威灵仙",
+    replay.HERB: "薤叶芸香", "0x021F": "七星灯",
     replay.HORSE: "流马", "0x0221": "木牛", "0x0223": "水兵策", "0x0224": "连环火甲车",
     "0x0226": "吴子兵法", "0x0227": "刀兵策", "0x0228": "道家密本", "0x0229": "道家法典",
     "0x022A": "金珠", replay.FIRE: "火焰弹", replay.SMOKE: "烟雾弹", "0x022D": "铁莲花",

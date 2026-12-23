@@ -80,7 +80,7 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (8, 0x562FFA): "0x0220", (8, 0x56301E): "0x0221", (7, 0x562FB2): "0x021E",
              (6, 0x5627F6): "0x022E", (6, 0x56283E): "0x0230", (6, 0x562862): "0x0231",
              (6, 0x562886): "0x0232", (7, 0x56323A): "0x023A",
-             (7, 0x5632A6): "0x0223", (7, 0x5629EE): "0x022D",
+             (7, 0x5632A6): "0x0223", (7, 0x5629EE): "0x022D", (7, 0x562F6A): "0x021C",
              (4, 0x562AEA): "0x0243", (7, 0x562AC6): "0x0242",
              (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
              (5, 0x562B9E): "0x0262", (4, 0x562C52): "0x024D", (8, 0x562C52): "0x0261",
@@ -194,15 +194,16 @@ HIGHLIGHTED_ICONS = {
 }
 
 
-# Calibrated in C mode by picking up, highlighting and switching each weapon.
-# The two Guan Yu upgrades share both icon shapes. Their palettes differ.
+# Confirmed by picking up, highlighting and switching each weapon in C or N mode.
+# The two Guan Yu upgrades share both icons. So do 0245/025D. Check the palette.
 # Key, palette, normal icon, selected icon, optional (ground shape, width, height).
-_C_WEAPONS = (
+_WEAPON_ART = (
     (0x3D, 7, 0x562A12, 0x563E9E, (0x5E0A2C, 80, 60)),
     (0x3E, 7, 0x562A36, 0x563EC6, (0x5E0B5C, 80, 60)),
     (0x40, 7, 0x562A7E, 0x563F16, (0x5E0C8C, 80, 55)),
     (0x41, 4, 0x562AA2, 0x563F3E, (0x5E0DA3, 80, 55)),
     (0x44, 7, 0x562B0E, 0x563FB6, None),
+    (0x45, 4, 0x562B32, 0x563FDE, (0x5E1538, 112, 16)),
     (0x46, 4, 0x562B56, 0x564006, (0x5E15AC, 112, 16)),
     (0x47, 7, 0x562B7A, 0x56402E, (0x5E1620, 128, 19)),
     (0x49, 4, 0x562BC2, 0x56407E, (0x5E0617, 96, 43)),
@@ -218,10 +219,10 @@ _C_WEAPONS = (
     (0x59, 5, 0x562A36, 0x563EC6, (0x5E0B5C, 80, 60)),
     (0x5D, 7, 0x562B32, 0x563FDE, (0x5E1538, 112, 16)),
 )
-_C_PICK = {(p, hi): f"0x02{k:02X}" for k, p, _, hi, _ in _C_WEAPONS}
-_C_WEAPON_IDS = frozenset(_C_PICK.values())
-HUD_ICONS.update({(p, icon): f"0x02{k:02X}" for k, p, icon, _, _ in _C_WEAPONS})
-BAG_DROPS.update({(p, *ground): f"0x02{k:02X}" for k, p, _, _, ground in _C_WEAPONS if ground})
+_SELECTED_WEAPONS = {(p, hi): f"0x02{k:02X}" for k, p, _, hi, _ in _WEAPON_ART}
+_WEAPON_IDS = frozenset(_SELECTED_WEAPONS.values())
+HUD_ICONS.update({(p, icon): f"0x02{k:02X}" for k, p, icon, _, _ in _WEAPON_ART})
+BAG_DROPS.update({(p, *ground): f"0x02{k:02X}" for k, p, _, _, ground in _WEAPON_ART if ground})
 
 
 # Selected armor labels. Require a matching live slot too. Several icons are
@@ -260,7 +261,7 @@ def _panel(ram, seat, queue, rows):
     x, y, width, height, palette, flip, shape = rows[index]
     weapon = palette == 4 and shape in (0x562AEA, 0x563F8E, 0x562C2E, 0x5640F6,
                                       0x562C52, 0x56411E, 0x562A5A, 0x563EEE)
-    weapon = weapon or (palette, shape) in _C_PICK or HUD_ICONS.get((palette, shape)) in _C_WEAPON_IDS
+    weapon = weapon or (palette, shape) in _SELECTED_WEAPONS or HUD_ICONS.get((palette, shape)) in _WEAPON_IDS
     if ((width, height) not in ((32, 16), (32, 18)) or flip
             or (palette not in (5, 6, 7, 8) and not weapon)):
         return None
@@ -326,8 +327,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
                     (7, 0x564D26, True): "0x0231", (7, 0x5647AE, True): "0x023A"}.get((pal, shape, chosen))
         elif chosen and shape == 0x564056:
             code = {5: "0x0262", 6: "0x0248"}.get(pal)
-        elif panel == "items" and chosen and (pal, shape) in _C_PICK:
-            code = _C_PICK[pal, shape]
+        elif panel == "items" and chosen and (pal, shape) in _SELECTED_WEAPONS:
+            code = _SELECTED_WEAPONS[pal, shape]
         elif panel == "items" and chosen and shape == 0x56411E:
             # Ice fan and Wu Yu share the same shape in three different views.
             code = {4: "0x024D", 8: "0x0261"}.get(pal)
@@ -1200,6 +1201,35 @@ def _transition(rows):
     return None
 
 
+def _overlapping_weapons(ram, rows, players, queue, lanes, cy):
+    """C opening only. Two identical drawings are a hint to check, never two inventory grants."""
+    if set(players) != {1, 2}:
+        return []
+    a, b = (players[s].get("character_id") for s in (1, 2))
+    if a is None or b is None or not (0 <= a < 9 and b == a+9):
+        return []
+    found = {}
+    for pos in range(0x175CE, 0x17601, 10):
+        key = ram[pos:pos+10]
+        if key in queue and queue[key] is None and lanes.get(pos) is not None:
+            found.setdefault(key, []).append(lanes[pos])
+    result = []
+    for key, depths in found.items():
+        if len(depths) != 2 or depths[0] != depths[1]:
+            continue
+        copies = [row for i, row in enumerate(rows) if ram[10*i:10*i+10] == key]
+        if len(copies) != 2:
+            continue
+        x, y, w, h, pal, flip, shape = copies[0]
+        code = BAG_DROPS.get((pal, shape, w, h))
+        if code not in _WEAPON_IDS and code not in ("0x0243", "0x024C", "0x024D"):
+            continue
+        cx, lane = x + w//2, depths[0] - cy
+        if not flip and 0 <= cx < 448 and 0 <= lane < 224 and y < 224 and y + h > 0:
+            result.append(dict(item_id=code, center_x=cx, lane_y=lane))
+    return result
+
+
 def _scene(ram, rows, players, queue, labels):
     lanes = _draw_lanes(ram)
     cx, cy = struct.unpack_from(">H4xH", ram, 0xF5CC)
@@ -1324,7 +1354,7 @@ def _scene(ram, rows, players, queue, labels):
             else:
                 item["possible_ids"] = ["0x023F", "0x025C"]
             kind = "weapon"
-        elif item_id in _C_WEAPON_IDS or item_id in (
+        elif item_id in _WEAPON_IDS or item_id in (
                 "0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
@@ -1376,6 +1406,8 @@ def _scene(ram, rows, players, queue, labels):
             "fire_sites": fires, "chests": chests, "dam": dam, "refuge_cart": cart,
             "road_carts": road, "well": well, "horse_race": race, "wei_ship": ship, "wu_ship": wu,
             "section_signal": section if camera else None, "enemies": enemies, "drops": drops,
+            "overlapping_weapons": (_overlapping_weapons(ram, rows, players, queue, lanes, cy)
+                                    if (chapter, phase, section) == (8, 0, 0) else []),
             "boss": boss, "second_boss": second}
 
 

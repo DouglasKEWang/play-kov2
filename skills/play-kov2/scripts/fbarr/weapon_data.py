@@ -54,6 +54,10 @@ def blocked(hero, key):
         raise ValueError("需要普通或隐藏武将编号 0～17")
     if hero == 11 and key in (0x3F, 0x5C):
         return MOVES[:3]  # N 一般任务，血赵云。不同武将另测。
+    if hero == 5 and key in (0x61, 0x62):  # 巫羽在魏线，赤峰剑在吴线
+        return ()
+    if hero in (3, 12) and key == 0x45:  # 续关进入黄忠或猛黄忠，正门取得毒龙铁胎弓
+        return ("236",) if hero == 12 else ()
     if key not in CHALLENGE[hero % 9]:
         return None
     if key == 0x4A:

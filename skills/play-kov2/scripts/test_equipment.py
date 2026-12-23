@@ -64,7 +64,10 @@ class Equipment(unittest.TestCase):
                     self.assertEqual(profile["id"], equipment.wd.IDS[item])
         self.assertEqual(equipment.weapon_profile("猛黄忠", "猛虎劈山弓")["blocked_b"], ["236B"])
         self.assertEqual(equipment.weapon_profile("黄忠", "猛虎劈山弓")["blocked_b"], [])
-        self.assertIsNone(equipment.weapon_profile("猛黄忠", "毒龙铁胎弓")["blocked_b"])
+        self.assertEqual(equipment.weapon_profile("猛黄忠", "毒龙铁胎弓")["blocked_b"], ["236B"])
+        self.assertEqual(equipment.weapon_profile("孔明", "巫羽")["blocked_b"], [])
+        self.assertIsNone(equipment.weapon_profile("智孔明", "巫羽")["blocked_b"])
+        self.assertIsNone(equipment.weapon_profile("黄忠", "毒龙铁胎弓")["normal_a"])
         self.assertIsNone(equipment.weapon_profile("马超", "未知"))
 
     def test_named_move_and_direction_have_equal_priority(self):

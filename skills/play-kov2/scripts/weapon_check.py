@@ -1,10 +1,10 @@
-"""中国版 204 武器攻击因子。实际招式限制见 references/weapons.md。"""
+"""中国版 204 武器攻击因子、C 模式换装和 N 模式血赵云枪戟复演。"""
 import argparse
 import json
 from pathlib import Path
 
 import play
-from fbarr import pgm, weapon_data
+from fbarr import pgm, weapon_data, weapon_lab
 
 
 def observe(g):
@@ -21,31 +21,73 @@ def rows(factors):
             for code in (weapon_data.IDS[name],)]
 
 
+def present(data):
+    print(data["source"], data["note"])
+    for item in data["weapons"]:
+        print(item["id"], item["name"], str(item["factor64"]) + "/64", item["effect"])
+    if "challenge" in data:
+        print("C 模式，五组方向 B 在五格气下分别出招。只列未扣气的输入。")
+        for r in data["challenge"]:
+            moves = [("空中 " if r["hero"] in ("马超", "锦马超") and m == "236" else "") + m + "B"
+                     for m, bars in r["b_after"].items() if bars == 5]
+            print(r["hero"], r["weapon"], "未扣气", "、".join(moves) or "无")
+            for field, label in (("a", "站 A"), ("forward_a", "向前 A"), ("late_a", "稍后站 A")):
+                if field in r:
+                    hit = r[field]
+                    print(f'  {label} {hit["taps"]} 次输入，程昱掉血 {len(hit["events"])} 次，合计 {hit["damage"]}')
+    if "pairs" in data:
+        print("C 模式同系双打，两席依次拾取并确认各自入袋")
+        for group in data["pairs"]:
+            print("、".join(group["players"]), "逐件复测", "、".join(r["name"] for r in group["weapons"]))
+    if "bear" in data:
+        print("N 模式，站 A 四次后第一只熊的实血变化。另从一格又 2 点气起测试方向 B，扣 64 点代表起手。")
+        for r in data["bear"]:
+            print(r["weapon"], [hp for _, hp in r["a_remaining"]], "近身前 A 实扣", r["forward_loss"],
+                  "五招剩气", r["b_after"])
+            if "return_b" in r:
+                print("  换回红缨梨花枪，前 A 实扣", r["return_loss"], "三招剩气", r["return_b"])
+        print(data["bear_note"])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--read", action="store_true", help="从独立实例读表，核对帧号、画面和工作 RAM")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--compare", action="store_true", help="独立开机，从 C 模式拾取开始测方向 B 和 A")
+    source.add_argument("--pairs", action="store_true", help="C 模式九对同系队友，依次拾取重叠的武器")
+    source.add_argument("--bear", action="store_true", help="长回放。N 模式从开机至古墓，再测三件武器")
+    parser.add_argument("--hero", choices=weapon_lab.CHARACTERS, help="只复演指定武将的 C 模式对照")
+    source.add_argument("--read", action="store_true", help="从独立实例读表，核对帧号、画面和工作 RAM")
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    if args.read:
+    if args.hero and not args.compare:
+        parser.error("--hero 只配合 --compare 使用")
+    if args.read or args.compare or args.pairs or args.bear:
         try:
             folder, binary = play.paths(args.roms, args.exe)
             with pgm.PGM(folder, exe=binary, region=0) as g:
                 data = dict(source="中国版 204 本机攻击因子", weapons=rows(observe(g)))
+                if args.compare:
+                    hero = weapon_lab.CHARACTERS.index(args.hero) if args.hero else None
+                    data["challenge"] = weapon_lab.compare(g, hero)
+                if args.pairs:
+                    data["pairs"] = weapon_lab.pairs(g)
+                if args.bear:
+                    from fbarr import halberd_lab
+                    data["bear"] = halberd_lab.compare(g)
+                    data["bear_note"] = "攒气分支中血赵云损失一命。仅用于测试，实战应提前留气。"
         except play.ERRORS as exc:
             parser.error(str(exc))
     else:
         if args.roms or args.exe:
-            parser.error("本机核对请加 --read")
+            parser.error("本机核对请加 --read、--compare、--pairs 或 --bear")
         data = dict(source="中国版 204 离线参考，未启动游戏", weapons=rows(weapon_data.reference()))
     data["note"] = "名称和属性是注释。64 为基准。不要把系数直接乘到所有招式或一套连击上。"
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
-        print(data["source"], data["note"])
-        for item in data["weapons"]:
-            print(item["id"], item["name"], str(item["factor64"]) + "/64", item["effect"])
+        present(data)
     return 0
 
 
