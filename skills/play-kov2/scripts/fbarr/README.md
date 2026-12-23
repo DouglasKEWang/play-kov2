@@ -72,6 +72,7 @@ python -B duo.py "$roms"
 | [刷分后收徐晃](RECRUIT.md) | `python -B recruit.py "$roms" --compare` |
 | [北彝陵收许褚、一牌补六将](NORTH.md) | `python -B north.py "$roms" --compare` |
 | [北彝陵右室点火撞车、分甲与四箱](RIGHT.md) | `python -B right.py "$roms" --compare` |
+| [北彝陵救程昱取巫羽](GOLDEN.md) → [华容道军令状补五、六、七将对照](SEVEN.md) | `python -B seven.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |

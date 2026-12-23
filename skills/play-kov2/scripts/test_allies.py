@@ -296,10 +296,36 @@ class AllyTests(unittest.TestCase):
         self.assertIn((1, "徐晃", 1, 2), best["gains"])
         self.assertIn((1, "曹仁", 0, 1), best["gains"])
 
-    def test_two_tablets_no_guess_at_unseen_counts(self):
+    def test_all_seven_at_huarong(self):
+        stock = ["1:夏侯惇:0", "1:张郃:0", "1:牛金:1", "1:程昱:1", "1:许褚:1",
+                 "2:徐晃:0", "2:曹仁:1"]
+        for space, got in [(0, 5), (1, 6), (2, 7)]:
+            report = self.plan([], seals=stock, tablets=1, space=[f"1:{space}", "2:3"])
+            plan = report["allies"]["refill"]
+            pick = plan["pick"]
+            self.assertEqual((plan["current"], pick["seat"], pick["potential"]), (4, 1, got))
+            self.assertEqual(pick["observed_pairs"], got)
+            self.assertEqual(len(pick["loans"]), space)
+            self.assertIn((1, "程昱", 1, 2), pick["gains"])
+            self.assertEqual(pick["projected"], 4 + got)
+            self.assertEqual(sum(q["uses"] for q in report["allies"]["inventory"]), 4)
+
+    def test_unmeasured_generals_recharge_on_picker_only(self):
+        stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:虎符:1", "4:令旗:1"]
+        r = self.plan([], seats=[1, 4], seals=stock, refill="auto")
+        p = r["allies"]["refill"]
+        self.assertEqual((p["current"], p["pick"]["seat"], p["pick"]["potential"]), (4, 1, 3))
+        self.assertEqual(set(p["pick"]["names"]), {"周泰", "甘宁", "吕布令"})
+        self.assertEqual(p["pick"]["observed_pairs"], 0)
+        self.assertTrue(all(s == 1 and b == a+1 for s, _, a, b in p["pick"]["gains"]))
+        self.assertEqual(next(o["potential"] for o in p["options"] if o["seat"] == 4), 2)
+        self.assertIn("第一张需核对", team.human(r))
+
+    def test_two_tablets_count_all_generals_and_flag_unseen_counts(self):
         r = self.plan([], seals=["1:徐晃:2", "1:许褚:1", "2:牛金:3"], tablets=2)
         p = r["allies"]["refill"]
-        self.assertEqual(p["pick"]["potential"], 2)
+        self.assertEqual(p["pick"]["potential"], 4)
+        self.assertEqual(p["pick"]["observed_pairs"], 2)
         self.assertIn((1, "徐晃", 3), p["pick"]["unverified"])
         self.assertIn((2, "牛金", 3), p["unknown"])
         self.assertIn("第二张需核对", team.human(r))

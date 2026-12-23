@@ -423,7 +423,7 @@ def main():
     parser.add_argument("--seal", nargs="+", default=[], help="按席报已持降将和次数，如 1:牛金:1 2:曹仁:0")
     parser.add_argument("--sixth", choices=("raft", "cave"), help="第六章下桥油江，或火焰洞。影响后续古水候选")
     parser.add_argument("--refill", nargs="?", const="auto", metavar="降将",
-                        help="地上有军令状。按 --seal 和 --space 比较，亦可指定急需的令，如 --refill 徐晃")
+                        help="每张军令状给拾取者携带的每位降将各补一次。按 --seal 和 --space 比较，急需某将时用 --refill 徐晃")
     parser.add_argument("--tablets", type=int, choices=(1, 2),
                         help="地上实际看到几张军令状。两张时比较集中拾取、分开拾取和借令")
     parser.add_argument("--seal-drop", nargs="+", default=[], help="只报地上已确认的令，如 牛金 张郃")

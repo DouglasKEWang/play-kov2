@@ -70,9 +70,12 @@ def score_plan(seats, values):
                 gap=None if missing else max(0, target-total))
 
 
-# Keys are observed *starting* counts. Missing entries do not imply a cap.
+# A tablet restores each general held by its picker. The elephant and wooden
+# troops are special summons. Do not infer that they follow the general rule.
+GENERALS = frozenset(PROFILES) - {"虎符", "令旗"}
+# Observed *starting* counts label the evidence, never eligibility or a cap.
 REFILL_SEEN = {"曹仁": {0, 1}, "夏侯惇": {0, 1, 2}, "张郃": {0, 1, 2},
-               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0}}
+               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0, 1}}
 # Only seals actually passed to another seat. A grey seal still needs a slot.
 LOAN_SEEN = {"曹仁": {0, 1}, "徐晃": {0, 1}}
 
@@ -100,10 +103,11 @@ def refill_choices(stock, remain, lock, priority, request, tablets=1):
     target = None if request == "auto" else _name(request)
     options = []
     unknown = [(s, name, q) for (s, name), q in sorted(stock.items())
-               if q not in REFILL_SEEN.get(name, ())]
+               if name in GENERALS and q not in REFILL_SEEN.get(name, ())]
     totals = Counter()
     for (_, name), qty in stock.items():
-        totals[name] += qty
+        if name in GENERALS:
+            totals[name] += qty
 
     for route in combinations_with_replacement(sorted(remain), tablets):
         for loans in _loans(stock, remain, route):
@@ -114,16 +118,18 @@ def refill_choices(stock, remain, lock, priority, request, tablets=1):
             steps, unverified = [], set()
             for seat in route:
                 names = []
-                for (holder, name), q in before.items():
-                    if holder != seat:
+                unchecked = []
+                for holder, name in before:
+                    if holder != seat or name not in GENERALS:
                         continue
                     count = after[seat, name]
-                    if count in REFILL_SEEN.get(name, ()):
-                        after[seat, name] += 1
-                        names.append(name)
-                    elif q in REFILL_SEEN.get(name, ()):
-                        unverified.add((seat, name, count))
-                steps.append(dict(seat=seat, names=sorted(names, key=priority)))
+                    if count not in REFILL_SEEN.get(name, ()):
+                        unchecked.append((seat, name, count))
+                    after[seat, name] += 1
+                    names.append(name)
+                unverified.update(unchecked)
+                steps.append(dict(seat=seat, names=sorted(names, key=priority),
+                                  unverified=sorted(unchecked)))
             gains = [(s, n, qty, after[s, n]) for (s, n), qty in sorted(before.items())
                      if after[s, n] > qty]
             if not gains or (route[0] != route[-1] and any(not step["names"] for step in steps)):
@@ -136,12 +142,13 @@ def refill_choices(stock, remain, lock, priority, request, tablets=1):
             first = next((item for item in loans if item[2] == target), loans[0] if loans else None)
             options.append(dict(seat=route[0], names=names, potential=extra, gains=gains, steps=steps,
                                 projected=sum(totals.values()) + extra, loans=loans,
+                                observed_pairs=extra - len(unverified),
                                 lender=first[0] if first else None, loan=first[2] if first else None,
                                 rescues=rescue, matches=target in names, unverified=sorted(unverified),
                                 restores_target=any(n == target and q == 0 for s, n, q, v in gains),
                                 target_gain=sum(v-q for s, n, q, v in gains if n == target)))
     options.sort(key=lambda v: (not v["matches"], not v["restores_target"], -len(v["rescues"]),
-                                -v["target_gain"], -v["potential"], len(v["loans"]),
+                                -v["target_gain"], -v["potential"], len(v["loans"]), len(v["unverified"]),
                                 [priority(n) for n in v["names"]], v["seat"], v["loans"]))
     pick = options[0] if options and (target is None or options[0]["matches"]) else None
     return dict(target=target, tablets=tablets, current=sum(totals.values()),
@@ -177,9 +184,10 @@ def describe_refill(plan):
         values = "、".join(f"{s}P {n} {a}→{b}" for s, n, a, b in v["gains"])
         label = "建议" if v == pick else "备选"
         lines.append(f"军令状{label}　{action}，预计增加 {v['potential']} 次，共 {v['projected']} 次。{values}。")
-        if v["unverified"]:
-            lines.append("第二张需核对　" + "、".join(f"{s}P {n}×{q}" for s, n, q in v["unverified"])
-                         + "，此余次未计入下一次增加。")
+        for label, step in zip(("第一张", "第二张"), v["steps"]):
+            if step["unverified"]:
+                pairs = "、".join(f"{s}P {n}×{q}" for s, n, q in step["unverified"])
+                lines.append(f"{label}需核对　{pairs}，已按每将加一次估算，本机尚未核实该起始余次。")
     if not pick:
         label = plan["target"] or "可补的令"
         lines.insert(0, f"军令状　缺少{label}的可核对条件。先看持有人和次数，暂缓拾取。")
@@ -188,9 +196,8 @@ def describe_refill(plan):
         lines.append(f"先确认附近安全、倒计时和空格。逐枚选中{names}，B+C 交令，接收者 A 捡令。"
                      "每次看盘确认余次再选下一枚，最后才捡军令状。"
                      f"出借者保留原空位，借入者逐枚确认选中{names}，再 B+C 整叠还回。")
-    if plan["unknown"]:
-        lines.append("补令效果待核　" + "、".join(f"{s}P {n}×{q}" for s, n, q in plan["unknown"]))
-    lines.append("只比较已报库存和实测过的起始次数。满盘可直接捡牌，拾取后重新核对，未给任何人预加次数。")
+    lines.insert(0, "每张军令状给拾取者此刻携带的每位降将各补一次，含灰令。其他席位不变。")
+    lines.append("满盘也能捡牌。只按已报降将估算，虎符和令旗另计。每捡一张就核对余次和上限，实际库存未改动。")
     return lines
 
 

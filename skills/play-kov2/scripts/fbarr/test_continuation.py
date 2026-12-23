@@ -9,6 +9,7 @@ if __package__:
     from . import right
     from . import cao
     from . import relay214
+    from . import golden, seven
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -16,6 +17,7 @@ else:
     import right
     import cao
     import relay214
+    import golden, seven
     from test_niujin import expand
 
 zh = continuation.zh
@@ -26,6 +28,8 @@ def variants(mod):
 
 
 CASES = (
+    (golden, 0x6a782f1b, "4a5cb6d0259ec3ea8b0799b8b68c3a286b89fce6dbaa8b10c6f8cba82acef30e"),
+    (seven, 0x6b02102a, "9965e6ff05aa67fb1362ab9a0bfcdbb8fad8b6847f2f4396f664bcbf46c132fd"),
     (relay214, 0xf4fd8b3a, "c1f5d7dfe1066f02d060767e74779f90a21a11595e42ecea9f4011a7c0da4c20"),
     (cao, 0x6d15a221, "ba92fc675e3f4d5456914c452bd30a4a6efd13931f4d2dfa5eacb902ebe890f1"),
     (right, 0x6a782f1b, "5cb111e539ea0796ae0197dd475a889c772c6ef6a36846bcc90f274325b6ae46"),
@@ -339,6 +343,36 @@ class LessonTest(unittest.TestCase):
         self.assertNotEqual(mod.CHECKS[96885].crc, mod.CHECKS[96960].crc)
         self.assertEqual(points[96960].fields["hits"], (185, 193))
         self.assertEqual(mod.CHECKS[96922].fields["hits"], (196, 203))
+
+
+    def test_cheng_yu_second_route_and_last_slot(self):
+        at = lambda f: golden.CHECKS[f].fields
+        wait = golden.TRIALS[128990]
+        self.assertEqual(wait["delay19"][2][129095].fields["hp"], (53, 79))
+        for delay in (21, 40):
+            self.assertEqual(wait[f"delay{delay}"][2][129095].fields["hp"], (84, 79))
+        self.assertEqual(at(129450)["wuyu"], (1, 0))
+        self.assertEqual(at(129450)["used"], (8, 6))
+        wrong = golden.TRIALS[129371]["flat"][2][129450].fields
+        self.assertEqual((wrong["smoke"], wrong["wuyu"]), ((1, 0), (0, 0)))
+        self.assertEqual(at(129605)["weapon1"], "0x0261")
+        self.assertEqual(at(golden.END)["used"], (6, 5))
+
+    def test_all_carried_generals_refilled_on_the_same_frame(self):
+        arms = seven.TRIALS[138650]
+        generals = "dun he niu xu chu cheng caoren".split()
+        for arm, expected in [(arms["five"][2], 5), (arms["six"][2], 6), (seven.CHECKS, 7)]:
+            p, q = arm[138966].fields, arm[138967].fields
+            self.assertEqual((p["refill"], q["refill"]), (1, 0))
+            self.assertEqual([q[k][1] for k in generals], [p[k][1] for k in generals])
+            gains = {k for k in generals if q[k][0] == p[k][0] + 1}
+            self.assertEqual(len(gains), expected)
+            self.assertEqual("xu" in gains, expected >= 6)
+            self.assertEqual("caoren" in gains, expected == 7)
+        end = seven.CHECKS[seven.END].fields
+        self.assertEqual((end["xu"], end["caoren"]), ((0, 1), (0, 2)))
+        self.assertEqual(end["team_score"], 215553400)
+        self.assertEqual(end["chapter"], 6)
 
 
 if __name__ == "__main__":
