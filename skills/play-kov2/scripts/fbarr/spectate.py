@@ -29,6 +29,7 @@ ITEMS = {replay.FIRE: "火焰弹", replay.WATER: "神龙古水",
          replay.RECRUIT: "夏侯惇", replay.HORSE: "流马", replay.SMOKE: "烟雾弹",
          replay.HERB: "薤叶芸香", replay.SEAL: "曹仁将军印", "0x022A": "金珠",
          "0x0231": "徐晃令", "0x0232": "许褚令", "0x0233": "张郃令", "0x0234": "牛金令", "0x0223": "水兵策",
+         "0x0214": "朱雀鼎", "0x0215": "玄武神器",
          "0x0262": "赤峰", "0x0212": "青龙神器", "0x024C": "火扇", "0x0248": "长剑",
          "0x024D": "冰扇", "0x0213": "白虎神器", "0x0279": "金丝战袍", "0x026C": "蚩尤战甲"}
 KEY_NAMES = ("投币", "开始", "↑", "↓", "←", "→", "A", "B", "C", "D")
@@ -46,7 +47,7 @@ RELAY = tuple(cue for cue in RIVER if cue[0] < replay.RELAY_START) + (
     (34851, "孔明准备格挡"), (replay.RELAY_CUE, "18 HIT 接雷"), (35120, "双重连击数字"),
     (replay.RELAY_HIT, "23 HIT"),
 )
-BOLT = ((replay.TEAM_START, "保留气格"), (25108, "落雷清兵"),
+BOLT = ((replay.TEAM_START, "保留气格"), (25108, "落雷术清兵"),
         (25376, "龙头机关"), (25838, "开箱取流马"))
 
 # Retain each checked picture during normal and accelerated playback, including both
@@ -69,10 +70,10 @@ class Lesson:
 LESSONS = {
     "": Lesson("格挡取水", replay.FINISH, COMMON),
     "chapter-two": Lesson("火计劝降", replay.CHAPTER_TWO, COMMON + CHAPTER, "chapter_two"),
-    "combo": Lesson("八阵合击", replay.COMBO_END, COMMON + CHAPTER + TEAM, "combo"),
+    "combo": Lesson("八阵图合击", replay.COMBO_END, COMMON + CHAPTER + TEAM, "combo"),
     "room": Lesson("合击取流马", replay.ROOM_END, COMMON + CHAPTER + TEAM + ROOM, "room"),
-    "lightning": Lesson("落雷取流马", replay.LIGHTNING_END, COMMON + CHAPTER + BOLT, "lightning"),
-    "relay": Lesson("猛龙接落雷", replay.RELAY_END, COMMON + CHAPTER + TEAM + ROOM + RELAY, "relay"),
+    "lightning": Lesson("落雷术取流马", replay.LIGHTNING_END, COMMON + CHAPTER + BOLT, "lightning"),
+    "relay": Lesson("猛龙出闸接落雷术", replay.RELAY_END, COMMON + CHAPTER + TEAM + ROOM + RELAY, "relay"),
     "river": Lesson("水淹白河", replay.RIVER_END, COMMON + CHAPTER + TEAM + ROOM + RIVER, "river"),
 }
 

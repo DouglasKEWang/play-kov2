@@ -58,8 +58,8 @@ python -B elements.py "$roms" --compare
 | [孟获、双人赛马与第四章](MENGHUO.md) | `python -B menghuo.py "$roms"` |
 | [魏船双门、两次跳打、分装和出舱](WEI.md) | `python -B wei.py "$roms" --compare-candles` |
 | [收牛金、保七星灯与赤壁开场用令对照](NIUJIN.md) | `python -B niujin.py "$roms" --compare` |
-| [赤壁八阵换牛金，血赵云接 47 连](CHIBI.md) | `python -B chibi.py "$roms" --compare` |
-| [抢收徐晃，朱雀期间火扇补伤害](XUHUANG.md) | `python -B xuhuang.py "$roms" --compare` |
+| [赤壁八阵图换牛金，血赵云接 47 连](CHIBI.md) | `python -B chibi.py "$roms" --compare` |
+| [抢收徐晃，子龙朱雀期间火扇补伤害](XUHUANG.md) | `python -B xuhuang.py "$roms" --compare` |
 
 ## 后半程怎么选
 
@@ -75,14 +75,14 @@ python -B elements.py "$roms" --compare
 | [北彝陵收许褚、一牌补六将](NORTH.md) | `python -B north.py "$roms" --compare` |
 | [北彝陵右室点火撞车、分甲与四箱](RIGHT.md) | `python -B right.py "$roms" --compare` |
 | [北彝陵救程昱取巫羽](GOLDEN.md) → [华容道军令状补五、六、七将对照](SEVEN.md) | `python -B seven.py "$roms" --compare` |
-| [孔明八阵托起孟优，许褚泰山压顶，七将补至十五次](AXU.md) | `python -B axu.py "$roms" --compare` |
+| [孔明八阵图托起孟优，许褚泰山压顶，七将补至十五次](AXU.md) | `python -B axu.py "$roms" --compare` |
 | [血赵云跳打兽头，双人靠木牛补给](WOOD.md) | `python -B wood.py "$roms" --compare` |
 | [沙摩柯 · 孔明点 A 弹飞，许褚坐压接六丁开山 9 连](HAMMER.md) | `python -B hammer.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
 | [吴船赤峰](WU.md) → [南郡正门取冰扇](ICE.md) → [孙权战三武器插招](SUN.md) | `python -B sun.py "$roms" --compare` |
-| [孙权 · 漏 A 的对照与朱雀接大鹏展翅 14 连](PHOENIX.md) | `python -B phoenix.py "$roms" --compare` |
+| [孙权 · 漏 A 的对照与子龙朱雀接大鹏展翅 14 连](PHOENIX.md) | `python -B phoenix.py "$roms" --compare` |
 | [南郡城后吕蒙、借还和补气](LUMENG.md) | `python -B lumeng.py "$roms" --compare` |
 
 ## 让 AI 接手
@@ -116,4 +116,4 @@ def compare_actions(roms):
 
 核心来自 v007 原始源码。只注册 `kov2p` 与 PGM BIOS，使用 Musashi 和非汇编 CPU 核心。前端关闭可选的 Lua、金手指、IPS 和高分记录，不打开图形或声音设备。宿主适配文件为旧版 ARM7 页表分配与本机指针宽度相称的空间，并满足未调用的汇编 Lua 回调声明。它们不改上游文件、游戏数据或驱动逻辑。
 
-这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人多个分支、魏船与吴船、徐晃战 113 连和 214 连、朱雀插招、招降和常规路线终战。每条记录只覆盖对应分支。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。
+这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人多个分支、魏船与吴船、徐晃战 113 连和 214 连、子龙朱雀插招、招降和常规路线终战。每条记录只覆盖对应分支。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。

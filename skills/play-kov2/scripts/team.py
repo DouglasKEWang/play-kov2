@@ -281,7 +281,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             offers[second] = offers.pop(second)
             notes.append("龟房先取" + first + "。第二把看追加箱，不能把铁木两类混打。")
     if {"方天画戟", "真·方天画戟"}.intersection(offers):
-        notes.append("戟可能封招。血赵云练飞天或猛龙时保留枪，换戟前先复核分工。")
+        notes.append("戟可能封招。血赵云练飞天或猛龙出闸时保留枪，换戟前先复核分工。")
     if {"真·方天画戟", "虎符", "令旗"}.intersection(offers):
         notes.append("先查 hidden.md，在 1P 蓝色选人页按目标头像逐项输入大陆版密码。")
     if best.fifth in ("left", "right"):
@@ -293,8 +293,8 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     niu_left = [n for (_, name), n in seal_stock.items() if name == "牛金"]
     corner = duo and scoring and "牛金" not in lost and (not niu_left or any(niu_left))
     if duo and {"徐晃", "许褚"}.intersection(offers) and not corner:
-        notes.append("牛金后紧接徐晃，走朱雀速杀时孔明和血赵云各留一格。先看古水和气，缺气者打路兵。"
-                     "八阵托住，轻点 A，血赵云同线接子龙朱雀。")
+        notes.append("牛金后紧接徐晃，走子龙朱雀速杀时孔明和血赵云各留一格。先看古水和气，缺气者打路兵。"
+                     "八阵图托住，轻点 A，血赵云同线接子龙朱雀。")
     if best.end == "true":
         notes.append("进古墓打过普通吕布就不能再沿这条线挑战真吕布。")
         if tally["gap"] != 0:
@@ -319,7 +319,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             def prefer(i):
                 row = current[seats[i]]
                 keep = "保武" in row["needs"] or (item in equipment.HALBERDS and
-                           bool({"连段", "朱雀"}.intersection(row["needs"])))
+                           bool({"连段", "子龙朱雀"}.intersection(row["needs"])))
                 return (row["weapon"] == item, keep, "破障" not in row["needs"] if item in equipment.HALBERDS else False,
                         team[i] == "血赵云", row["weapon"] not in {"初始", "长剑", "长枪", "未知"}, bases[i] == "赵云", i)
             seat = seats[min(possible, key=prefer)]
@@ -431,7 +431,7 @@ def main():
     parser.add_argument("--score", nargs="+", default=[], help="各席总分，如 1:21229900 2:14310900")
     parser.add_argument("--handoff", action="store_true", help="安全时比较主动转甲。要看到防具名才按 B+C")
     parser.add_argument("--ground", nargs="+", default=[], help="已出现的装备，每件报一次，含重名掉落")
-    parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:朱雀 3:跳跃 4:保甲")
+    parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:子龙朱雀 3:跳跃 4:保甲")
     parser.add_argument("--want", nargs="+", default=[], help="按优先级从高到低列出武器和支线目标")
     parser.add_argument("--lost", nargs="+", default=[], help="已无法补救的缺失条件")
     parser.add_argument("--white", choices=WHITE, help="已选白河分支")

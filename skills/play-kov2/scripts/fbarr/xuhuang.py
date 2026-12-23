@@ -98,7 +98,7 @@ CHECKS = {
 }
 
 CUES = ((1, "冷机"), (nj.START, "魏船"), (START, "留气"), (90859, "牛金"), (91623, "清背包"),
-        (93822, "攒气"), (95412, "八阵"), (FORK, "接力"), (STRIKE, "点 A"), (BIRD, "朱雀"),
+        (93822, "攒气"), (95412, "八阵图"), (FORK, "接力"), (STRIKE, "点 A"), (BIRD, "子龙朱雀"),
         (STOP, "核伤害"), (96783, "夏侯惇"), (98476, "金珠"), (99495, "归零"),
         (100118, "落令"), (100222, "核余次"), (END, "选路"))
 GUIDE = (
@@ -107,7 +107,7 @@ GUIDE = (
     (93822, "2P 核对零次将军印，丢出后别按 D"),
     (95257, "分开防守，孔明优先打路兵，攒够一格气"),
     (95412, "开战躲箭再向下对线"),
-    (FORK, "1P 上、下+B 开八阵，2P 准备接力"),
+    (FORK, "1P 上、下+B 开八阵图，2P 准备接力"),
     (BIRD, "1P 微调，半浮时补 A，确认仍在场内"),
     (STOP, "血赵云下、上+B，观察血条减到哪里"),
     (96236, "民兵册、铁莲花、刀兵策轮换"),
@@ -123,12 +123,12 @@ GUIDE = (
 
 TRIALS = {
     "wait": (False, False, "两人都不再出招", {
-        95750: battle(0xaa5b947b, "对照 · 只看八阵，保住赵云一格", 1056, gauge=(0, 1)),
+        95750: battle(0xaa5b947b, "对照 · 只看八阵图，保住赵云一格", 1056, gauge=(0, 1)),
         STOP: battle(0xe3cf2737, "对照 · 两人都不接，血条未减", 1056, score=OPENING, gauge=(0, 1)),
     }),
     "no_a": (False, True, "1P 不点 A，2P 照旧出子龙朱雀", {
-        95750: battle(0xec066f08, "对照 · 只出朱雀，徐晃已掉 41", 1015, gauge=(0, 0)),
-        STOP: battle(0x787b2858, "对照 · 同样的朱雀时机，少了补 A 只减 57", 999, score=OPENING, gauge=(0, 0)),
+        95750: battle(0xec066f08, "对照 · 只出子龙朱雀，徐晃已掉 41", 1015, gauge=(0, 0)),
+        STOP: battle(0x787b2858, "对照 · 同样的子龙朱雀时机，少了补 A 只减 57", 999, score=OPENING, gauge=(0, 0)),
     }),
     "no_bird": (True, False, "1P 补 A，2P 不接", {
         95750: battle(0xe54b421d, "对照 · 孔明补 A，赵云等候", 1037, gauge=(0, 1)),
@@ -152,7 +152,7 @@ def _during(inputs):
     """End on a common evasive move so that the HP meter finishes scrolling."""
     left = EVADE-DURING-sum(n for n, _ in inputs)
     if left < 0:
-        raise ValueError("朱雀中的补招超过换线时机")
+        raise ValueError("子龙朱雀中的补招超过换线时机")
     rows = [(n, a, 0) for n, a in inputs]
     if left:
         rows.append((left, 0, 0))
@@ -160,9 +160,9 @@ def _during(inputs):
 
 
 EXTRA = {
-    "idle": ([], "孔明不追，等朱雀结算", {
+    "idle": ([], "孔明不追，等子龙朱雀结算", {
         95810: battle(0x58c97afd, "对照 · 未追，血条还在滚动", 933, hits=(), score=NORMAL),
-        95980: battle(0x73b0ed05, "对照 · 朱雀单独结算完成", 809, score=NORMAL),
+        95980: battle(0x73b0ed05, "对照 · 子龙朱雀单独结算完成", 809, score=NORMAL),
         SETTLED: battle(0x81234228, "对照 · 两人同向上移，徐晃剩 809", 809, score=NORMAL),
     }),
     "walk": ([(36, 32)], "只靠近，不点 A", {
@@ -182,14 +182,14 @@ EXTRA = {
         95810: battle(0x3644aebe, "对照 · 抢先打飞，赵云这一段没得分", 933, actor=None),
         SETTLED: battle(0xd08c929a, "对照 · 抢先出手反而少减 92", 901, score=(21531900, 13559500)),
     }),
-    "inside": (_fire(6), "朱雀仍在命中，火扇插入下前 A", {
+    "inside": (_fire(6), "子龙朱雀仍在命中，火扇插入下前 A", {
         95735: battle(0xa9aa6254, "插招 · 1P 已加 3900，2P 还没结算", 1008, hits=(3, 4), score=(21531900, 13559500)),
         95739: battle(0x8e08aa3b, "插招 · 2P 继续打中，增加 61200", 1004, hits=(4, 5), score=(21531900, 13620700)),
         95753: battle(0x1e973945, "插招 · 1P 又加 3900，屏上五、六连", 990, hits=(5, 6), score=(21535800, 13620700)),
         95786: battle(0xf1ba7ce9, "插招 · 1P 第三次得分，接到七连", 957, hits=(5, 7), score=SPLIT),
         SETTLED: battle(0xcb372d32, "插招 · 保住 2P 得分，额外减 33", 776, score=SPLIT),
     }),
-    "fire": (_fire(17), "晚 11 帧，同样在朱雀中打下前 A", {
+    "fire": (_fire(17), "晚 11 帧，同样在子龙朱雀中打下前 A", {
         95727: battle(0x1d1649dd, "火扇 · 见两连，开始下、右下、右+A", 1016, hits=(2,), score=OPENING),
         95739: battle(0xc4d75766, "火扇 · 赵云打到四连", 1004, hits=(4,), score=NORMAL),
         95741: battle(0xe92f5c90, "火扇 · 只隔两帧，1P 接到五连", 1002, hits=(4, 5), score=(21531900, 13620700)),
@@ -269,7 +269,7 @@ class XuViewer(nj.NiuViewer):
 
 
 def _args(argv):
-    return wei._lesson_args(argv, __doc__, START, END, "--compare", "对照八阵后的接力，以及子龙朱雀伤害中的火扇插招")
+    return wei._lesson_args(argv, __doc__, START, END, "--compare", "对照八阵图后的接力，以及子龙朱雀伤害中的火扇插招")
 
 
 def main(argv=None):

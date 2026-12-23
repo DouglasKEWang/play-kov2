@@ -1,4 +1,4 @@
-"""大陆 M204，孟优离象后，孔明八阵浮空接许褚泰山压顶。补七将后再换甲。"""
+"""大陆 M204，孟优离象后，孔明八阵图浮空接许褚泰山压顶。补七将后再换甲。"""
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -22,7 +22,7 @@ CHECKS = {
     144687: both(0xa78b1ca2, "孔明攒到两格", hp=(42, 77), chapter=6, gauge=(2, 0)),
     144946: both(0x246eb958, "孟优出场，确认只有一条首领血条", hp=(42, 77), chapter=6, boss=704,
                  boss_width=704, boss_name="孟优"),
-    145105: both(0x3fcfa0d6, "孔明落雷，留一格给后半程", hp=(42, 77), chapter=6, gauge=(2, 0), boss=704),
+    145105: both(0x3fcfa0d6, "孔明落雷术，留一格给后半程", hp=(42, 77), chapter=6, gauge=(2, 0), boss=704),
     145202: both(0x246f6323, "清兵，别连续用光气", hp=(42, 77), chapter=6, gauge=(1, 0)),
     145906: both(0x54dac4d7, "骑象阶段先错线", hp=(42, 77), chapter=6, boss=633),
     146484: both(0x9abc54b3, "反复确认许褚有两次，再选夏侯惇", hp=(42, 77), chapter=6, chu=(2, 0),
@@ -113,7 +113,7 @@ CUES = (
     (144946, "骑象"),
     (146617, "双将"),
     (150592, "蓝书"),
-    (151641, "八阵"),
+    (151641, "八阵图"),
     (151948, "泰山压顶"),
     (152086, "血条清空"),
     (152316, "借令"),
@@ -123,7 +123,7 @@ CUES = (
 )
 GUIDE = (
     (144946, "攒气，守住两次许褚"),
-    (145202, "落雷清杂兵"),
+    (145202, "落雷术清杂兵"),
     (146617, "夏侯惇配徐晃"),
     (150592, "保留一格气，先腾出两格"),
     (151641, "离象后看落点，孔明上、下跳"),
@@ -219,7 +219,7 @@ class AxuViewer(seven.SevenViewer):
 
 
 def _args(argv):
-    return wei._lesson_args(argv, __doc__, START, END, "--compare", "含前段和四组八阵接许褚的对照")
+    return wei._lesson_args(argv, __doc__, START, END, "--compare", "含前段和四组八阵图接许褚的对照")
 
 
 def main(argv=None):
@@ -228,7 +228,7 @@ def main(argv=None):
         cues = (seven.golden.north.recruit.corner.CUES[:-1] + seven.golden.north.recruit.CUES[:-1]
                 + seven.golden.north.CUES[:-1] + seven.golden.CUES[:-1]
                 + seven.CUES[:-1] + CUES)
-        wei._run_lesson(args, "山寨 · 八阵接泰山压顶", END, cues, AxuViewer,
+        wei._run_lesson(args, "山寨 · 八阵图接泰山压顶", END, cues, AxuViewer,
                         play, args.compare, "同线、错线、方向颠倒和少按一个键")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc

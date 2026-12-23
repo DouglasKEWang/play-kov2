@@ -31,7 +31,7 @@
 从技能根目录运行。工具根据报告的库存给建议，不发送输入。没装 Python 就沿用上面的五步。
 
 ```text
-python -B scripts/team.py --team 孔明 血赵云 黄忠 张飞 --gear 1:火扇:明光铠 2:梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:反伤 2:朱雀 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
+python -B scripts/team.py --team 孔明 血赵云 黄忠 张飞 --gear 1:火扇:明光铠 2:梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:反伤 2:子龙朱雀 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
 python -B scripts/team.py --team 孔明 血赵云 张飞 --gear 1:初始:无甲 2:初始:青铜甲 3:初始:青铜甲 --need 1:前排 3:保甲 --handoff
 python -B scripts/team.py --team 关羽 黄忠 孔明 --gear 1:青龙偃月刀:锁子甲 2:初始:无甲 3:火扇:明光铠 --side wei --white dam --ground 明光铠 --need 1:前排 --json
 ```

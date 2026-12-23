@@ -1,4 +1,4 @@
-"""大陆 M204，孔明八阵弹飞沙摩柯，许褚泰山压顶接六丁开山。"""
+"""大陆 M204，孔明八阵图弹飞沙摩柯，许褚泰山压顶接六丁开山。"""
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -75,7 +75,7 @@ CHECKS = {
 CUES = (
     (START, "火焰洞"),
     (158875, "等首领"),
-    (159730, "八阵"),
+    (159730, "八阵图"),
     (159846, "选许褚"),
     (159887, "点攻击"),
     (159971, "泰山压顶"),
@@ -164,7 +164,7 @@ TRIALS = {
             (4, 8, 0), (4, 4, 0), (143, 0, 0), (4, 8, 0), (4, 40, 0),
             (4, 96, 0), (175, 0, 0),
         ], "取消许褚上加跳中的跳", {
-            160075: both(0x427624b9, "沙摩柯仍在八阵里", hp=(74, 74), chapter=6, hits=(), boss=1038),
+            160075: both(0x427624b9, "沙摩柯仍在八阵图里", hp=(74, 74), chapter=6, hits=(), boss=1038),
             160175: both(0xc851070e, "只出后招的计数", hp=(74, 74), chapter=6, hits=(2,), boss=1012),
             160309: both(0x3e1a3187, "复查最终剩余血条", hp=(74, 74), chapter=6, boss=966,
                          score=(176463800, 39551900)),
@@ -239,7 +239,7 @@ def main(argv=None):
                 + wood.axu.seven.golden.north.recruit.CUES[:-1] + wood.axu.seven.golden.north.CUES[:-1]
                 + wood.axu.seven.golden.CUES[:-1] + wood.axu.seven.CUES[:-1]
                 + wood.axu.CUES[:-1] + wood.CUES[:-1] + CUES)
-        wei._run_lesson(args, "沙摩柯 · 八阵接许褚九连", END, cues, HammerViewer,
+        wei._run_lesson(args, "沙摩柯 · 八阵图接许褚九连", END, cues, HammerViewer,
                         play, args.compare, "普通攻击弹飞，坐压后继续开山")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc

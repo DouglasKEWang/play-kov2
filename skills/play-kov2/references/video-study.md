@@ -14,7 +14,7 @@
 | [05:25](https://www.bilibili.com/video/BV1wu411N7uK/?t=325) 至 [05:42](https://www.bilibili.com/video/BV1wu411N7uK/?t=342) | 孔明在井前持剑。两人从井内右侧出现，孔明先跑向左，赵云留右，兽首喷水。随后可以同时看到黄紫羽扇、红枪和地面古水读数 | 孔明提前到左侧，面右等首只漂箱。血赵云保护右侧。出水口机关和漂箱分别检查。拿水前先看第一瓶由谁保管 |
 | [14:54](https://www.bilibili.com/video/BV1wu411N7uK/?t=894) 至 [15:15](https://www.bilibili.com/video/BV1wu411N7uK/?t=915) | 两人偏下路靠右会合，曹操、孙权双血条，出现 23 HIT 和分数提示，两件武器仍在 | 看末段是否已经越过目标。双王叠身会挡住分数提示，分人核对。抽样到双王战，未核对通关字幕 |
 
-没有逐键记录时，无法从特效断定方向保持了几帧。八阵接朱雀还有[血赵云玩家说明](https://www.youtube.com/watch?v=Lnhi2NAAksQ)和[双打资料](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15268)可查。猛龙接落雷是另一套时机，不能把两套的时间混用。
+没有逐键记录时，无法从特效断定方向保持了几帧。八阵图接子龙朱雀还有[血赵云玩家说明](https://www.youtube.com/watch?v=Lnhi2NAAksQ)和[双打资料](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15268)可查。猛龙出闸接落雷术是另一套时机，不能把两套的时间混用。
 
 ## 继续学习
 

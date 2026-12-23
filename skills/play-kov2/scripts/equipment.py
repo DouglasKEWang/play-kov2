@@ -15,7 +15,7 @@ ARMOR = {
     "蛮王藤甲": (20, ("防冰", "防雷")),
 }
 TAGS = {tag for _, tags in ARMOR.values() for tag in tags}
-REQUESTS = TAGS | {"前排", "保甲", "保武", "连段", "朱雀", "八阵", "破障"}
+REQUESTS = TAGS | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
 UNGRADED = "未知"
 HALBERDS = {"方天画戟", "真·方天画戟"}
 BASE_WEAPONS = {"长剑": ("孔明",), "长枪": ("赵云",)}
@@ -30,7 +30,7 @@ PROFILES = {
     "凤翔烈阳刀": "火属性。清兵先试一刀，要收将时留意燃烧会抢尾刀",
     "丈八蛇矛": "先完成踏云跳取长矛，再换甲。用矛尖试距离，别把队友的目标打出屏",
     "红缨梨花枪": "血赵云接子龙朱雀优先保枪。队友点 A 弹起目标后，确认仍在屏内再出招",
-    "真·方天画戟": "适合破障。血赵云要出朱雀前，先换回枪并查手持",
+    "真·方天画戟": "适合破障。血赵云要出子龙朱雀前，先换回枪并查手持",
     "方天画戟": "带火，留意末段击飞和封招，想用超杀先换回原武器",
     "青釭剑": "短普攻试第一轮，想用百鸟朝凤先换回原武器",
     "倚天剑": "近身试斩。下一轮要用超杀时先保留原剑",
@@ -39,10 +39,10 @@ PROFILES = {
     "猛虎劈山弓": "爆炸箭打聚集目标。队友控场收将时先停射，避免提前击杀",
     "天火双煞弓": "先单射试火、电效果，换弓后重查原来的近身招",
     "毒龙铁胎弓": "远处试毒箭，队友需要最后一击时提早停射",
-    "五火神焰扇": "火扇普攻易打飞。血赵云朱雀伤害中，用下前 A 补，向左 214A，向右 236A",
-    "天罡劈水扇": "冰扇可控场。孙权战朱雀仍在打时，见 2 HIT 再按 A 补",
+    "五火神焰扇": "火扇普攻易打飞。血赵云的子龙朱雀仍在命中时，用下前 A 补，向左 214A，向右 236A",
+    "天罡劈水扇": "冰扇可控场。孙权战子龙朱雀仍在打时，见 2 HIT 再按 A 补",
     "巫羽": "爆炸、单击普攻。先试一击和落点，别照搬冰扇的连续 A",
-    "赤峰剑": "电属性。孙权战朱雀仍在打时，见 3 HIT 再按 A，补完就撤",
+    "赤峰剑": "电属性。孙权战子龙朱雀仍在打时，见 3 HIT 再按 A，补完就撤",
     "血匕首": "近身试连 A，下一刀会击飞时让出队友的落点",
     "飞天虎爪": "先试短连段，要用蜂鸣等超杀时保留原武器",
     "巫刀": "先试短连段。已有巫刀时可把限时箱留给缺装备的队友",
@@ -102,10 +102,16 @@ def inventory(names, seats, bases, owners, normal, gear, needs, ground):
 
     for row in needs:
         s, (tag,) = _seat(row, 2, seats)
+        if tag in {"朱雀", "朱雀鼎", "朱雀神器"}:
+            raise ValueError(f"{s}P 配装招式请写 {s}:子龙朱雀。朱雀鼎是背包道具，不能用于 --need")
+        if tag == "八阵":
+            tag = "八阵图"
         if tag not in REQUESTS:
             raise ValueError("装备需求可用 " + "、".join(sorted(REQUESTS)))
-        if (tag == "朱雀" and names[s] != "血赵云") or (tag == "八阵" and names[s] != "孔明"):
-            raise ValueError(f"请核对 {s}P 武将和招式，{tag} 在此仅指血赵云的子龙朱雀或普通孔明的八阵图")
+        if tag == "子龙朱雀" and names[s] != "血赵云":
+            raise ValueError(f"{s}P 使用子龙朱雀需要血赵云。普通赵云的下上 B 是狂风术")
+        if tag == "八阵图" and names[s] != "孔明":
+            raise ValueError(f"{s}P 使用八阵图需要普通孔明")
         targets[s].add(tag)
     floor = [item(x) for x in ground]
     for x in floor:
@@ -212,13 +218,13 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if held == item or (item in HALBERDS and halberd_seat is not None and seat != halberd_seat):
             return None
         initial = held in {"初始", "长剑", "长枪"}
-        combo = bool(needs[seat] & {"连段", "朱雀", "八阵"})
+        combo = bool(needs[seat] & {"连段", "子龙朱雀", "八阵图"})
         breaks = item in SKILL_LIMITS and combo
         if item in HALBERDS and names[seat] == "血赵云" and "破障" not in needs[seat]:
             breaks = True
         equip = "保武" not in needs[seat] and not breaks
         explicit = ((item in HALBERDS and "破障" in needs[seat]) or
-                    (item == "红缨梨花枪" and "朱雀" in needs[seat]))
+                    (item == "红缨梨花枪" and "子龙朱雀" in needs[seat]))
         return (int(equip and explicit), int(equip), int(initial), int(space[seat] is not None),
                 int(item not in HALBERDS or bases[seat] != "赵云"))
 
@@ -296,7 +302,7 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
         missing = sorted((wants[s] & TAGS) - set(ARMOR[final[s]][1])) if armor_ready else []
         if missing:
             warnings.append(f'{s}P 此轮未满足 ' + '、'.join(missing))
-        if old in SKILL_LIMITS and wants[s] & {"连段", "朱雀", "八阵"}:
+        if old in SKILL_LIMITS and wants[s] & {"连段", "子龙朱雀", "八阵图"}:
             warnings.append(f"{s}P 当前 {old} 可能封招，核实背包有原武器再换回。")
         roster.append(dict(seat=s, player=names[s], weapon=old, armor=armor, free_slots=vacancies[s],
                            defense=ARMOR.get(armor, (None,))[0], needs=need,

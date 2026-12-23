@@ -1,4 +1,4 @@
-"""大陆 M204，左角八阵与牛金十轮攻击，血赵云配合打出 214 连。"""
+"""大陆 M204，左角八阵图与牛金十轮攻击，血赵云配合打出 214 连。"""
 from pathlib import Path
 from zipfile import BadZipFile
 

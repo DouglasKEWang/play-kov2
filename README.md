@@ -18,13 +18,13 @@ flowchart TD
     C --> E{"第五章 · 赤壁徐晃"}
     E -->|抢时间| F["收徐晃、江陵道<br/>华容道过曹操"]
     E -->|挑战高连| T["牛金与血赵云 214 连<br/>收徐晃、分路 380,540,500 分"]
-    E -->|冲分收将| G["八阵接牛金 113 连<br/>血赵云接力、收徐晃"]
+    E -->|冲分收将| G["八阵图接牛金 113 连<br/>血赵云接力、收徐晃"]
     G -->|北彝陵| H["许褚归降<br/>一张军令状补六将"]
     G -->|江陵道| I["救黄盖、取巫羽<br/>过曹操，入场 2.13 亿"]
     H --> U["挡刀得巫羽、过曹操<br/>一张牌补七将，入场 2.16 亿"]
-    U --> V["孟优离象、八阵接许褚<br/>七枚令共十五次、两人接甲"]
+    U --> V["孟优离象、八阵图接许褚<br/>七枚令共十五次、两人接甲"]
     V --> W["火焰洞 · 取木牛<br/>两人靠车各补一格气"]
-    W --> X["沙摩柯 · 八阵点 A<br/>许褚坐压接开山，9 连"]
+    W --> X["沙摩柯 · 八阵图点 A<br/>许褚坐压接开山，9 连"]
     X --> R{"高分第六章 · 古墓分流"}
     I --> R
     R -->|入密室| S["待测 · 古墓吕布"]
@@ -49,8 +49,8 @@ flowchart TD
 | 想看哪条线 | 可直接复演的片段 |
 |---|---|
 | 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) |
-| 吴船与南郡 | [取赤峰](skills/play-kov2/scripts/fbarr/WU.md) → [正门取冰扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
+| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) |
+| 吴船与南郡 | [取赤峰](skills/play-kov2/scripts/fbarr/WU.md) → [正门取冰扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 
 按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
@@ -75,7 +75,7 @@ python -B skills/play-kov2/scripts/kov2.py --offline --team 1:attack:right 2:att
 python -B skills/play-kov2/scripts/kov2.py --offline --region cn --unlock roster
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 红缨梨花枪 五火神焰扇
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 真吕布 许褚 --focus 刷分 --seal 1:牛金:1 1:张郃:0 2:曹仁:0 --space 1:0 2:2 --score 1:21229900 2:14310900
-python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:火扇:明光铠 2:梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
+python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:火扇:明光铠 2:梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:子龙朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 牛金 徐晃 许褚 --focus 招降 --water-given --stock 1:古水:0 2:古水:1 --gauge 1:1 2:0
 python -B skills/play-kov2/scripts/selftest.py
 ```
@@ -96,12 +96,12 @@ python -B skills/play-kov2/scripts/selftest.py
 |---|---|
 | 选人和同按 | [孔明与血赵云](skills/play-kov2/references/duo-204.md)开出十八人，2P 普攻、跳跃与待机分开验证。[三人和四人](skills/play-kov2/scripts/fbarr/PARTY.md)各席独立输入。实体键盘仍需本人测漏键。 |
 | 边打边分道具 | [两至四人接敌练习](skills/play-kov2/scripts/fbarr/COACH.md)每四帧按现场位置分工，以背包确认第一处火焰弹。 |
-| 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙末段补 A、落雷和八阵接朱雀。 |
+| 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙出闸末段补 A、落雷术和八阵图接子龙朱雀。 |
 | 背包与分装 | [首章与第二章回放](skills/play-kov2/scripts/fbarr/REPLAY.md)核对四次火弹投掷、首领和破闸。[三人转甲](skills/play-kov2/scripts/fbarr/BRONZE.md)演示选错装备栏会丢掉整叠物品。 |
 | 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到梨花枪、火扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |
 | 第四章 | [魏船地下室](skills/play-kov2/scripts/fbarr/WEI.md)验证铁环、灯序、满包取物和左侧出口，附两次跳打的对照。[招降牛金](skills/play-kov2/scripts/fbarr/NIUJIN.md)实测两席轮换曹仁和张郃，保住七星灯。 |
-| 第五章抢分 | [赤壁抢分](skills/play-kov2/scripts/fbarr/CHIBI.md)实测八阵换牛金。血赵云绕到右边接应，43 连提高到 47 连，两席合计多 2,751,200 分。 |
-| 第五章招降 | [留气抢收徐晃](skills/play-kov2/scripts/fbarr/XUHUANG.md)，孔明持牛金，血赵云收徐晃。另对照朱雀还在打时插火扇下前 A 的时机，七连多打 33，八连多打 44。 |
+| 第五章抢分 | [赤壁抢分](skills/play-kov2/scripts/fbarr/CHIBI.md)实测八阵图换牛金。血赵云绕到右边接应，43 连提高到 47 连，两席合计多 2,751,200 分。 |
+| 第五章招降 | [留气抢收徐晃](skills/play-kov2/scripts/fbarr/XUHUANG.md)，孔明持牛金，血赵云收徐晃。另对照子龙朱雀还在打时插火扇下前 A 的时机，七连多打 33，八连多打 44。 |
 | 降将取舍 | [十四种降将和特殊令的优先级](skills/play-kov2/references/allies.md)，按刷分、速杀、保命和后续招降分配。按实际席位记录剩余次数、空格和总分。 |
 
 其他分支见[路线攻略](skills/play-kov2/references/routes.md)和[录像笔记](skills/play-kov2/references/video-study.md)。另见[各角色连招](skills/play-kov2/references/master.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[可用接口](skills/play-kov2/references/observation.md)。

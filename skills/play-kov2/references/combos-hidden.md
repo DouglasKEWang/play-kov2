@@ -41,7 +41,7 @@
 | [锦马超 · P8](https://www.bilibili.com/video/BV1z4411N7qq/?p=8) | 从正面踢起，队友守落点旁边一线，落空时再补刀。 | 日文锦马超条目将默认剑和倚天归为一组。青釭剑普攻按三段试 `A×3 → 236A → 28A → 236A`。青釭下不要把 46B 或空中 236B 计作可靠后续。 |
 | [霸孙权 · P18](https://www.bilibili.com/video/BV1z4411N7qq/?p=18) | 留出勾击空间，队友守另一线。目标抬高后再试接力，先别同时推向两边。 | 盘龙三节棍的普攻可到九击，超杀受限，重测 A 段节奏。作者在合集简介特别注明，右船舱里打灯笼取棍的办法只适用于正孙权。 |
 | [猛黄忠 · P10](https://www.bilibili.com/video/BV1z4411N7qq/?p=10) | 队友在前方异线牵制，黄忠对准抬起后的目标，28A 斜上、6A 水平，别在错线时连续射。 | 236B 独劈华山先按初始弓限定。日文「猛黄忠」列普通弓或火弓起手、最后一箭换猛虎劈山弓。把换弓时间与爆炸效果单独记录。 |
-| [血赵云 · P2](https://www.bilibili.com/video/BV1z4411N7qq/?p=2) | 让普通孔明先控目标，赵云预留横距再转身对线。单练梨花刺时比较贴身与稍远两种起点。 | 默认枪或红缨梨花枪先练。方天系虽仍列四段普攻，普通方天对飞天和 28B 有禁招提示。要打八阵图接朱雀时，先留枪。 |
+| [血赵云 · P2](https://www.bilibili.com/video/BV1z4411N7qq/?p=2) | 让普通孔明先控目标，赵云预留横距再转身对线。单练梨花刺时比较贴身与稍远两种起点。 | 默认枪或红缨梨花枪先练。方天系虽仍列四段普攻，普通方天对飞天和 28B 有禁招提示。要打八阵图接子龙朱雀时，先留枪。 |
 | [智孔明 · P12](https://www.bilibili.com/video/BV1z4411N7qq/?p=12) | 队友先封背面，智孔明在另一线接近，确认同线再用朝歌，不等八阵图。 | 日文资料列五火神焰扇两段、巫羽一段。火扇试 `A → 236A → A → 236A → A`。赤锋和冰扇另记停顿与属性效果，勿原样照抄默认剑四击。 |
 
 武器段数取自 [Lazy Daisy 的「武器の効果」](https://arkwright1.blog.fc2.com/blog-entry-1525.html)，交叉参考 [dralf 的 Weapon Information](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15268)。后者说明两种人物共用装备，未承诺不同变体的出招和普攻段数相同。两份资料在真·方天画戟的禁招范围、飞天虎爪的禁招范围、锦马超追加动作写法上并不完全一致。实测普通方天、真戟、专武时分别重做无气路线和有气单招，不要从一种戟推到另一种。
@@ -55,7 +55,7 @@
 | [205 · 隐庞统策略演示](https://www.bilibili.com/video/BV1FR4y1F758/) | 作者标明 205、存读档，并指出隐庞统没有普通庞统的召神、雷电路线。 | 只看隐庞统的 236A、6A、28A。6A 在两份作者表里中文名有差异，先按输入核实动作。 |
 | [M205XX · 伪貂蝉武器演示](https://www.bilibili.com/video/BV1x71yBUENj/) 与 [biginorganic 的繁体版双 R 挑战](https://www.youtube.com/watch?v=gu6Ufgz5uB8) | 前者标明 TAS，后者补丁号不详，作者提到收夏侯渊取虎爪及后续气格紧张。 | 双 R 的道具、路线和降将限制是玩家挑战规则。N 模式单独测虎爪和气格，不照搬挑战限制。 |
 | [2.05 · biginorganic 血赵云专家模式](https://www.youtube.com/watch?v=Lnhi2NAAksQ) | 作者在简介分别说明 28A 后接空中探爪、236A 先跑再刺、飞天可切线、28B 配孔明八阵图。 | 记录梨花刺命中所需的间距、浮空时赵云出手时机，以及换武器后的禁招。 |
-| [未标补丁 · dralf 的 MoveList、Combo System、Famous Combos](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15268) | 隐藏人物按键在右栏。点名莽张飞的龙摆尾连段，以及血赵云两次 28B 中间用空中斜下追击。合击章节另记普通孔明八阵图控场、血赵云朱雀跟进。 | 文首 2.36 是作者文档版本。别把它当游戏补丁号。 |
+| [未标补丁 · dralf 的 MoveList、Combo System、Famous Combos](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15268) | 隐藏人物按键在右栏。点名莽张飞的龙摆尾连段，以及血赵云两次 28B 中间用空中斜下追击。合击章节另记普通孔明八阵图控场、血赵云的子龙朱雀跟进。 | 文首 2.36 是作者文档版本。别把它当游戏补丁号。 |
 | [未标补丁 · Team_KOV 的多人攻略](https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15812) | 作者记录血赵云与霸孙权的 28B 可在大象身上多次命中，隐庞统可用 28A。另举普通孔明、血赵云、霸孙权、普通庞统的四人组合。 | 大体型命中结果不能推给普通小兵。四人阵容中的普通庞统也不能直接换成隐庞统。 |
 
 ## 建议优先实测

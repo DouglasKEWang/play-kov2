@@ -1,4 +1,4 @@
-"""大陆 M204，八阵点一下攻击，血赵云子龙朱雀接大鹏展翅。"""
+"""大陆 M204，八阵图点一下攻击，血赵云的子龙朱雀接大鹏展翅。"""
 from itertools import groupby
 from zipfile import BadZipFile
 
@@ -10,7 +10,7 @@ else:
 nj, wei, zh = sun.nj, sun.wei, sun.zh
 START, CHANGE, END = sun.START, sun.CHANGE, sun.END
 CUES = tuple(pair for pair in sun.CUES if pair[0] < CHANGE) + (
-    (CHANGE, "换装"), (116798, "八阵"), (117002, "弹飞"), (117029, "朱雀"),
+    (CHANGE, "换装"), (116798, "八阵图"), (117002, "弹飞"), (117029, "子龙朱雀"),
     (117083, "补伤"), (117134, "大鹏展翅"), (117195, "十四连"), (END, "结算"),
 )
 
@@ -60,7 +60,7 @@ CASES = {
         117547: sun._battle(0x1f40abce, "撤出后核对伤害和两席血条", boss=983,
                          hits=(), score=(20229500, 15878600), hp=(60, 71)),
     }),
-    "Cast": _follow("八阵点攻击，朱雀期间不补", "ice_idle", None, {
+    "Cast": _follow("八阵图点攻击，子龙朱雀期间不补", "ice_idle", None, {
         117098: sun._battle(0x6a2d564d, "看赵云脚线和连击数", boss=1361,
                          hits=(4,), score=(20137500, 15878600), hp=(60, 71)),
         117547: sun._battle(0x793848fd, "撤出后核对伤害和两席血条", boss=1074,
@@ -72,7 +72,7 @@ CASES = {
         117547: sun._battle(0xa3b87b84, "撤出后核对伤害和两席血条", boss=1042,
                          hits=(), score=(20137500, 15909000), hp=(60, 71)),
     }),
-    "Early": _follow("大鹏起手过早", "ice", 117118, {
+    "Early": _follow("大鹏展翅起手过早", "ice", 117118, {
         117179: sun._battle(0x382a524c, "看赵云脚线和连击数", boss=1280,
                          hits=(11,), score=(20229500, 15878600), hp=(60, 71)),
         117547: sun._battle(0x1f40abce, "撤出后核对伤害和两席血条", boss=983,
@@ -120,17 +120,17 @@ CASES = {
         117547: sun._battle(0x8fd06cc9, "撤出后核对伤害和两席血条", boss=974,
                          hits=(), score=(20177900, 16079400), hp=(47, 71)),
     }),
-    "NoCast": _follow("保留八阵和大鹏，取消朱雀", "ice", 117134, {
+    "NoCast": _follow("保留八阵图和大鹏展翅，取消子龙朱雀", "ice", 117134, {
         117179: sun._battle(0x026fdace, "看赵云脚线和连击数", boss=1317,
                          hits=(7,), score=(20139900, 15817400), hp=(60, 71)),
         117547: sun._battle(0x4be0ec9e, "撤出后核对伤害和两席血条", boss=1294,
                          hits=(), score=(20139900, 15817400), hp=(52, 57)),
     }, omit=(2, 117029, 8, 0)),
-    "NoArray": _follow("只删孔明八阵", "ice", 117134, {
+    "NoArray": _follow("只删孔明八阵图", "ice", 117134, {
         117547: sun._battle(0x14a23424, "撤出后核对伤害和两席血条", boss=1392,
                          hits=(), score=(20137500, 15817400), hp=(32, 17)),
     }, omit=(1, 116798, 8, 0)),
-    "Solo": _follow("赵云单独出朱雀", "ice", None, {
+    "Solo": _follow("赵云单独出子龙朱雀", "ice", None, {
         117547: sun._battle(0x1af7e4a7, "撤出后核对伤害和两席血条", boss=1408,
                          hits=(), score=(20137500, 15817400), hp=(19, 43)),
     }, omit=(1, 116798, 349, 0)),
@@ -195,7 +195,7 @@ CASES = {
 
 def _guide(label):
     return ((116280, label), (116798, "看阵法和两席剩余气量"), (117002, "确认浮空后点一次攻击"),
-            (117029, "看朱雀起手"), (117083, "孔明的补招要在朱雀伤害中"),
+            (117029, "看子龙朱雀起手"), (117083, "孔明的补招要在子龙朱雀伤害中"),
             (117134, label), (117147, "一起脱离，留意撤退时受伤"),
             (END, label + "，复核最终血条和分数"))
 
@@ -237,8 +237,8 @@ class PhoenixViewer(sun.SunViewer):
 def main(argv=None):
     try:
         args = wei._lesson_args(argv, __doc__, CHANGE, END, "--compare", "比较起手、换扇、追击时机和撤退")
-        wei._run_lesson(args, "孙权 · 朱雀追大鹏展翅", END, CUES, PhoenixViewer,
-                        play, args.compare, "赵云接大鹏，双人撤出")
+        wei._run_lesson(args, "孙权 · 子龙朱雀追大鹏展翅", END, CUES, PhoenixViewer,
+                        play, args.compare, "赵云接大鹏展翅，双人撤出")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc
 

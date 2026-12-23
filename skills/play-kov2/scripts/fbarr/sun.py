@@ -17,15 +17,15 @@ HP = (60, 71)
 CHECKS = {
     110891: both(0x5ae2f551, "两人出密室，向右进大厅", hp=(72, 71), section=5, phase=2, weapon1="0x024D"),
     111097: both(0x6e6f32fe, "先看有没有挡路兵，别在门口交道具", hp=(72, 71), phase=3, gauge=(0, 1)),
-    111283: both(0x3c7dfffa, "赵云用猛龙开道，留心气量", hp=(72, 71), gauge=(0, 0)),
+    111283: both(0x3c7dfffa, "赵云用猛龙出闸开道，留心气量", hp=(72, 71), gauge=(0, 0)),
     111862: both(0x44c5377d, "赵云格挡后反击，两席又各有一整格", hp=(72, 71), gauge=(1, 1)),
     113609: both(0xfbb4fc50, "冰扇换向，赵云接下上A，顺手捡金砖", hp=(72, 71), score=(20088400, 15658400)),
     113984: both(0x1825d34e, "赵云向右用水兵策，确认少了一格", hp=(72, 71), water_book=(0, 0), used=(7, 6),
                  hits=(2, 3)),
-    114519: both(0x4a48acd7, "两人回中线，留好一格给八阵和朱雀", hp=(72, 71), gauge=(1, 1),
+    114519: both(0x4a48acd7, "两人回中线，留好一格给八阵图和子龙朱雀", hp=(72, 71), gauge=(1, 1),
                  pos1=(234, 176), pos2=(226, 161)),
     114799: both(0x63270f06, "孙权登场，先处理豹群", hp=(72, 71), section=7),
-    115335: both(0x45827210, "孔明落雷后缺气，赵云先顶住", hp=(60, 71), gauge=(0, 1)),
+    115335: both(0x45827210, "孔明落雷术后缺气，赵云先顶住", hp=(60, 71), gauge=(0, 1)),
     115641: both(0x79bce7af, "赵云用民兵策，观察两边的豹群", hp=(60, 71), militia=(0, 0), used=(7, 5)),
     115903: both(0xa3c096c7, "孔明用冰扇打豹补回一格", hp=(60, 71), gauge=(1, 1), weapon1="0x024D"),
     116174: both(0x0be8bd94, "从这里换武器重试，保留灯和两件神器", hp=(60, 71), gauge=(1, 1), used=(7, 4),
@@ -34,14 +34,14 @@ CHECKS = {
 }
 
 CUES = ((START, "出密室"), (111283, "开道"), (113984, "兵策"), (115335, "豹群"),
-        (CHANGE, "换武器"), (116798, "八阵"), (117002, "点 A"), (117029, "朱雀"),
+        (CHANGE, "换武器"), (116798, "八阵图"), (117002, "点 A"), (117029, "子龙朱雀"),
         (117083, "插招"), (EXIT, "撤出"), (END, "结算"))
 
 GUIDE = (
     (111097, "出密室往右进大厅"),
     (111862, "血赵云开道，挡后两下 A 接下上 A"),
     (113984, "冰扇挥向两边，赵云兵策打金甲兵"),
-    (115335, "孙权先带来豹群，落雷后要补气"),
+    (115335, "孙权先带来豹群，落雷术后要补气"),
     (115903, "赵云清小兵，孔明用冰扇补回一格"),
     (CHANGE, "切换武器前，先把两席气量和分数记下"),
 )
@@ -107,7 +107,7 @@ def _case(label, weapon, walk, action, at_hits, at_score, at_combo, at_end, earl
         117191: _battle(at_score, "已有得分，仍要等血条结算", hits=hit, score=gained(delta)),
         END: _battle(at_end, label + "，结算", hp=hp, boss=left, score=gained(delta)),
     }
-    checks[117083] = _battle(at_combo, "朱雀伤害中，留意屏内的豹", weapon1=item,
+    checks[117083] = _battle(at_combo, "子龙朱雀伤害中，留意屏内的豹", weapon1=item,
                              hits=(2, 3) if action == "skill" else (2,))
     return _lead(weapon) + _during(walk, action, guard), label, dict(sorted(checks.items()))
 
@@ -163,7 +163,7 @@ def read_inputs(path=LOG):
 
 def _guide(label):
     return ((116280, label), (116798, "两人各一格，等孙权出场"),
-            (117002, "八阵启动，右侧向左"), (ZHUQUE, "先点 A，再出子龙朱雀"),
+            (117002, "八阵图启动，右侧向左"), (ZHUQUE, "先点 A，再出子龙朱雀"),
             (EXIT, label), (END, label + "，一起撤开，等血条停稳"))
 
 
@@ -218,7 +218,7 @@ def _args(argv):
 def main(argv=None):
     try:
         args = _args(argv)
-        wei._run_lesson(args, "孙权战 · 朱雀中插招", END, CUES, SunViewer,
+        wei._run_lesson(args, "孙权战 · 子龙朱雀中插招", END, CUES, SunViewer,
                         play, args.compare, "冰扇组结算")
     except (OSError, RuntimeError, ValueError, BadZipFile, zh.spectate.TclError) as exc:
         raise SystemExit(f"回放已停止，原因是 {exc}") from exc

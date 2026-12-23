@@ -338,7 +338,7 @@ class _Plan:
             if state == "short" and seat is None:
                 self.add(3, None, SMOKE, "缺烟雾弹，先错位引兵，别清场，等井边安全再跳。")
             else:
-                action = f"井边可让 {seat}P 孔明用 82B 八阵。" if seat else ""
+                action = f"井边可让 {seat}P 孔明用 82B 八阵图。" if seat else ""
                 if state != "short":
                     action += "白河水面别浪费，留一颗井边拖兵。"
                 self.add(3, seat if state == "short" else self.best(SMOKE), SMOKE, action)
@@ -351,7 +351,7 @@ class _Plan:
         kong, zhao = self.first("孔明"), self.first("血赵云")
         if kong is None or zhao is None:
             return
-        self.add(5, kong, "牛金", "孔明有一格气和可用令再开八阵。近身召牛金打中，退回中间朝左吸，第三轮前微上。")
+        self.add(5, kong, "牛金", "孔明有一格气和可用令再开八阵图。近身召牛金打中，退回中间朝左吸，第三轮前微上。")
         if TURTLE in self.lost:
             self.warnings.append("玄武已错过，先让牛金单独打，赵云守落点。不要照抄有玄武的整段时间。")
             return
@@ -362,7 +362,7 @@ class _Plan:
         if not carriers and self.amount(kong, TURTLE):
             self.warnings.append(f"玄武在 {kong}P 孔明手中。变身中按 D 会退场，先查空格和能否交给 {owner}P，接到再用。")
             status = "short"
-        self.reserve(5, owner, TURTLE, 1, status, "赤壁八阵牛金接力")
+        self.reserve(5, owner, TURTLE, 1, status, "赤壁八阵图牛金接力")
         if status != "ready":
             self.add(3, owner, TURTLE, "若孟获战地上有玄武，留一格给不换牛金的队友。取到才按有货走。")
         if status == "short":
