@@ -34,7 +34,7 @@ flowchart TD
     D --> M{"第五章 · 南郡"}
     M -->|正门| N["过周泰、取冰扇"]
     M -->|城后| O["过吕蒙、分令和古水"]
-    N --> P["已测孙权首轮补伤<br/>待核击破和结算"]
+    N --> P["已测孙权首轮 14 连<br/>待核击破和结算"]
     O --> Q["待核城后至孙权结算"]
     classDef done fill:#DCFCE7,stroke:#15803D,color:#123B26
     classDef partial fill:#FEF3C7,stroke:#B45309,color:#633409
@@ -50,7 +50,7 @@ flowchart TD
 |---|---|
 | 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
 | 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) |
-| 吴船与南郡 | [取赤峰](skills/play-kov2/scripts/fbarr/WU.md) → [正门取冰扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
+| 吴船与南郡 | [取赤峰](skills/play-kov2/scripts/fbarr/WU.md) → [正门取冰扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 
 按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
