@@ -6,11 +6,13 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　[吴线城后第六章](skills/play-kov2/scripts/fbarr/WUMOUNT.md)已从入口接到[双首领结算](skills/play-kov2/scripts/fbarr/WUEND.md)，两人同场击败孙权、曹操，合计 132,834,300 分。血赵云开玄武神器，普通孔明的同一段 8 连击由 19,200 分变为 38,400 分。两组首领掉血相同。
+**最近验证**　[武器篇](skills/play-kov2/references/weapons.md)已列出八种初始武器和二十二件可取武器，逐件比较属性、普通 A 和方向 B。马超在程昱墙角用青釭剑两击扣 42，倚天剑四击扣 47。锦马超同场改为青釭剑三击扣 44，倚天剑四击扣 40。
+
+**吴线城后**　从开机复演至[双首领结算](skills/play-kov2/scripts/fbarr/WUEND.md)，176,048 帧、464 个检查点通过。血赵云开玄武神器，普通孔明同一段 8 连击由 19,200 分变为 38,400 分。两组首领掉血相同。
 
 **护甲研究**　[十八件护甲与十八名武将的取舍](skills/play-kov2/references/armor.md)包含 [C 模式 36 组换甲](skills/play-kov2/scripts/fbarr/ARMOR.md)和[火攻、爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
 
-**接下来**　在[武器篇](skills/play-kov2/references/weapons.md)补齐武器属性、普通攻击段数、招式限制和多人取舍。
+**接下来**　补上 C 模式多人逐件换装和方向 B 复演，补充血赵云对同一只熊试枪和两把画戟的可复演按键。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
@@ -27,7 +29,7 @@
 
 ## 开始使用
 
-**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [Boss 属性与实血](skills/play-kov2/references/elements.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [神龙古水七处来源](skills/play-kov2/references/water.md)
+**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [Boss 属性与实血](skills/play-kov2/references/elements.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器属性、连段与分配](skills/play-kov2/references/weapons.md) · [神龙古水七处来源](skills/play-kov2/references/water.md)
 
 **[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。做题不需要游戏、模拟器或额外的实测目录。实战环境就绪后，还能[让模型 API 在第一屏打几招](skills/play-kov2/references/api.md#让模型在本机打一小段)，每段都能与导出的按键核对。
 
@@ -107,7 +109,7 @@ python -B skills/play-kov2/scripts/kov2.py --offline --team 1:attack:right 2:att
 python -B skills/play-kov2/scripts/kov2.py --offline --region cn --unlock roster
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 红缨梨花枪 五火神焰扇
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 真吕布 许褚 --focus 刷分 --seal 1:牛金:1 1:张郃:0 2:曹仁:0 --space 1:0 2:2 --score 1:21229900 2:14310900
-python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:五火神焰扇:明光铠 2:红缨梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:子龙朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞弓 张郃
+python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 黄忠 关羽 --gear 1:五火神焰扇:明光铠 2:红缨梨花枪:锁子甲 3:初始:无甲 4:初始:踏云天衣 --need 2:子龙朱雀 2:反伤 4:跳跃 --space 1:0 2:1 3:2 4:1 --ground 反刃甲 真方天画戟 --want 真方天画戟 天火双煞 张郃
 python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 牛金 徐晃 许褚 --focus 招降 --water-given --stock 1:神龙古水:0 2:神龙古水:1 --gauge 1:1 2:0
 python -B skills/play-kov2/scripts/selftest.py
 ```

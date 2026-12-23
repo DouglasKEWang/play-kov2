@@ -14,6 +14,16 @@ class Equipment(unittest.TestCase):
     def plan(self, *items, needs=(), **kwargs):
         return team.recommend(self.roster, gear=self.gear, ground=items, needs=needs, **kwargs)["equipment"]
 
+    def test_ui_bow_name_and_all_starting_weapons(self):
+        for weapon, bases in equipment.BASE_WEAPONS.items():
+            for base in bases:
+                row = team.recommend([base], gear=[f"1:{weapon}:无甲"])["equipment"]["roster"][0]
+                self.assertEqual(row["weapon"], weapon)
+        self.assertEqual(team.recommend(["黄忠"], goals=["天火双煞弓"]),
+                         team.recommend(["黄忠"], goals=["天火双煞"]))
+        self.assertEqual(team.normalize("天火双煞弓"), "天火双煞")
+        self.assertRaises(ValueError, team.recommend, ["张飞"], gear=["1:长弓:无甲"])
+
     def test_every_listed_piece_has_a_use_and_unknown_is_silent(self):
         self.assertEqual(set(equipment.PROFILES), set(team.OWNER))
         self.assertEqual(set(equipment.ARMOR_USE), set(equipment.ARMOR) - {"无甲"})

@@ -8,7 +8,7 @@ from supplies import plan_supplies
 
 WATER, FIRE, HERB = "神龙古水", "火焰弹", "薤叶芸香"
 TRUE, SPEAR = "真方天画戟", "红缨梨花枪"
-FAN, ICE, BLADE, BOW = "五火神焰扇", "天罡劈水扇", "凤翔烈阳刀", "天火双煞弓"
+FAN, ICE, BLADE, BOW = "五火神焰扇", "天罡劈水扇", "凤翔烈阳刀", "天火双煞"
 
 
 def run(*stock, team=("孔明", "血赵云"), seats=(1, 3), goals=(), lost=(),

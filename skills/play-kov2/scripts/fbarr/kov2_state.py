@@ -194,6 +194,36 @@ HIGHLIGHTED_ICONS = {
 }
 
 
+# Calibrated in C mode by picking up, highlighting and switching each weapon.
+# The two Guan Yu upgrades share both icon shapes. Their palettes differ.
+# Key, palette, normal icon, selected icon, optional (ground shape, width, height).
+_C_WEAPONS = (
+    (0x3D, 7, 0x562A12, 0x563E9E, (0x5E0A2C, 80, 60)),
+    (0x3E, 7, 0x562A36, 0x563EC6, (0x5E0B5C, 80, 60)),
+    (0x40, 7, 0x562A7E, 0x563F16, (0x5E0C8C, 80, 55)),
+    (0x41, 4, 0x562AA2, 0x563F3E, (0x5E0DA3, 80, 55)),
+    (0x44, 7, 0x562B0E, 0x563FB6, None),
+    (0x46, 4, 0x562B56, 0x564006, (0x5E15AC, 112, 16)),
+    (0x47, 7, 0x562B7A, 0x56402E, (0x5E1620, 128, 19)),
+    (0x49, 4, 0x562BC2, 0x56407E, (0x5E0617, 96, 43)),
+    (0x4A, 4, 0x562BE6, 0x5640A6, (0x5E071D, 96, 43)),
+    (0x4E, 4, 0x562C76, 0x564146, None),
+    (0x4F, 7, 0x562C9A, 0x56416E, (0x5E1704, 64, 14)),
+    (0x50, 4, 0x562CBE, 0x564196, (0x5E1740, 80, 23)),
+    (0x51, 4, 0x562CE2, 0x5641BE, (0x5E0923, 64, 16)),
+    (0x52, 5, 0x562D06, 0x5641E6, (0x5E0967, 80, 25)),
+    (0x53, 4, 0x562D2A, 0x56420E, (0x5E09E8, 64, 16)),
+    (0x54, 4, 0x562D4E, 0x564236, (0x5E127B, 48, 93)),
+    (0x55, 4, 0x562D72, 0x56425E, (0x5E1396, 64, 78)),
+    (0x59, 5, 0x562A36, 0x563EC6, (0x5E0B5C, 80, 60)),
+    (0x5D, 7, 0x562B32, 0x563FDE, (0x5E1538, 112, 16)),
+)
+_C_PICK = {(p, hi): f"0x02{k:02X}" for k, p, _, hi, _ in _C_WEAPONS}
+_C_WEAPON_IDS = frozenset(_C_PICK.values())
+HUD_ICONS.update({(p, icon): f"0x02{k:02X}" for k, p, icon, _, _ in _C_WEAPONS})
+BAG_DROPS.update({(p, *ground): f"0x02{k:02X}" for k, p, _, _, ground in _C_WEAPONS if ground})
+
+
 # Selected armor labels. Require a matching live slot too. Several icons are
 # reused with a different palette, including the two robes at 0x56475E.
 ARMOR_HIGHLIGHTS = {
@@ -230,6 +260,7 @@ def _panel(ram, seat, queue, rows):
     x, y, width, height, palette, flip, shape = rows[index]
     weapon = palette == 4 and shape in (0x562AEA, 0x563F8E, 0x562C2E, 0x5640F6,
                                       0x562C52, 0x56411E, 0x562A5A, 0x563EEE)
+    weapon = weapon or (palette, shape) in _C_PICK or HUD_ICONS.get((palette, shape)) in _C_WEAPON_IDS
     if ((width, height) not in ((32, 16), (32, 18)) or flip
             or (palette not in (5, 6, 7, 8) and not weapon)):
         return None
@@ -295,6 +326,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
                     (7, 0x564D26, True): "0x0231", (7, 0x5647AE, True): "0x023A"}.get((pal, shape, chosen))
         elif chosen and shape == 0x564056:
             code = {5: "0x0262", 6: "0x0248"}.get(pal)
+        elif panel == "items" and chosen and (pal, shape) in _C_PICK:
+            code = _C_PICK[pal, shape]
         elif panel == "items" and chosen and shape == 0x56411E:
             # Ice fan and Wu Yu share the same shape in three different views.
             code = {4: "0x024D", 8: "0x0261"}.get(pal)
@@ -1291,7 +1324,8 @@ def _scene(ram, rows, players, queue, labels):
             else:
                 item["possible_ids"] = ["0x023F", "0x025C"]
             kind = "weapon"
-        elif item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
+        elif item_id in _C_WEAPON_IDS or item_id in (
+                "0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
             kind = "equipment" if armor else "inventory"

@@ -19,14 +19,14 @@ ALIASES = {**SUPPLY_NAMES, "血赵": "血赵云", "红樱梨花枪": "红缨梨�
            "五火神扇": "五火神焰扇", "张合": "张郃",
            "诸葛亮": "孔明", "智诸葛亮": "智孔明", "红张飞": "莽张飞", "血云": "血赵云",
            "赤锋剑": "赤峰剑", "赤锋": "赤峰剑", "赤峰": "赤峰剑",
-           "青钢剑": "青釭剑", "玄铁鸳鸯剑": "玄铁鸳鸯简", "盘龙三结棍": "盘龙三节棍",
+           "天火双煞弓": "天火双煞", "青钢剑": "青釭剑", "玄铁鸳鸯剑": "玄铁鸳鸯简", "盘龙三结棍": "盘龙三节棍",
            "火扇": "五火神焰扇", "冰扇": "天罡劈水扇",
            "许诸": "许褚", "許褚": "许褚", "許諸": "许褚", "吕布": "吕布令"}
 SHARED = ("关羽", "张飞", "赵云")
 GEAR = {
     "关羽": ("青龙偃月刀", "凤翔烈阳刀"), "张飞": ("丈八蛇矛",),
     "赵云": ("红缨梨花枪",), "马超": ("青釭剑", "倚天剑", "玄铁鸳鸯简"),
-    "黄忠": ("祝融神火弓", "猛虎劈山弓", "天火双煞弓", "毒龙铁胎弓"),
+    "黄忠": ("祝融神火弓", "猛虎劈山弓", "天火双煞", "毒龙铁胎弓"),
     "孔明": ("五火神焰扇", "赤峰剑", "巫羽", "天罡劈水扇"),
     "貂蝉": ("血匕首", "飞天虎爪"), "庞统": ("巫刀", "吴钩"), "孙权": ("盘龙三节棍",)
 }
@@ -115,7 +115,7 @@ def choices(p, bases, goals, lost, held=()):
         if p.fifth == "left" and "火焰弹" not in lost:
             add(5, "凤翔烈阳刀", "速杀徐晃，进洞打许褚走左。关羽整叠放栅栏，再另取一枚引爆")
         if p.fifth == "right" and "火焰弹" not in lost:
-            add(5, "天火双煞弓", "速杀徐晃，进洞打许褚走右。点燃弩车，向右撞车开路")
+            add(5, "天火双煞", "速杀徐晃，进洞打许褚走右。点燃弩车，向右撞车开路")
         if p.fifth == "gourd":
             add(5, "盘龙三节棍", "不进许褚洞，葫芦口洞内清兵贴右蹲行，破铁箱")
             if "夏侯惇" in held or ("夏侯惇" not in lost and "火焰弹" not in lost):
@@ -164,7 +164,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         if name not in BASE:
             raise ValueError("无法识别武将 " + name + "。用 --list 查看阵容")
     bases = [BASE[x] for x in team]
-    goals = ["真方天画戟" if name == "真·方天画戟" else name for name in goals]
+    goals = [normalize(name) for name in goals]
     if len(set(goals)) != len(goals):
         raise ValueError("目标重复，请只列一次")
     for goal in goals:
@@ -291,7 +291,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     if best.fifth in ("left", "right"):
         notes.append("第五章徐晃首战须在逃走前速杀。没开石改用 --side wei --lost 徐晃 重新评估。")
         if "火焰弹" in lost:
-            notes.append("缺火焰弹仍可争取收许褚，先放弃依赖火攻的火刀或天火弓。")
+            notes.append("缺火焰弹仍可争取收许褚，先放弃依赖火攻的火刀或天火双煞。")
     duo = best.wei and {"孔明", "血赵云"}.issubset(team)
     scoring = (focus == "刷分" or (not focus and best.end == "true" and tally["gap"] != 0))
     niu_left = [n for (_, name), n in seal_stock.items() if name == "牛金"]

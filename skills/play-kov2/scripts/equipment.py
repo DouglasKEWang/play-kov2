@@ -11,26 +11,28 @@ TAGS = {tag for _, tags in ARMOR.values() for tag in tags}
 REQUESTS = TAGS | armor_plan.PREVENT | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
 UNGRADED = "未知"
 HALBERDS = {"方天画戟", "真方天画戟"}
-BASE_WEAPONS = {"长剑": ("孔明",), "长枪": ("赵云",)}
+BASE_WEAPONS = {"长剑": ("孔明", "马超"), "长枪": ("赵云",), "大砍刀": ("关羽",),
+                "蛇矛": ("张飞",), "长弓": ("黄忠",), "匕首": ("貂蝉",),
+                "弯刀": ("庞统",), "长槊": ("孙权",)}
 ITEM_ALIASES = {"明光甲": "明光铠", "反刃铠": "反刃甲", "初始武器": "初始",
                 "裸装": "无甲", "無甲": "无甲", "无": "无甲", "?": UNGRADED}
 # See references/usage.md. A warning means "verify the relevant move first",
 # not that every move, form or version locks out every special.
-SKILL_LIMITS = HALBERDS | {"青釭剑", "倚天剑", "飞天虎爪", "盘龙三节棍",
-                           "祝融神火弓", "猛虎劈山弓", "天火双煞弓", "毒龙铁胎弓"}
+SKILL_LIMITS = HALBERDS | {"青釭剑", "飞天虎爪", "盘龙三节棍",
+                           "祝融神火弓", "猛虎劈山弓", "天火双煞", "毒龙铁胎弓"}
 PROFILES = {
     "青龙偃月刀": "先以惯用刀招试距离，够用就把互斥密室让给缺弓的黄忠",
     "凤翔烈阳刀": "火属性。清兵先试一刀，要收将时留意燃烧会抢尾刀",
     "丈八蛇矛": "先完成踏云天衣跳取长矛，再换甲。用矛尖试距离，别把队友的目标打出屏",
     "红缨梨花枪": "血赵云接子龙朱雀优先保枪。队友点 A 弹起目标后，确认仍在屏内再出招",
-    "真方天画戟": "适合破障。血赵云要出子龙朱雀前，先换回枪并查手持",
-    "方天画戟": "带火，留意末段击飞和封招，想用超杀先换回原武器",
+    "真方天画戟": "对木人和熊实见火伤，可以试破障。血赵云要出子龙朱雀前，先换回枪并查手持",
+    "方天画戟": "同熊四击未见真方天画戟的火伤。留意末段击飞和封招，想用原超杀先换回原武器",
     "青釭剑": "短普攻试第一轮，想用百鸟朝凤先换回原武器",
-    "倚天剑": "近身试斩。下一轮要用超杀时先保留原剑",
+    "倚天剑": "两位马超均实测四段站 A，能用空中百鸟朝凤和兽咬",
     "玄铁鸳鸯简": "见眩晕让队友贴近接手，先试三段，不把倒地当作还可追击",
     "祝融神火弓": "火箭清一线。保护任务目标时先避开射线，另留近身解围的武器",
     "猛虎劈山弓": "爆炸箭打聚集目标。队友控场收将时先停射，避免提前击杀",
-    "天火双煞弓": "先单射试火、电效果，换弓后重查原来的近身招",
+    "天火双煞": "先单射试火、电效果，换弓后重查原来的近身招",
     "毒龙铁胎弓": "远处试毒箭，队友需要最后一击时提早停射",
     "五火神焰扇": "五火神焰扇普攻易打飞。血赵云的子龙朱雀仍在命中时，用下前 A 补，向左 214A，向右 236A",
     "天罡劈水扇": "天罡劈水扇可控场。孙权战子龙朱雀仍在打时，见 2 HIT 再按 A 补",
@@ -220,7 +222,7 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         held = current[seat][0]
         if held == item or (item in HALBERDS and halberd_seat is not None and seat != halberd_seat):
             return None
-        initial = held in {"初始", "长剑", "长枪"}
+        initial = held == "初始" or held in BASE_WEAPONS
         combo = bool(needs[seat] & {"连段", "子龙朱雀", "八阵图"})
         breaks = item in SKILL_LIMITS and combo
         if item in HALBERDS and names[seat] == "血赵云" and "破障" not in needs[seat]:

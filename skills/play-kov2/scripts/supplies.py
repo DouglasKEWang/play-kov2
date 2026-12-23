@@ -19,7 +19,7 @@ TURTLE = "玄武神器"
 VERMILION = "朱雀神器"
 ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL, TURTLE, VERMILION)
 TRUE_HALBERD, SPEAR = "真方天画戟", "红缨梨花枪"
-BLADE, BOW = "凤翔烈阳刀", "天火双煞弓"
+BLADE, BOW = "凤翔烈阳刀", "天火双煞"
 FAN, ICE = "五火神焰扇", "天罡劈水扇"
 
 

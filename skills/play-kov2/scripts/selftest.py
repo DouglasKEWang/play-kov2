@@ -98,8 +98,8 @@ class Controls(unittest.TestCase):
 class Routes(unittest.TestCase):
     def test_priorities(self):
         roster = ["孔明", "血赵云", "黄忠", "关羽"]
-        for goals, room in ((["天火双煞弓", "凤翔烈阳刀"], "right"),
-                            (["凤翔烈阳刀", "天火双煞弓"], "left")):
+        for goals, room in ((["天火双煞", "凤翔烈阳刀"], "right"),
+                            (["凤翔烈阳刀", "天火双煞"], "left")):
             r = team.recommend(roster, goals)
             self.assertEqual(r["selections"]["fifth"], room)
             self.assertEqual([x["goal"] for x in r["missed"]], goals[1:])
@@ -128,7 +128,7 @@ class Routes(unittest.TestCase):
             team.recommend(["张飞"], side="wu", fifth="left")
         with self.assertRaises(ValueError):
             team.recommend(["孔明", "张飞"], ["方天画戟"], halberd_seat=1)
-        for name, lost, goal in (("黄忠", "徐晃", "天火双煞弓"), ("关羽", "火焰弹", "凤翔烈阳刀"),
+        for name, lost, goal in (("黄忠", "徐晃", "天火双煞"), ("关羽", "火焰弹", "凤翔烈阳刀"),
                                  ("孔明", "薤叶芸香", "天罡劈水扇"), ("赵云", "神龙古水", "真方天画戟"),
                                  ("张飞", "选人密码", "虎符")):
             self.assertEqual(team.recommend([name], [goal], [lost])["missed"][0]["goal"], goal)
@@ -153,7 +153,7 @@ class Routes(unittest.TestCase):
                 r = team.recommend(roster)
                 items = {j["item"] for j in r["jobs"]}
                 self.assertEqual(len(items), len(r["jobs"]))
-                self.assertFalse({"天火双煞弓", "凤翔烈阳刀"} <= items)
+                self.assertFalse({"天火双煞", "凤翔烈阳刀"} <= items)
                 self.assertFalse({"倚天剑", "玄铁鸳鸯简"} <= items)
                 self.assertFalse({"巫羽", "天罡劈水扇"} <= items)
                 self.assertFalse(r["sends_input"])

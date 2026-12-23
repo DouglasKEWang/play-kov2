@@ -13,10 +13,11 @@ except ImportError:  # Keep the CLI help and offline checks usable on a minimal 
     TclError = RuntimeError
 
 if __package__:
-    from . import replay
+    from . import replay, weapon_data
     from .pgm import PGM, SIZE, KEYS, keymask
 else:
     import replay
+    import weapon_data
     from pgm import PGM, SIZE, KEYS, keymask
 
 
@@ -34,9 +35,8 @@ ITEMS = {
     "0x022A": "金珠", replay.FIRE: "火焰弹", replay.SMOKE: "烟雾弹", "0x022D": "铁莲花",
     "0x022E": "程昱", replay.RECRUIT: "夏侯惇", "0x0231": "徐晃", "0x0232": "许褚",
     "0x0233": "张郃", "0x0234": "牛金", replay.SEAL: "将军印（曹仁）",
-    "0x0237": "吕布", "0x023F": "方天画戟",
-    "0x0242": "长枪", "0x0243": "红缨梨花枪", "0x0248": "长剑", "0x024C": "五火神焰扇",
-    "0x024D": "天罡劈水扇", "0x025C": "真方天画戟", "0x0261": "巫羽", "0x0262": "赤峰剑",
+    "0x0237": "吕布",
+    **{code: name for name, code in weapon_data.IDS.items()},
     "0x026C": "蚩尤战甲", "0x026D": "秦皇宝甲", "0x0279": "金丝战袍", "0x027A": "风神袍",
 }
 KEY_NAMES = ("投币", "开始", "↑", "↓", "←", "→", "A", "B", "C", "D")

@@ -221,6 +221,24 @@ static int defense(Byte* out, unsigned& len) {
     return 0;
 }
 
+// M204 initial and collectible weapons. The caller cannot choose addresses.
+static int weapon_factors(Byte* out, unsigned& len) {
+    if (!active || !out || SekGetActive()>0) return 1;
+    static const Byte keys[]={
+        0x3d,0x3e,0x3f,0x40,0x41,0x42,0x43,0x44,0x45,0x46,0x47,0x48,0x49,0x4a,0x4b,
+        0x4c,0x4d,0x4e,0x4f,0x50,0x51,0x52,0x53,0x54,0x55,0x59,0x5c,0x5d,0x61,0x62
+    };
+    const bool detached=SekGetActive()<0;
+    if (detached) SekOpen(0);
+    len=0;
+    for (Byte id:keys) {
+        out[len++]=id;
+        out[len++]=SekReadByte(0x2162ac+id);
+    }
+    if (detached) SekClose();
+    return 0;
+}
+
 // Only load snapshots created here, with the exact same driver, core and process.
 static int save_slot(unsigned id) {
     if (!active||id>=32) return 1;
@@ -318,6 +336,7 @@ int main() {
             case 6: rc=diagnostics(cmd[1]);break;
             case 20: n=12*7*sizeof(unsigned);rc=combat(buf.data(),n);break;
             case 21: rc=defense(buf.data(),n);break;
+            case 22: rc=weapon_factors(buf.data(),n);break;
             default: rc=99;
         }
         if (!result(rc,buf.data(),n)) break;

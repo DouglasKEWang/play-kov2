@@ -209,6 +209,20 @@ class PGM:
             raise
         return defense.decode(raw)
 
+    def weapon_factors(self):
+        """Read fixed M204 weapon factors only. No frame or game inputs consumed."""
+        if __package__:
+            from . import weapon_data
+        else:
+            import weapon_data
+        try:
+            raw = self._command(22, expected=weapon_data.SIZE)
+        except RuntimeError as exc:
+            if "command failed with code 99" in str(exc):
+                raise RuntimeError("Rebuild the v007 host with build.py to use weapon_factors()") from exc
+            raise
+        return weapon_data.decode(raw)
+
     def png(self):
         return png(self.screen())
 
