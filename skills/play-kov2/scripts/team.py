@@ -6,6 +6,7 @@ import unicodedata
 from typing import NamedTuple
 
 import allies
+import armor_plan
 import equipment
 from supplies import ALIASES as SUPPLY_NAMES, ITEMS as SUPPLY_ITEMS, plan_supplies
 
@@ -150,7 +151,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
               end=None, halberd_seat=None, seats=None, stock=(), fire_target=4,
               gear=(), needs=(), ground=(), space=(), handoff=False, *,
               seals=(), seal_drops=(), scores=(), focus=None, gauges=(), water_given=False,
-              sixth=None, refill=None, tablets=None):
+              sixth=None, refill=None, tablets=None, against=None, threat=None, hp=()):
     if sixth not in (None, 'raft', 'cave'):
         raise ValueError('第六章选 raft 下桥，或 cave 走火焰洞')
     if not (1 <= len(team) <= 4):
@@ -180,7 +181,8 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
                                       or bases[seats.index(halberd_seat)] not in SHARED):
         raise ValueError("用戟席位须对应在队的关羽、张飞或赵云一系")
     kit = equipment.evaluate(team, seats, bases, OWNER, normalize, gear, needs, ground, halberd_seat,
-                             space=space, goals=goals, handoff=handoff)
+                             space=space, goals=goals, handoff=handoff,
+                             against=against, threat=threat, hp=hp)
     current = {row["seat"]: row for row in kit["roster"]}
     # A named goal means one copy for the team. Respect a named halberd user.
     # Ground items are pending, never proof of a pickup.
@@ -372,7 +374,7 @@ def human(result):
     lines = [result["mode"] + "　候选路线，掉落看本局结果",
              "　".join(f"{i}P {who}" for i, who in zip(result["seats"], result["team"])),
              " → ".join(result["route"])]
-    if len(result["team"]) >= 3 or result["equipment"]["floor"] or any(
+    if len(result["team"]) >= 3 or result["equipment"]["floor"] or result["equipment"]["armor_profile"] or any(
             row["armor"] != "未知" or row["weapon"] != "未知" or row["needs"] or row["free_slots"] is not None for row in result["equipment"]["roster"]):
         lines.extend(equipment.describe(result["equipment"]))
     for entry in result["missed"]:
@@ -432,6 +434,9 @@ def main():
     parser.add_argument("--focus", choices=allies.GOALS, help="本轮降将用途，冲真吕布且缺分时默认刷分")
     parser.add_argument("--score", nargs="+", default=[], help="各席总分，如 1:21229900 2:14310900")
     parser.add_argument("--handoff", action="store_true", help="安全时比较主动转甲。要看到防具名才按 B+C")
+    parser.add_argument("--against", choices=tuple(armor_plan.defense.FOES.values()), help="来袭者，如黄盖或木人")
+    parser.add_argument("--threat", choices=tuple(armor_plan.THREATS), help="下一段实际威胁，如火、爆、木化")
+    parser.add_argument("--hp", nargs="+", default=[], help="各席实血，如 1:42 2:85。不确定时全部省略")
     parser.add_argument("--ground", nargs="+", default=[], help="已出现的装备，每件报一次，含重名掉落")
     parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:子龙朱雀 3:跳跃 4:保甲")
     parser.add_argument("--want", nargs="+", default=[], help="按优先级从高到低列出武器和支线目标")
@@ -464,7 +469,8 @@ def main():
                            args.fire_target, args.gear, args.need, args.ground, args.space, args.handoff,
                            seals=args.seal, seal_drops=args.seal_drop, scores=args.score, focus=args.focus,
                            gauges=args.gauge, water_given=args.water_given,
-                           sixth=args.sixth, refill=args.refill, tablets=args.tablets)
+                           sixth=args.sixth, refill=args.refill, tablets=args.tablets,
+                           against=args.against, threat=args.threat, hp=args.hp)
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else human(result))

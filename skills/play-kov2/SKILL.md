@@ -35,7 +35,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 按 Boss 换属性，查孟优、沙摩柯、黄盖、木人和真吕布 | [冰、火、雷、爆与同帧实血](references/elements.md) |
 | 选择手持、神器、兵书、控场和补伤 | [装备怎么用，风神袍步距和子龙朱雀期间插招](references/usage.md) |
-| 全队比较穿戴、接甲、保武器、背包腾格 | [剧情十八件防具](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [火攻和爆炸分别换什么甲](scripts/fbarr/FIRE-ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
+| 全队比较穿戴、接甲、保武器、背包腾格 | [护甲强弱与十八人适配](references/armor.md) · [各关取甲](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [火攻和爆炸分别换什么甲](scripts/fbarr/FIRE-ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
 | 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) · [降将接力](references/combos-allies.md) |
 | 找神龙古水、气不够、给张郃交水、连战留气 | [神龙古水七处来源](references/water.md) · [自饮对照](scripts/fbarr/ZHANGHE.md) |
 | 分配军令状、借还灰令 | [同局五、六、七将对照](scripts/fbarr/SEVEN.md) · [八阵图接许褚泰山压顶、再补七将](scripts/fbarr/AXU.md) · [火焰洞取木牛，靠车回血补气](scripts/fbarr/WOOD.md) · [组队试算](references/allies.md) |
@@ -76,7 +76,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 3. **原版** 先找对应版本的模拟器文件夹，`kov2106` 是 Rev 106，`kov2` 是此包的 Rev 100。原版投币后直接选将，隐藏指令、主将超杀末键和章节不同。原版没有血赵云。不得为换版本重置进行中的游戏。
 4. 测试包原始设置为 **1P 键盘、2P～4P 手柄 Joy 1～3**。1P 的上、下、左、右为 `W S A D`，街机 `A B C D` 为 `J K L ;`。街机 D 键是分号。2P～4P 的投币和开始仍可能响应键盘，不能据此推断能用键盘打。只有键盘权限时先查[多人配置](references/multiplayer.md)，核对真实映射、模拟器快捷键和同按。多人短动作由同一执行者合并，禁止互相松掉队友的按键。
 5. 用人名排定每处分工。例队为普通孔明、血赵云、黄忠、关羽。第一章留夏侯惇给关羽撞，第二章走上游拿弓，第三章先给血赵云拿枪再救少主取扇。决定第四章路线前查第五章会舍掉什么。遇到真人指定目标优先按其安排。
-6. **三四人每次先比较所有人**。报当前武器、背包备用、甲、空格、主力招式和下一处机关。用 [team.py](references/equipment.md) 的 `--gear`、`--space`、`--need`、`--ground` 比较，再给出逐人拾取顺序。任务物品与反伤、抗性等取舍要说明代价。换甲会掉旧甲，主动交甲要先 Start **看见防具名**再 B+C，错按会丢整叠普通物品。
+6. **三四人每次先比较所有人**。报当前武器、背包备用、甲、空格、主力招式和下一处机关。用 [team.py](references/equipment.md) 的 `--gear`、`--space`、`--need`、`--ground` 比较，再给出逐人拾取顺序。分甲时加 `--against` 指来袭者、`--threat` 指下一招。能读全队实血才加 `--hp`。取矛要保踏云天衣，刷分、招降和控尾刀要避反刃甲。黄盖火攻用防火甲，别只看蛮王藤甲的面板。换甲会掉旧甲，主动交甲要先 Start **看见防具名**再 B+C，错按会丢整叠普通物品。
 
 ## 开局盯住这几帧
 

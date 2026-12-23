@@ -1,6 +1,6 @@
 # 群雄争霸 204 · 战斗基础
 
-[返回入口](../SKILL.md) · [桌面控制与校准](desktop.md) · [逐章攻略](routes.md) · [十八将练习](master.md)
+[返回入口](../SKILL.md) · [桌面控制与校准](desktop.md) · [逐章攻略](routes.md) · [十八将练习](master.md) · [受击与护甲取舍](armor.md)
 
 ## 先看脚下，再看刀尖
 

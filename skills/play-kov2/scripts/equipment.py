@@ -2,20 +2,13 @@
 from functools import lru_cache
 from unicodedata import normalize as nf
 
-# 百分数来自 references/equipment.md 的两份属性表，只作比较，不能代入伤害公式。
-ARMOR = {
-    "无甲": (0, ()), "太平道袍": (9, ("防毒",)), "青铜甲": (10, ("防偷",)),
-    "锁子甲": (12, ("防火",)), "明光铠": (14, ("防火",)), "黄袍": (4, ("集气",)),
-    "踏云天衣": (9, ("防雷", "跳跃")), "反刃甲": (9, ("反伤",)),
-    "天师道袍": (12, ("防雷", "防爆", "防偷")), "霸王战甲": (14, ("防火", "防晕")),
-    "于吉仙衣": (14, ("防火", "防晕")), "鱼鳞宝衣": (15, ("防木化", "防混乱")),
-    "张鲁战袍": (17, ("防火", "防毒")), "风神袍": (7, ("加速",)),
-    "秦皇宝甲": (15, ("防冰",)), "鹤羽宝衣": (15, ("防晕", "防爆")),
-    "金丝战袍": (6, ("抗打断",)), "蚩尤战甲": (12, ("防木化", "防混乱")),
-    "蛮王藤甲": (20, ("防冰", "防雷")),
-}
+import armor_plan
+
+# 与实测系数保持同一来源。沿用旧输出的整数百分数显示，不直接当成扣血值。
+ARMOR = {"无甲": (0, ()), **{a["name"]: ((64-a["factor64"])*100//64, a["protections"] + a["utility"])
+                        for a in armor_plan.ROWS}}
 TAGS = {tag for _, tags in ARMOR.values() for tag in tags}
-REQUESTS = TAGS | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
+REQUESTS = TAGS | armor_plan.PREVENT | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
 UNGRADED = "未知"
 HALBERDS = {"方天画戟", "真方天画戟"}
 BASE_WEAPONS = {"长剑": ("孔明",), "长枪": ("赵云",)}
@@ -67,7 +60,7 @@ ARMOR_USE = {
     "鹤羽宝衣": "炸弹、眩晕威胁前交给开路者，队友别一起站爆点",
     "金丝战袍": "出招不易被打断，仍会扣血。留给需要站稳完成动作的队友",
     "蚩尤战甲": "对付木化和混乱，过火洞要另找防火装",
-    "蛮王藤甲": "防冰雷，古墓诱雷优先。原防火甲先交给队友",
+    "蛮王藤甲": "防冰雷但不防火，迎黄盖火攻先找张鲁战袍或锁子甲。没有防火甲就躲开火线",
 }
 
 
@@ -78,7 +71,7 @@ def _seat(row, n, seats):
     return int(parts[0]), parts[1:]
 
 
-def inventory(names, seats, bases, owners, normal, gear, needs, ground):
+def inventory(names, seats, bases, owners, normal, gear, needs, ground, *, ranked=False):
     current = {s: (UNGRADED, UNGRADED) for s in seats}
     targets = {s: set() for s in seats}
     seen = set()
@@ -117,18 +110,23 @@ def inventory(names, seats, bases, owners, normal, gear, needs, ground):
     for x in floor:
         if (x not in ARMOR or x == "无甲") and x not in owners:
             raise ValueError("未知地上装备 " + x + "。只填已确认的掉落")
-    if len(floor) > 8:
+    if ranked:
+        if sum(x in ARMOR for x in floor) > 18 or sum(x in owners for x in floor) > 8:
+            raise ValueError("一次最多比较十八件地面甲、八件武器")
+    elif len(floor) > 8:
         raise ValueError("每次最多比较八件眼前掉落，移动后重新核对")
     return current, targets, floor
 
 
-def _armor_plan(seats, current, needs, floor):
+def _armor_plan(seats, current, needs, floor, profile=None):
     """每件先在地上才能拿。换下的旧甲可由下一人拿，避免凭空轮换。"""
     initial = tuple(current[s][1] for s in seats)
     pool = tuple(sorted(x for x in floor if x in ARMOR))
     prefs = [needs[s] & TAGS for s in seats]
 
     def value(worn):
+        if profile:
+            return profile.rank(worn, initial)
         table = [ARMOR[x] for x in worn]
         wins = [prefs[i].intersection(tags) for i, (_, tags) in enumerate(table)]
         jump = sum("跳跃" in w for w in wins)
@@ -145,12 +143,14 @@ def _armor_plan(seats, current, needs, floor):
             if (touched & (1 << i)) or "保甲" in needs[seat]:
                 continue
             for item in sorted(set(free)):
-                if item == old:
+                if item == old or (profile and seat in profile.avoid and item == "反刃甲"):
                     continue
                 # Do not sacrifice a declared task or lower defense for an unrelated stat.
                 old_tags = prefs[i].intersection(ARMOR[old][1])
                 new_tags = prefs[i].intersection(ARMOR[item][1])
-                if not old_tags <= new_tags or (old_tags == new_tags and ARMOR[item][0] <= ARMOR[old][0]):
+                special = profile and profile.useful_change(seat, old, item)
+                if not old_tags <= new_tags or (old_tags == new_tags and not special
+                                                and ARMOR[item][0] <= ARMOR[old][0]):
                     continue
                 remaining = list(free)
                 remaining.remove(item)
@@ -163,6 +163,7 @@ def _armor_plan(seats, current, needs, floor):
         return best
 
     _, final, left, path = choose(initial, pool, 0)
+    choose.cache_clear()
     moves = [dict(seat=s, take=x, release=None if old == "无甲" else old,
                   change=ARMOR[x][0] - ARMOR[old][0],
                   gain=sorted(set(ARMOR[x][1]) - set(ARMOR[old][1])),
@@ -171,13 +172,15 @@ def _armor_plan(seats, current, needs, floor):
     return dict(zip(seats, final)), moves, list(left)
 
 
-def _relay_plan(seats, current, needs, floor, baseline):
+def _relay_plan(seats, current, needs, floor, baseline, profile=None):
     """Try one confirmed Start + B+C handoff, then replan the whole pickup chain."""
     original = tuple(current[s][1] for s in seats)
 
     def rank(plan):
         final, moves, _ = plan
         worn = tuple(final[s] for s in seats)
+        if profile:
+            return profile.rank(worn, original) + (-sum(bool(m.get("drop_only")) for m in moves), -len(moves))
         table = [ARMOR[x] for x in worn]
         wins = [needs[s] & set(ARMOR[final[s]][1]) for s in seats]
         return (sum("跳跃" in w for w in wins), sum(map(len, wins)), sum(bool(w) for w in wins),
@@ -195,7 +198,7 @@ def _relay_plan(seats, current, needs, floor, baseline):
         if needs[seat] & set(ARMOR[armor][1]):
             continue
         interim = {**current, seat: (held, "无甲")}
-        final, picks, remaining = _armor_plan(seats, interim, needs, floor + [armor])
+        final, picks, remaining = _armor_plan(seats, interim, needs, floor + [armor], profile)
         if final[seat] == armor or not any(m["seat"] != seat and m["take"] == armor for m in picks):
             continue
         send = dict(seat=seat, take=None, release=armor, change=-ARMOR[armor][0],
@@ -270,9 +273,26 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
 
 
 def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=(), halberd_seat=None,
-             space=(), goals=(), handoff=False):
+             space=(), goals=(), handoff=False, *, against=None, threat=None, hp=()):
     names, bases = dict(zip(seats, team)), dict(zip(seats, families))
-    current, wants, floor = inventory(names, seats, bases, owners, normal, gear, needs, ground)
+    ranked = bool(against or threat or hp)
+    current, wants, floor = inventory(names, seats, bases, owners, normal, gear, needs, ground, ranked=ranked)
+    life = {}
+    for row in hp:
+        seat, (value,) = _seat(row, 2, seats)
+        if (seat in life or not value.isascii() or not value.isdecimal() or len(value) > 3
+                or not 1 <= int(value) <= 128):
+            raise ValueError("每席只报一次 1 到 128 的当前实血，已退场的席位不要参与分配")
+        life[seat] = int(value)
+    if ("丈八蛇矛" in goals and "丈八蛇矛" not in floor
+            and all(weapon != "丈八蛇矛" for weapon, _ in current.values())):
+        # One declared weapon goal. If multiple relatives are present, choose a seat explicitly.
+        flying = [s for s in seats if bases[s] == "张飞"]
+        if len(flying) == 1:
+            wants[flying[0]].add("跳跃")
+    profile = None
+    if ranked or any(tags & armor_plan.PREVENT for tags in wants.values()):
+        profile = armor_plan.Profile(seats, names, wants, against, threat or "普通", life)
     vacancies = dict.fromkeys(seats)
     for row in space:
         seat, (count,) = _seat(row, 2, seats)
@@ -289,9 +309,9 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
     final = {s: current[s][1] for s in seats}
     moves, left, weapons = [], [], []
     if armor_ready:
-        plan = _armor_plan(seats, current, wants, floor)
+        plan = _armor_plan(seats, current, wants, floor, profile)
         if handoff:
-            plan = _relay_plan(seats, current, wants, floor, plan)
+            plan = _relay_plan(seats, current, wants, floor, plan, profile)
         final, moves, left = plan
     if weapon_ready:
         weapons = _weapons(names, seats, bases, owners, current, wants, floor, halberd_seat, vacancies, goals)
@@ -309,13 +329,20 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
                            weapon_use=PROFILES.get(old), armor_use=ARMOR_USE.get(armor),
                            planned_armor_use=ARMOR_USE.get(final[s]),
                            planned_armor=final[s], planned_defense=ARMOR.get(final[s], (None,))[0]))
+    if profile:
+        for row in roster:
+            row.update(profile.data[row["seat"]])
+            row["planned_factor64"] = armor_plan.FACTORS.get(row["planned_armor"])
+        analysis = profile.explain(final)
+        warnings.extend(analysis["flags"])
     if any(m.get("drop_only") for m in moves):
         warnings.append("只在安全位置转甲。Start 看到防具名再按 B+C。未显示甲时会丢普通物品，可能一整叠。")
     if moves:
         warnings.append("每次只让收件人点 A。旧甲落地先核名称，再让下一人接。地上不符立即重算。")
     if weapons:
         warnings.append("武器先进普通背包，C 选中并收盘，D 切换。核对招式和容量，别覆盖神龙古水或任务物品。")
-    return dict(roster=roster, floor=floor, armor_ready=armor_ready, weapon_ready=weapon_ready,
+    return dict(roster=roster, floor=floor, armor_profile=analysis if profile else None,
+                armor_ready=armor_ready, weapon_ready=weapon_ready,
                 armor_moves=moves, weapon_moves=weapons, remaining_armor=left, warnings=warnings)
 
 
@@ -323,9 +350,17 @@ def describe(plan):
     def show(a):
         return a if a not in ARMOR else f"{a}（{ARMOR[a][0]}%）"
 
-    out = ["当前穿戴与实际掉落。防御数字来自攻略，属性和任务也会影响取舍。"]
+    out = ["当前穿戴与实际掉落。百分数按基础防具因子取整，每招还受属性和取整影响。"]
+    if plan.get("armor_profile"):
+        out.extend(armor_plan.report(plan["armor_profile"]))
     for row in plan["roster"]:
         line = f'{row["seat"]}P {row["player"]}　{row["weapon"]}　{show(row["armor"])}'
+        if "incoming64" in row:
+            line += f'　来袭系数 {row["incoming64"]}'
+            if row["element64"] is not None:
+                line += f'　属性系数 {row["element64"]}'
+            if row["hp"] is not None:
+                line += f'　实血 {row["hp"]}'
         if row["free_slots"] is not None:
             line += f'　背包空 {row["free_slots"]} 格'
         if row["needs"]:

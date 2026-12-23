@@ -9,6 +9,7 @@ import kov2
 import team
 import test_allies
 import test_equipment
+import test_armor_plan
 import test_supplies
 import test_nebula_probe
 import test_model_api
@@ -189,7 +190,8 @@ class TeamRoles(unittest.TestCase):
 
 
 def load_tests(loader, standard_tests, pattern):
-    for module in (test_allies, test_equipment, test_supplies, test_nebula_probe, test_model_api, test_play, test_api_play):
+    for module in (test_allies, test_equipment, test_armor_plan, test_supplies, test_nebula_probe,
+                   test_model_api, test_play, test_api_play):
         standard_tests.addTests(loader.loadTestsFromModule(module))
     return standard_tests
 

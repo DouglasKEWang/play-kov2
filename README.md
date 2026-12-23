@@ -6,9 +6,9 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　[C 模式双人试穿](skills/play-kov2/scripts/fbarr/ARMOR.md)完成 28 组单席、8 组双席对照。另手选黄盖和沙摩柯，核验[火攻与爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，穿蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
+**最近验证**　新增[十八件护甲、十八名武将的取舍](skills/play-kov2/references/armor.md)。已核对 21 种攻击来源，完成 [C 模式 36 组换甲](skills/play-kov2/scripts/fbarr/ARMOR.md)和[火攻、爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
 
-**接下来**　按角色、前后排、残血和取武器任务整理全队分甲，随后补齐吴线城后第六章回放。
+**接下来**　补齐吴线城后第六章回放，核对武器选择、玄武神器加分和双首领结算。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
@@ -130,6 +130,7 @@ python -B skills/play-kov2/scripts/selftest.py
 | 选人和同按 | [孔明与血赵云](skills/play-kov2/references/duo-204.md)开出十八人，2P 普攻、跳跃与待机分开验证。[三人和四人](skills/play-kov2/scripts/fbarr/PARTY.md)各席独立输入。实体键盘仍需本人测漏键。 |
 | 边打边分道具 | [两至四人接敌练习](skills/play-kov2/scripts/fbarr/COACH.md)每四帧按现场位置分工，以背包确认第一处火焰弹。 |
 | 走位和连段 | [十八将开场对照](skills/play-kov2/scripts/fbarr/PRACTICE.md)共 54 组。[曹仁战接力](skills/play-kov2/references/scoring.md)比较猛龙出闸末段补 A、落雷术和八阵图接子龙朱雀。 |
+| 按对手分护甲 | [分甲示例](skills/play-kov2/references/armor.md)用 `team.py --against 黄盖 --threat 火` 配合 `--team`、`--gear`、`--ground` 和 `--hp`。先保取矛、控血等任务，再比较全部席位的防护和换手顺序。 |
 | 背包与分装 | [首章与第二章回放](skills/play-kov2/scripts/fbarr/REPLAY.md)核对四次火焰弹投掷、首领和破闸。[三人转甲](skills/play-kov2/scripts/fbarr/BRONZE.md)演示选错装备栏会丢掉整叠物品。 |
 | 第三章 | [取枪、救阿斗和井内四箱](skills/play-kov2/scripts/fbarr/LONGBAN.md)同局拿到红缨梨花枪、五火神焰扇、反刃甲。[张郃战](skills/play-kov2/scripts/fbarr/ZHANGHE.md)取得真方天画戟和张郃令。[孟获与赛马](skills/play-kov2/scripts/fbarr/MENGHUO.md)接到第四章。 |
 | 第四章 | [魏船地下室](skills/play-kov2/scripts/fbarr/WEI.md)验证铁环、灯序、满包取物和左侧出口，附两次跳打的对照。[招降牛金](skills/play-kov2/scripts/fbarr/NIUJIN.md)实测两席轮换曹仁和张郃，保住七星灯。 |
