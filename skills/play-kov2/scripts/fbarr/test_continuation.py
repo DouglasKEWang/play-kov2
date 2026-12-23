@@ -17,6 +17,7 @@ if __package__:
     from . import grotto, sanctum
     from . import lubu, den, twin
     from . import medal, duel
+    from . import sunrise, windcoat, wuhall
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -32,6 +33,7 @@ else:
     import grotto, sanctum
     import lubu, den, twin
     import medal, duel
+    import sunrise, windcoat, wuhall
     from test_niujin import expand
 
 zh = continuation.zh
@@ -42,6 +44,9 @@ def variants(mod):
 
 
 CASES = (
+    (sunrise, 0x1f40abce, "a7fee340a33be5230de6edd8d3cbc28138e75ff3e145ed90d03edb059b680be6"),
+    (windcoat, 0xc8253a9b, "0df73da49006321501c8594221272f0126459956123f59a57f447a4e5c049333"),
+    (wuhall, 0x2e7b3742, "786b8eeebae5fbc54a31b25936e2a8186799eeb1a358f13723235419e01a7705"),
     (medal, 0xae5b12ba, "958ba22555b4328c60b1c451b338b412237b39f99c5eed2a0d7f76ba38f7d52b"),
     (duel, 0xa078aef, "56529cbab76f22e13bcf8e08f95f6f300a1fac8b7084bcfc793029fff8becd3e"),
     (lubu, 0x25790182, "e18cea5fe790736ea79969142fca9fb234addf37ed0c83f2df1303253ad5e314"),
@@ -716,6 +721,73 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(p(170924)["score"], (201487500, 82493400))
         self.assertEqual(p(170924)["team_score"] - p(170923)["team_score"], 68619600)
         self.assertEqual(p(171081)["team_score"], 283980900)
+
+    def test_wu_gate_corner_and_gray_seal(self):
+        p = lambda n: sunrise.CHECKS[n].fields
+        self.assertEqual(p(119349)["hp"], (60, 71))
+        for k, rest in (("stand", 48), ("run", 35)):
+            end = sunrise.TRIALS[119127][k][2][119349].fields
+            self.assertEqual((end["hp"], end["boss"]), ((rest, 71), p(119349)["boss"]))
+        self.assertEqual((p(120577)["selected2"], p(120944)["weapon2"]), ("0x025C", "0x025C"))
+        self.assertEqual(p(123325)["spent1"], ((3, "0x0233"), (8, "0x023A")))
+        self.assertEqual(p(123413)["caoren"], (1, 0))
+        self.assertEqual(p(123687)["caoren"], (0, 1))
+        other = sunrise.TRIALS[122948]["loan"][2][123556].fields
+        self.assertEqual((other["caoren"], other["spent2"]), ((0, 0), ((1, "0x023A"),)))
+        self.assertEqual(p(sunrise.END)["team_score"], 69729300)
+        self.assertEqual(p(sunrise.END)["armor"], ("0x026B", "0x026D"))
+
+    def test_wind_robe_needs_each_collision(self):
+        main = expand(windcoat.read_inputs())
+        for n, key, first, seat in ((115139, "one", 115293, 1), (115610, "two", 115637, 0),
+                                    (115610, "three", 115679, 1)):
+            rows, _, marks = windcoat.TRIALS[n][key]
+            alt = expand(rows)
+            expected = list(main[n - windcoat.START:115725 - windcoat.START])
+            for i in range(first - n, first - n + 4):
+                masks = list(expected[i])
+                self.assertTrue(masks[seat] & 64)
+                masks[seat] &= ~64
+                expected[i] = tuple(masks)
+            self.assertEqual(alt, expected)
+            self.assertIsNone(marks[115725].fields["armor_drop"])
+        self.assertEqual(windcoat.CHECKS[115725].fields["armor_drop"], "0x027A")
+        self.assertEqual(windcoat.CHECKS[115841].fields["armor_drop"], "0x0277")
+        self.assertEqual(windcoat.CHECKS[115873].fields["water"], (0, 1))
+
+    def test_wind_robe_movement_is_measured_in_fixed_intervals(self):
+        trials = windcoat.TRIALS[115814]
+        a, b = (expand(trials[k][0]) for k in ("wind", "blade"))
+        self.assertEqual([(i, y[1] ^ x[1]) for i, (x, y) in enumerate(zip(a, b), 115814) if x != y],
+                         [(i, 64) for i in range(115829, 115833)])
+        for k, speed in (("wind", 4), ("blade", 3)):
+            pts = trials[k][2]
+            self.assertEqual(pts[115875].fields["pos2"], (149, 179))
+            for t in (115891, 115896, 115901):
+                x, y = pts[t].fields["pos2"]
+                self.assertEqual(pts[t+4].fields["pos2"], (x + 4 * speed, y))
+
+    def test_wu_water_and_cao_ren_handoff(self):
+        p = lambda f: wuhall.CHECKS[f].fields
+        for t, name in ((116978, "曹仁"), (132969, "曹仁")):
+            self.assertEqual((p(t)["form2"], p(t)["caoren"]), (name, (0, 1)))
+        self.assertTrue(p(121480)["can_drink"])
+        self.assertEqual((p(121513)["gauge"], p(121513)["water"]), ((0, 5), (0, 0)))
+        self.assertEqual((p(122153)["hp"], p(122153)["boss"]), ((48, 63), 159))
+        skip = wuhall.TRIALS[121433]["save"][2][122153].fields
+        self.assertEqual((skip["hp"], skip["boss"]), ((1, 9), 323))
+        self.assertEqual(p(130640)["hits"], (13,))
+        main = expand(wuhall.read_inputs())
+        for start, trial, first, mask in ((121433, "save", 121482, 512),
+                                          (138907, "keep", 138962, 384)):
+            alt = expand(wuhall.TRIALS[start][trial][0])
+            same = main[start - wuhall.START:start - wuhall.START + len(alt)]
+            self.assertEqual(alt, [(a, b & ~mask if first <= f < first + 4 else b)
+                                   for f, (a, b) in enumerate(same, start)])
+        self.assertEqual(p(139121)["caoren"], (1, 0))
+        self.assertEqual(p(139469)["caoren"], (0, 1))
+        self.assertEqual(p(wuhall.END)["armor"], ("0x026D", "0x027A"))
+        self.assertEqual(p(wuhall.END)["team_score"], 74016400)
 
 
 if __name__ == "__main__":

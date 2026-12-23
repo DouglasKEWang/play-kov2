@@ -6,17 +6,17 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　魏线江陵道已补到[真吕布结算](skills/play-kov2/scripts/fbarr/DUEL.md)，从曹操战后至片尾新增 110 处主线核对、65 处对照。已复演拾取和放弃再战金牌两种结果，修复徐晃仍有使用次数时的出战识别。
+**最近验证**　吴线两种走法都能复演到第六章入口。正门新增[撤离右下角与战后换甲](skills/play-kov2/scripts/fbarr/SUNRISE.md)，城后新增[三撞取风神袍](skills/play-kov2/scripts/fbarr/WINDCOAT.md)和[黄盖、孙权](skills/play-kov2/scripts/fbarr/WUHALL.md)。主段新增 125 处核对，15 组对照共 38 处。
 
-**接下来**　发布吴线正门的孙权战收尾，再补城后黄盖、孙权和第六章结算。
+**接下来**　整理城后的第六章回放，核对武器取舍、玄武神器加分与双首领结算。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
 | **魏线主线 · 北彝陵** | 收服吕布，孙权与曹操已击败 | **294,545,400** | [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
 | 魏线 · 江陵道 | 绕开古墓吕布，拾再战金牌，真吕布已击败 | 283,980,900 | [真吕布与结算](skills/play-kov2/scripts/fbarr/DUEL.md) |
 | 魏线 · 普通结局 | 孙权与曹操已击败 | 134,085,300 | [第六章结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [吕蒙战后](skills/play-kov2/scripts/fbarr/LUMENG.md) |
-| 吴线 · 南郡正门 | 孙权已击败，进入第六章 | 69,729,300（入场） | [孙权战 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md) |
+| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [城后第六章入口](skills/play-kov2/scripts/fbarr/WUHALL.md) |
+| 吴线 · 南郡正门 | 孙权已击败，进入第六章 | 69,729,300（入场） | [正门第六章入口](skills/play-kov2/scripts/fbarr/SUNRISE.md) |
 | 魏线 · 徐晃 214 连 | 已招降徐晃，停在第五章分路 | 380,540,500（分路） | [收将和换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md) |
 
 最后两行记录的是中途分数。主线走[徐晃 113 连](skills/play-kov2/scripts/fbarr/CORNER.md)，[214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)是另一次尝试。各行独立计分，互斥路线的装备和降将不能合并。公开回放由按键和检查点组成，实战需要自行准备游戏、BIOS 和本机程序。
@@ -74,8 +74,12 @@ flowchart TD
 | 想看哪条线 | 可直接复演的片段 |
 |---|---|
 | 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [白牌补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) → [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md) → [双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md) → [仙鹤指路](skills/play-kov2/scripts/fbarr/SANCTUM.md) → [收吕布或拿武器](skills/play-kov2/scripts/fbarr/LUBU.md) → [古墓撤离](skills/play-kov2/scripts/fbarr/DEN.md) → [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md)，或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) → [两次借将](skills/play-kov2/scripts/fbarr/MEDAL.md) → [再战金牌与真吕布](skills/play-kov2/scripts/fbarr/DUEL.md) |
-| 吴船与南郡 | [取赤峰剑](skills/play-kov2/scripts/fbarr/WU.md) → [正门取天罡劈水扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
+| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md) |
+| 北彝陵 · 第五章 | [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) → [救程昱](skills/play-kov2/scripts/fbarr/GOLDEN.md) → [军令状补七将](skills/play-kov2/scripts/fbarr/SEVEN.md) |
+| 北彝陵 · 第六章 | [八阵图接许褚](skills/play-kov2/scripts/fbarr/AXU.md) → [火焰洞木牛](skills/play-kov2/scripts/fbarr/WOOD.md) → [许褚 9 连](skills/play-kov2/scripts/fbarr/HAMMER.md) → [双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md) → [仙鹤指路](skills/play-kov2/scripts/fbarr/SANCTUM.md) → [收吕布或拿武器](skills/play-kov2/scripts/fbarr/LUBU.md) → [古墓撤离](skills/play-kov2/scripts/fbarr/DEN.md) → [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
+| 江陵道 · 真吕布 | [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) → [两次借将](skills/play-kov2/scripts/fbarr/MEDAL.md) → [再战金牌与真吕布](skills/play-kov2/scripts/fbarr/DUEL.md) |
+| 吴线 · 正门 | [取赤峰剑](skills/play-kov2/scripts/fbarr/WU.md) → [正门取天罡劈水扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [撤离与换甲](skills/play-kov2/scripts/fbarr/SUNRISE.md)。另练[子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md) |
+| 吴线 · 城后 | [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) → [冲撞取风神袍](skills/play-kov2/scripts/fbarr/WINDCOAT.md) → [黄盖与孙权](skills/play-kov2/scripts/fbarr/WUHALL.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [神龙古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 
 按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。

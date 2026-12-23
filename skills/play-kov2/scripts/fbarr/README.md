@@ -91,8 +91,11 @@ python -B elements.py "$roms" --compare
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江神龙古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
 | [吴船赤峰剑](WU.md) → [南郡正门取天罡劈水扇](ICE.md) → [孙权战三武器插招](SUN.md) | `python -B sun.py "$roms" --compare` |
+| [正门撤出右下角、真方天画戟与换甲](SUNRISE.md) | `python -B sunrise.py "$roms" --compare` |
 | [孙权 · 漏 A 的对照与子龙朱雀接大鹏展翅 14 连](PHOENIX.md) | `python -B phoenix.py "$roms" --compare` |
 | [南郡城后吕蒙、借还和补气](LUMENG.md) | `python -B lumeng.py "$roms" --compare` |
+| [长廊冲撞取风神袍与步速](WINDCOAT.md) | `python -B windcoat.py "$roms" --compare` |
+| [城后黄盖、孙权、神龙古水和两次借曹仁](WUHALL.md) | `python -B wuhall.py "$roms" --compare` |
 
 ## 让 AI 接手
 

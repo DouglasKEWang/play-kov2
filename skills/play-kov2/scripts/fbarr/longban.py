@@ -27,7 +27,8 @@ LIGHT, CHAIN, BLADE = "0x026B", "0x026A", "0x0277"
 ARMOR = (LIGHT, CHAIN)
 EQUIPPED = (LIGHT, BLADE)
 ARMOR_NAMES = {LIGHT: "明光铠", CHAIN: "锁子甲", BLADE: "反刃甲", "0x026C": "蚩尤战甲",
-               "0x0275": "张鲁战袍", "0x0279": "金丝战袍"}
+               "0x0269": "青铜甲", "0x026D": "秦皇宝甲", "0x026F": "蛮王藤甲",
+               "0x0275": "张鲁战袍", "0x0279": "金丝战袍", "0x027A": "风神袍"}
 NAMES = {PEAR: "红缨梨花枪", NORMAL: "长枪", LAMP: "七星灯", MILITIA: "民兵策",
          SWORD: "长剑", FAN: "五火神焰扇", BOOK: "吴子兵法"}
 
