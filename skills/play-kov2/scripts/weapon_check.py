@@ -54,6 +54,21 @@ def present(data):
         print("C 模式同系双打，两席依次拾取并确认各自入袋")
         for group in data["pairs"]:
             print("、".join(group["players"]), "逐件复测", "、".join(r["name"] for r in group["weapons"]))
+    if "twins" in data:
+        report = data["twins"]
+        print("周泰战，F98222 血赵云得分和周泰余血。续关换人只用于对照。")
+        for name, title in (("no_xuan", "未开玄武神器"), ("no_assist", "未接右+A"), ("both", "两者配合")):
+            case = report["score"][name]
+            print(title, "个人", case["points"], "本段增加", case["gain"], "周泰余血", case["hp"])
+        for frame in ("98169", "98170"):
+            case = report["score"][frame]
+            print("F" + frame, case["hits"], "HIT，个人", case["points"])
+        for row in report["partner"]:
+            print("、".join(row["team"]), row["score"],
+                  "有玄铁鸳鸯简" if "0x024B" in row["drops"] else "没有玄铁鸳鸯简")
+        print("普通马超持长剑时，零输入对照后段也掉了 8 血。看实际命中帧，勿把所有掉血算给玩家。")
+        for row in report["cases"]:
+            print_case(row)
     if "field" in data:
         print("N 模式，吴线和魏线。正门用续关测试两位黄忠。")
         for item in data["field"]["pickups"]:
@@ -76,6 +91,7 @@ def main(argv=None):
     source.add_argument("--archive", action="store_true", help="只读本地游戏包的武器表，不用模拟器或 BIOS")
     source.add_argument("--compare", action="store_true", help="独立开机，从 C 模式拾取开始测方向 B 和 A")
     source.add_argument("--pairs", action="store_true", help="C 模式九对同系队友，依次拾取重叠的武器")
+    source.add_argument("--twins", action="store_true", help="N 长回放。周泰战 126 连、招降和两位马超的玄铁鸳鸯简")
     source.add_argument("--field", action="store_true", help="N 长回放。赤峰剑、巫羽和两位黄忠的毒龙铁胎弓")
     source.add_argument("--bear", action="store_true", help="长回放。N 模式从开机至古墓，再测三件武器")
     parser.add_argument("--hero", choices=weapon_lab.CHARACTERS, help="只复演指定武将的 C 模式对照")
@@ -94,7 +110,7 @@ def main(argv=None):
             data = dict(source="中国版 204 本机游戏包，未启动游戏", weapons=rows(table["weapons"]))
         except play.ERRORS as exc:
             parser.error(str(exc))
-    elif args.read or args.compare or args.pairs or args.bear or args.field:
+    elif args.read or args.compare or args.pairs or args.bear or args.field or args.twins:
         try:
             folder, binary = play.paths(args.roms, args.exe)
             with pgm.PGM(folder, exe=binary, region=0) as g:
@@ -104,6 +120,9 @@ def main(argv=None):
                     data["challenge"] = weapon_lab.compare(g, hero)
                 if args.pairs:
                     data["pairs"] = weapon_lab.pairs(g)
+                if args.twins:
+                    from fbarr import zhou_lab
+                    data["twins"] = zhou_lab.compare(g)
                 if args.field:
                     from fbarr import field_lab
                     data["field"] = field_lab.compare(g)
@@ -115,7 +134,7 @@ def main(argv=None):
             parser.error(str(exc))
     else:
         if args.roms or args.exe:
-            parser.error("本机核对请加 --archive、--read、--compare、--pairs、--field 或 --bear")
+            parser.error("本机核对请加 --archive、--read、--compare、--pairs、--field、--twins 或 --bear")
         data = dict(source="中国版 204 离线参考，未启动游戏", weapons=rows(weapon_data.reference()))
     data["note"] = "名称和属性是注释。POWER 是相对 64 的面板值，向零取整。不要把系数直接乘到所有招式或一套连击上。"
     if args.json:
