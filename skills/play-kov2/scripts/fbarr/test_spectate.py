@@ -19,7 +19,7 @@ def game(frame=10600):
 
 class OfflineTest(unittest.TestCase):
     def test_inventory_does_not_label_an_artifact_as_an_attack(self):
-        self.assertEqual(s.ITEMS["0x0214"], "朱雀鼎")
+        self.assertEqual(s.ITEMS["0x0214"], "朱雀神器")
         self.assertNotIn("子龙朱雀", s.ITEMS.values())
 
     def test_picture_and_geometry(self):

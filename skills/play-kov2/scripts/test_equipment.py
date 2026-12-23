@@ -205,7 +205,7 @@ class Equipment(unittest.TestCase):
         self.assertEqual(plan["roster"][0]["needs"], ["八阵图"])
         self.assertEqual(plan["roster"][1]["needs"], ["子龙朱雀"])
         for word in ("朱雀", "朱雀鼎", "朱雀神器"):
-            with self.subTest(word=word), self.assertRaisesRegex(ValueError, "子龙朱雀.*朱雀鼎"):
+            with self.subTest(word=word), self.assertRaisesRegex(ValueError, "子龙朱雀.*朱雀神器"):
                 self.plan(needs=["2:" + word])
         with self.assertRaisesRegex(ValueError, "狂风术"):
             team.recommend(["赵云"], needs=["1:子龙朱雀"])

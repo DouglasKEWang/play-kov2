@@ -103,7 +103,7 @@ def inventory(names, seats, bases, owners, normal, gear, needs, ground):
     for row in needs:
         s, (tag,) = _seat(row, 2, seats)
         if tag in {"朱雀", "朱雀鼎", "朱雀神器"}:
-            raise ValueError(f"{s}P 配装招式请写 {s}:子龙朱雀。朱雀鼎是背包道具，不能用于 --need")
+            raise ValueError(f"{s}P 配装招式请写 {s}:子龙朱雀。朱雀神器是背包道具，不能用于 --need")
         if tag == "八阵":
             tag = "八阵图"
         if tag not in REQUESTS:
