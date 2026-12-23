@@ -45,6 +45,8 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 ## 跨模型使用
 
+只有模型 API 时，在本目录运行 `python -B scripts/api_test.py` 离线预览，`--show-prompt` 查看完整内容。经用户同意后加 `--send` 做一次 12 题对比。支持 DeepSeek Flash、OpenAI、Gemini、Claude 和自选兼容服务。模型密钥留在本机。见[逐题取用攻略和本地评分](references/api.md)。
+
 把整个文件夹交给能读本地文件的模型。可以给它这条指令。
 
 > 先读 play-kov2/SKILL.md。目标是群雄争霸 204 的 N 模式。1P 真人用普通孔明，2P 交给你用血赵云。不要代按 1P。先检查两人的按键会不会冲突，列出前三章的武器分配，告诉我什么时候由我输入十八人指令。看到我的角色已选定、2P 确认可控后再操作。只汇报画面能确认的进度。

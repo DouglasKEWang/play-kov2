@@ -4,6 +4,8 @@
 
 **[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [Boss 属性与实血](skills/play-kov2/references/elements.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [神龙古水七处来源](skills/play-kov2/references/water.md)
 
+**[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。不需要游戏、模拟器或额外的实测目录。
+
 ## 实战进度
 
 **普通魏线已从开机复演到第六章结算，双人合计 134,085,300 分。** 徐晃战已实测 [214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)，队分 378,995,000，[收徐晃并换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md)后达到 380,540,500。高分通关练习从另一条 113 连收将路线继续。吴线第五章的正门和城后都已打过，孙权战目前验证到首轮补伤。

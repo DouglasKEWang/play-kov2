@@ -11,6 +11,7 @@ import test_allies
 import test_equipment
 import test_supplies
 import test_nebula_probe
+import test_model_api
 
 
 class Controls(unittest.TestCase):
@@ -186,7 +187,7 @@ class TeamRoles(unittest.TestCase):
 
 
 def load_tests(loader, standard_tests, pattern):
-    for module in (test_allies, test_equipment, test_supplies, test_nebula_probe):
+    for module in (test_allies, test_equipment, test_supplies, test_nebula_probe, test_model_api):
         standard_tests.addTests(loader.loadTestsFromModule(module))
     return standard_tests
 
