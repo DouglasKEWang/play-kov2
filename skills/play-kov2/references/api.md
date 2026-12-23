@@ -8,7 +8,13 @@
 
 ## 本地助手也能作答
 
-让助手在技能目录执行 `python -B scripts/api_test.py --show-prompt`，独立作答并将仅含 `answers` 的 JSON 存到新的本地 UTF-8 文件。接着用 `python -B scripts/api_test.py --grade 答案.json` 核对。也能通过标准输入把答案交给 `--grade -`。出题和评分的 `--case`、`--seed` 和 `--mode` 保持一致。评分不读取密钥，不联网。想验证实际按键时接着用[终端实战](local-agents.md)。
+让助手在技能目录执行 `python -B scripts/api_test.py --show-prompt`，独立作答并将仅含 `answers` 的 JSON 存到技能目录以外的新 UTF-8 文件。接着用 `python -B scripts/api_test.py --grade ../答案.json` 核对。也能通过标准输入把答案交给 `--grade -`。出题和评分的 `--case`、`--seed` 和 `--mode` 保持一致。评分不读取密钥，不联网。想验证实际按键时接着用[终端实战](local-agents.md)。
+
+## 比对不同助手的结果
+
+- 先比较 `skill_version`。这是本机文件通过完整性核对后的 12 位内容指纹。显示 `null` 可能是改过文件、混入个人笔记或缺少版本记录。用[更新检查](local-agents.md#更新技能)排查，不要覆盖自己写的内容。
+- 再比较 `prompt_id`。相同题目、模式和种子下，提示词 UTF-8 字节一致，这个值才应相同。技能其他部分更新时，题目可能仍相同。实战的提示词包含当时场面，`api_play.py` 预览时列出一次，实战记录中放进每一轮的 `turns`。
+- 两个标识只写本机报告，不拼进发给模型的提示词。版本一致只说明本机技能内容一致。请确保模型重新加载过文件和提示词。预览和本机评分都应有 `requests = 0`。标明模型、种子、模式和答题方式后再对比分数。
 
 ## 第一次试 DeepSeek Flash
 

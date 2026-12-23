@@ -10,7 +10,7 @@
 
 **装备读数**　[武器篇](skills/play-kov2/references/weapons.md)列出了 30 件武器的 POWER 与出招代价，[护甲篇](skills/play-kov2/references/armor.md)列出了 18 件防具的 DEFENSE。孙权拾盘龙三节棍显示 −18%，对同一个程昱四次 A 却从 4 击变成 8 击。22 件可拾取武器和 18 件防具都已逐件核对，表值换算与实机浮字 40/40 一致。可以[只读本机游戏包](skills/play-kov2/references/ram-204.md#读游戏包与拾取浮字)，也可核对拾取时的实时浮字。
 
-**最近验证**　[武器篇](skills/play-kov2/references/weapons.md)的 C 模式复演从开机跑完了 18 名武将、50 组手持。250 次方向 B 分别起手，232 次耗气、18 次未耗气。九对普通和隐藏武将另测了 16 种重叠武器，确认两人各能捡一件。血赵云的两把戟、红缨梨花枪在古墓选 A 后另测到 F189312。
+**C 模式与古墓**　[武器篇](skills/play-kov2/references/weapons.md)的 C 模式复演从开机跑完了 18 名武将、50 组手持。250 次方向 B 分别起手，232 次耗气、18 次未耗气。九对普通和隐藏武将另测了 16 种重叠武器，确认两人各能捡一件。血赵云的两把戟、红缨梨花枪在古墓选 A 后另测到 F189312。
 
 **多人分装**　[阵容规划器](skills/play-kov2/references/equipment.md)会把手持和地上武器分开。用 `--need 1:兽咬 2:独劈华山 3:天灯阵 4:子龙朱雀` 指定要保留的招式，分配时检查各自的普通 A、属性、方向 B 与背包空格。
 
@@ -21,6 +21,8 @@
 **周泰战 126 连**　[普通孔明换张郃，血赵云开玄武神器补击](skills/play-kov2/references/scoring.md#周泰战让血赵云先过五千万分)，血赵云在一帧内从 49,372,700 分到 51,423,100 分。[玄铁鸳鸯简](skills/play-kov2/references/weapons.md#吴线正门的玄铁鸳鸯简)另用续关换人核对。普通马超在场，高分血赵云收周泰也能出武器。用 `python -B scripts/weapon_check.py --twins` 从技能目录复演。
 
 **普通孔明与黄忠**　[甘宁和曹操的站 A 对照](skills/play-kov2/references/weapons.md#普通孔明面对甘宁和曹操先看能否连上)已加入 `weapon_check.py --field`。对甘宁，赤峰剑按三次 A 打出四击共 77，五火神焰扇扣 19。两位黄忠另有长弓和毒龙铁胎弓对照，猛黄忠要出独劈华山可换回长弓。
+
+**更新与复验**　594 项测试通过。两种安装方式都已在独立副本实测。其他助手拿到新版后，可以从[更新步骤](skills/play-kov2/references/local-agents.md#更新技能)核对本机内容，回报 `skill_version` 和 `prompt_id`。答题预览为零次外部请求，模型实答和实机通关分别验证。
 
 **接下来**　吴线正门主线停在第六章入口，仍需单独验证结局。周泰的收服条件暂按个人五千万分规划，本次只验证了过线后的成功样本。
 
@@ -45,7 +47,9 @@
 
 **[让 Codex、Claude Code、Antigravity 或 GitHub Copilot CLI 直接玩](skills/play-kov2/references/local-agents.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/play.py doctor`。可在本机新开 2～4 人练习，读局面、同时发各席按键、导出记录并从开机核对。实战用玩家自己准备的游戏和本机构建，无需额外模型密钥。
 
-**[已经安装，如何更新](skills/play-kov2/references/local-agents.md#更新技能)**　共用 Git 目录时，在干净的 `main` 上执行 `git pull --ff-only origin main`。独立副本在 `SKILL.md` 旁运行 `python -B scripts/update.py --check`，核对后用 `--apply` 备份并更新。用户改过的文件会保留。重新让助手读取技能后再开下一局。
+**[已经安装，如何更新](skills/play-kov2/references/local-agents.md#更新技能)**　共用 Git 目录时，在干净的 `main` 上执行 `git pull --ff-only origin main`。独立副本在 `SKILL.md` 旁运行 `python -B scripts/update.py --check`，核对后用 `--apply` 备份并更新。遇到本地改动会停下。更新后重新让助手读取技能，再开下一局。
+
+**怎样确认每个 AI 都拿到同一版**　在各自的技能目录运行 `python -B scripts/play.py doctor` 和 `python -B scripts/api_test.py`。两份报告的 `skill_version` 应与 `update.py --local` 的 12 位指纹相同。做相同题目的助手还可以比较 `prompt_id`。显示 `null` 时先检查目录，不要继续覆盖。没有游戏也能核对指纹和预览题目。
 
 ## 路线图
 
@@ -156,3 +160,17 @@ python -B skills/play-kov2/scripts/selftest.py
 | 降将取舍 | [十四种降将和特殊令的优先级](skills/play-kov2/references/allies.md)，按刷分、速杀、保命和后续招降分配。按实际席位记录剩余次数、空格和总分。 |
 
 其他分支见[路线攻略](skills/play-kov2/references/routes.md)和[录像笔记](skills/play-kov2/references/video-study.md)。另见[各角色连招](skills/play-kov2/references/master.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[可用接口](skills/play-kov2/references/observation.md)。
+
+## 维护者发布新版
+
+只更新自己的安装，请看[用户更新步骤](skills/play-kov2/references/local-agents.md#更新技能)。下面供修改仓库的人使用。版本记录覆盖 `skills/play-kov2`，单改仓库首页不会让已安装的技能显示有更新。
+
+1. 在仓库根目录核对 `git status --short`，只暂存要发布的文件。将私人笔记、截图、游戏文件和导出的按键记录留在技能目录外。
+2. 有技能改动时运行 `python -B tools/prepare_skill.py --write`。它将逐文件核对工作区和暂存区，内容一致才会更新 `assets/version.json`。用 `git add -- skills/play-kov2/assets/version.json` 暂存新指纹，再运行 `python -B tools/prepare_skill.py`。脚本本身不会暂存、提交、推送或连接网络。
+3. 核对 `git diff --cached --check`，运行下列测试并更新本页实战进度。发布后从独立目录运行 `python -B scripts/update.py --check --json`，用 `commit` 核对公开提交，`target` 核对内容指纹。
+
+```text
+python -B -m unittest discover -s tools -q
+python -B skills/play-kov2/scripts/selftest.py
+python -B -m unittest discover -s skills/play-kov2/scripts/fbarr -q
+```

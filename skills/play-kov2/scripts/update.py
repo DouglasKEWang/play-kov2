@@ -90,6 +90,15 @@ def local(root):
     return result
 
 
+def verified_version(root=ROOT):
+    """A local-only release ID for reports. Never attach paths or unverified file digests."""
+    try:
+        files = local(root)
+        return digest(files)[:12] if valid(files) else None
+    except (ValueError, OSError):
+        return None
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None

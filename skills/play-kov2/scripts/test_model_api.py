@@ -42,6 +42,19 @@ class Decisions(unittest.TestCase):
         self.assertLess(len(quiz.exam("all")[0]), 6000)
         self.assertNotIn("张郃", quiz.exam("item")[0])
 
+    def test_local_report_compares_version_and_prompt_without_sending_them(self):
+        out = io.StringIO()
+        with patch.object(quiz.update, "verified_version", return_value="deadbeefcafe"), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(quiz.main([]), 0)
+        prompt, _ = quiz.exam("all")
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["skill_version"], "deadbeefcafe")
+        self.assertEqual(data["prompt_id"], quiz.prompt_id(prompt))
+        self.assertNotIn(data["skill_version"], prompt)
+        self.assertNotIn(data["prompt_id"], prompt)
+        self.assertNotEqual(data["prompt_id"], quiz.prompt_id(quiz.exam("all", seed=24)[0]))
+
     def test_seeded_local_scoring(self):
         prompt, key = quiz.exam("all")
         self.assertEqual((prompt, key), quiz.exam("all"))

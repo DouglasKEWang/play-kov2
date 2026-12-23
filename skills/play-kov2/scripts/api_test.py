@@ -1,15 +1,17 @@
 """Test a model on held-out decisions using only this installed skill. No emulator needed."""
 import argparse
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 import random
 import sys
 
 if __package__:
-    from . import model_api as api
+    from . import model_api as api, update
 else:
     import model_api as api
+    import update
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,6 +112,10 @@ def exam(case, mode="compact", seed=204):
     return prompt, answers
 
 
+def prompt_id(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def grade(obj, expected):
     got = obj.get("answers")
     if (set(obj) != {"answers"} or type(got) is not dict or got.keys() != expected.keys()
@@ -139,7 +145,8 @@ def main(argv=None):
         if args.show_prompt:
             print(prompt)
             return 0
-        report = dict(provider=args.provider, model=model, mode=args.mode, case=args.case, seed=args.seed,
+        report = dict(skill_version=update.verified_version(), prompt_id=prompt_id(prompt),
+                      provider=args.provider, model=model, mode=args.mode, case=args.case, seed=args.seed,
                       questions=len(expected), characters=len(prompt), requests=0)
         if args.grade is not None:
             report["provider"] = "offline"

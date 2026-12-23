@@ -54,7 +54,8 @@ def parser():
 
 def run(args, report):
     _, _, model = api.settings(args)
-    report.update(provider=args.provider, model=model, limit=args.rounds)
+    report.update(provider=args.provider, model=model, limit=args.rounds,
+                  skill_version=play.update.verified_version())
     answer = None
     expected = args.at
     for _ in range(args.rounds):
@@ -66,14 +67,14 @@ def run(args, report):
             return text
         report.setdefault("start", sample["frame"])
         if not args.send:
-            report.update(characters=len(text), seats=len(sample["pads"]),
+            report.update(characters=len(text), seats=len(sample["pads"]), prompt_id=api_test.prompt_id(text),
                           status="仅预览。查看内容用 --show-prompt，发送并执行须 --at 帧号 --send")
             break
         if answer is None:
             answer = api.chat(args)
         report["requests"] += 1
         obj, usage = answer(text)
-        entry = dict(at=sample["frame"], usage=usage)
+        entry = dict(at=sample["frame"], usage=usage, prompt_id=api_test.prompt_id(text))
         report["turns"].append(entry)
         moves = validate(obj, sample)
         # The host checks the live frame and the allowed opening again before applying any key.

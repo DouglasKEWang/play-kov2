@@ -13,8 +13,10 @@ import time
 from zipfile import BadZipFile
 
 if __package__:
+    from . import update
     from .fbarr import agent_game as game
 else:
+    import update
     from fbarr import agent_game as game
 
 
@@ -294,13 +296,14 @@ def execute(args):
                 json.dump(settings, out, ensure_ascii=False)
         return {"configured": True, "location": str(cfg)}
     if args.cmd == "doctor":
+        version = update.verified_version()
         preview = game.timeline({"1": "2 3 6A", "2": "2 8A"}, 2)
         try:
             paths(args.roms, args.exe)
         except ERRORS as exc:
-            return {"timeline_ok": bool(preview), "ready": False, "reason": str(exc),
+            return {"skill_version": version, "timeline_ok": bool(preview), "ready": False, "reason": str(exc),
                     "guide": "scripts/fbarr/README.md"}
-        return {"timeline_ok": bool(preview), "ready": True,
+        return {"skill_version": version, "timeline_ok": bool(preview), "ready": True,
                 "next": "open 会从零启动并逐处核对开场画面"}
     if args.cmd == "open":
         return launch(args)

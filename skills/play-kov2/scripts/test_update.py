@@ -52,6 +52,16 @@ class Update(unittest.TestCase):
         self.assertEqual(ret, 0)
         return json.loads(stream.getvalue())
 
+    def test_verified_version_only_reports_intact_trees(self):
+        with patch.object(u, "build_opener", side_effect=AssertionError):
+            self.assertEqual(u.verified_version(self.root), u.digest(self.old)[:12])
+            (self.root/"SKILL.md").write_bytes(b"local")
+            self.assertIsNone(u.verified_version(self.root))
+            (self.root/"SKILL.md").write_bytes(self.old["SKILL.md"])
+            (self.root/"notes.txt").write_bytes(b"personal notes")
+            self.assertIsNone(u.verified_version(self.root))
+            self.assertIsNone(u.verified_version(self.root/"missing"))
+
     def test_preview_install_and_restore(self):
         self.assertTrue(self.invoke("--local")["clean"])
         report = self.invoke("--package", self.package)

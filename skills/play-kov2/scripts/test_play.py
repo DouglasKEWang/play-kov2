@@ -175,6 +175,7 @@ class AgentActions(unittest.TestCase):
                 self.assertEqual(play.main(["doctor"]), 0)
                 host.assert_not_called()
             self.assertFalse(json.loads(out.getvalue())["ready"])
+            self.assertEqual(json.loads(out.getvalue())["skill_version"], play.update.verified_version())
 
 
 if __name__ == "__main__":

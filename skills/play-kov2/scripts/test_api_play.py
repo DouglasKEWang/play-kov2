@@ -74,6 +74,8 @@ class Adviser(unittest.TestCase):
         self.assertNotIn("secret-id", str(chat.call_args_list))
         self.assertEqual(chat.call_count, 2)
         report = json.loads(out.getvalue())
+        self.assertIn("skill_version", report)
+        self.assertEqual(len({row["prompt_id"] for row in report["turns"]}), 2)
         self.assertEqual((report["requests"], report["executed"], report["stop"]), (2, 2, "受伤"))
 
     def test_no_retry_on_model_error_or_race(self):
