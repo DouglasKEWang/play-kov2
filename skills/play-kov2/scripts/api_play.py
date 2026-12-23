@@ -19,6 +19,7 @@ def prompt(sample):
     example = {seat: "5:4" for seat in sample["pads"]}
     shape = json.dumps({"at": sample["frame"], "moves": example}, separators=(",", ":"))
     return ("《三国战纪2 群雄争霸》中国版 204 N。第一屏只打杂兵，你控制全部机位。"
+            "只读状态，只发街机按键。禁止写游戏内存、改存档或使用作弊工具。"
             "优先无伤、再得分。看每人脚下坐标和朝向，先对线，避免大家挤在一处。"
             "画面 448×224，x 向右，y 向下。foes 每项是敌人 [x,y]。朝向只作提示。\n"
             + api_test.material(["party", "field"], "compact")

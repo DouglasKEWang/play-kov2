@@ -31,6 +31,13 @@ class Adviser(unittest.TestCase):
         self.assertNotIn("secret", text)
         self.assertIn("血赵云", text)
         self.assertIn("24 帧", text)
+        self.assertIn("禁止写游戏内存", text)
+
+    def test_no_state_assignments_or_tools(self):
+        for obj in (dict(response(), inventory={}), dict(response(), hp=128),
+                    dict(response(), tool="trainer"), dict(response(), moves={"1": "hp=128", "2": "A"})):
+            with self.assertRaises(ValueError):
+                driver.validate(obj, sample())
 
     def test_preview_and_stale_do_not_open_client(self):
         for flags, status in (([], 0), (["--show-prompt"], 0), (["--send", "--at", "1"], 2)):

@@ -6,9 +6,9 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　吴线两种走法都能复演到第六章入口。正门新增[撤离右下角与战后换甲](skills/play-kov2/scripts/fbarr/SUNRISE.md)，城后新增[三撞取风神袍](skills/play-kov2/scripts/fbarr/WINDCOAT.md)和[黄盖、孙权](skills/play-kov2/scripts/fbarr/WUHALL.md)。主段新增 125 处核对，15 组对照共 38 处。
+**最近验证**　C 模式双人开场已确认 13 件地面护甲和 3 件武器。两席分别正常拾取同一批护甲，用程昱与木人的开场比较实血。吴线正门、城后均可复演至第六章入口。
 
-**接下来**　整理城后的第六章回放，核对武器取舍、玄武神器加分与双首领结算。
+**接下来**　发布只读护甲表、C 模式换装对照和全队分甲建议，随后补齐吴线城后第六章回放。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
@@ -114,6 +114,8 @@ python -B skills/play-kov2/scripts/selftest.py
 要读取已保存的 Nebula 键位，请使用 `--game-dir` 指向含 `nebula.exe` 的目录，或按[安装位置说明](skills/play-kov2/references/desktop.md#installation)设置环境变量。兼容中文和空格。技能内部命令以 `skills/play-kov2` 为工作目录。不要把游戏文件或个人配置复制到仓库。
 
 ## 用本地 API 练习
+
+**实战规则**　AI 只读游戏状态，通过街机按键游玩。装备要靠拾取、换装或队友交接。禁止写游戏内存、改存档或用作弊工具。练习可以从同一快照重放不同按键，成绩按实际路线分别记录。
 
 已有 Nebula 对局时先读[桌面操作](skills/play-kov2/references/desktop.md)。想让模型每几帧读取生命、坐标和背包，再同时控制四席，可以另开一个 [FBA-RR v007 练习实例](skills/play-kov2/scripts/fbarr/README.md)。需要自己准备上游源码和兼容的游戏文件。它可以[开窗观战](skills/play-kov2/scripts/fbarr/SPECTATE.md)或在后台运行，不会接管原来的窗口。判定依据和局限见 [204 工作 RAM](skills/play-kov2/references/ram-204.md)。
 
