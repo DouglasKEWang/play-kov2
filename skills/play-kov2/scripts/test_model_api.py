@@ -78,6 +78,17 @@ class Decisions(unittest.TestCase):
         with self.assertRaises(api.ModelError):
             api.chat(options())
 
+    def test_offline_scoring_accepts_stdin_without_a_key(self):
+        inp = io.StringIO(json.dumps({"answers": quiz.exam("all")[1]}))
+        output = io.StringIO()
+        with patch.object(quiz.sys, "stdin", inp), patch.object(api, "chat") as client:
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(quiz.main(["--grade", "-"]), 0)
+            client.assert_not_called()
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["requests"], 0)
+        self.assertEqual(result["correct"], len(quiz.CASES))
+
     def test_panel_names_in_documents(self):
         banned = re.compile(r"(?<!子龙)朱雀(?!神器)|子龙朱雀神器|朱雀鼎|八卦|八阵(?!图)|火扇|冰扇|"
                             r"真戟|(?<!红缨)梨花枪|猛龙(?!出闸)|落雷(?!术)|大鹏(?!展翅)|民兵册")

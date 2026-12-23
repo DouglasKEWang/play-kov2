@@ -4,6 +4,10 @@
 
 有 Python 3.10 或更新版本和整个 `play-kov2` 技能目录就能预览。目录中应同时有 `SKILL.md`、`scripts`、`references` 和 `assets`。运行下面的命令前，先在这个目录打开终端。无需克隆仓库、安装 Python 依赖、启动模拟器或准备游戏。
 
+## 本地助手也能作答
+
+让助手在技能目录执行 `python -B scripts/api_test.py --show-prompt`，独立作答并将仅含 `answers` 的 JSON 存到新的本地 UTF-8 文件。接着用 `python -B scripts/api_test.py --grade 答案.json` 核对。也能通过标准输入把答案交给 `--grade -`。出题和评分的 `--case`、`--seed` 和 `--mode` 保持一致。评分不读取密钥，不联网。想验证实际按键时接着用[终端实战](local-agents.md)。
+
 ## 第一次试 DeepSeek Flash
 
 先查看实际会发出的内容。下面两条都不联网，也不读取密钥。

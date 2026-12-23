@@ -129,18 +129,29 @@ def main(argv=None):
                         help="取攻略相关行，或技能入口全文加相关攻略，或不带攻略")
     parser.add_argument("--seed", type=int, default=204, help="控制选项顺序，同题对比请保持一致")
     parser.add_argument("--show-prompt", action="store_true", help="打印实际提示词，不能同时发送")
+    parser.add_argument("--grade", metavar="FILE", help="本地核对答案 JSON，减号表示标准输入。不联网")
     args = parser.parse_args(argv)
-    if args.show_prompt and args.send:
-        parser.error("--show-prompt 与 --send 分开使用")
+    if sum([args.show_prompt, args.send, args.grade is not None]) > 1:
+        parser.error("--show-prompt、--grade 与 --send 分开使用")
     try:
         prompt, expected = exam(args.case, args.mode, args.seed)
-        _, _, model = api.settings(args)
+        _, _, model = api.settings(args) if args.grade is None else ("", "", "local-grading")
         if args.show_prompt:
             print(prompt)
             return 0
         report = dict(provider=args.provider, model=model, mode=args.mode, case=args.case, seed=args.seed,
                       questions=len(expected), characters=len(prompt), requests=0)
-        if args.send:
+        if args.grade is not None:
+            report["provider"] = "offline"
+            if args.grade == "-":
+                raw = sys.stdin.read(16385)
+            else:
+                with Path(args.grade).open("r", encoding="utf-8-sig") as source:
+                    raw = source.read(16385)
+            if len(raw) > 16384:
+                raise api.ModelError("本地答案超过 16384 个字符")
+            report.update(grade(api.parse_object(raw.strip().lstrip("\ufeff")), expected))
+        elif args.send:
             obj, usage = api.chat(args)(prompt)
             report.update(requests=1, usage=usage, **grade(obj, expected))
         else:
@@ -148,7 +159,7 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
     except (api.ModelError, OSError, UnicodeError) as exc:
-        print(str(exc) if isinstance(exc, api.ModelError) else "无法读取技能文件，请检查完整目录和 UTF-8",
+        print(str(exc) if isinstance(exc, api.ModelError) else "无法读取技能文件或答案，请检查文件路径和 UTF-8",
               file=sys.stderr)
         return 2
 

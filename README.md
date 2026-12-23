@@ -6,6 +6,8 @@
 
 **[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。不需要游戏、模拟器或额外的实测目录。
 
+**[让 Codex、Claude Code、Antigravity 或 GitHub Copilot CLI 直接玩](skills/play-kov2/references/local-agents.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/play.py doctor`。可在本机新开 2～4 人练习，读局面、同时发各席按键、导出记录并从开机核对。实战用玩家自己准备的游戏和本机构建，无需额外模型密钥。
+
 ## 实战进度
 
 **普通魏线已从开机复演到第六章结算，双人合计 134,085,300 分。** 徐晃战已实测 [214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)，队分 378,995,000，[收徐晃并换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md)后达到 380,540,500。高分通关练习从另一条 113 连收将路线继续。吴线第五章的正门和城后都已打过，孙权战目前验证到首轮补伤。

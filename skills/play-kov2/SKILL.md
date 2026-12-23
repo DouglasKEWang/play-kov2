@@ -1,6 +1,6 @@
 ---
 name: play-kov2
-description: "通过 Computer Use、Skydive、Gemini 等桌面控制工具操作或指导 IGS 街机《三国战纪2 群雄争霸》（三国战记2、Nine Dragons、kov2nd、Nebula 中国版 204），兼容原版 Rev 100 / 106。适用于 1～4P 开局、隐藏十八人、解决多人键位冲突与漏键、全队装备和道具分配、招降、孔明和血赵云连段接力、控制 FBA-RR 本地实例、读取状态与通关训练。"
+description: "用 Codex、Claude Code、Antigravity、GitHub Copilot CLI、Computer Use、Skydive 或 Gemini 操作或指导 IGS 街机《三国战纪2 群雄争霸》（三国战记2、Nine Dragons、kov2nd、Nebula 中国版 204），兼容原版 Rev 100 / 106。适用于 1～4P 开局、隐藏十八人、解决多人键位冲突与漏键、全队装备和道具分配、招降、孔明和血赵云连段接力、控制 FBA-RR 本地实例、读取状态与通关训练。"
 ---
 
 # 三国战纪2 群雄争霸 · AI 实战
@@ -42,6 +42,12 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) · [魏船双门、四箱与出舱](scripts/fbarr/WEI.md) |
 | 分隐藏武器、遇到互斥密室或有人要指定装备 | [按武将查武器](references/weapons.md) · [阵容规划器](scripts/team.py) |
 | 当前标题为 Rev 100 或 106 | [原版战斗](references/classic-combat.md) · [原版路线](references/classic-routes.md) · [原版选将](references/hidden.md#classic) |
+
+## 编程助手直接游玩
+
+用户要在本机新开练习时，读[终端实战指南](references/local-agents.md)，在本技能目录执行 `python -B scripts/play.py doctor`。只有 `ready` 为真才 `open --players 2`，需要三、四人时换人数。需要观战时加 `--watch`。命令只控制独立练习。用户指定接着原局打时，先找对应的窗口或会话，避免另开一局代替。
+
+记住返回的 `session`，用 `look` 读局面，`step` 加最新 `--at` 帧号，一次提交全部代管席位的短动作。每次核对血量、得分、物品归属和 `delta`，有歧义再 `look` 加 `--picture`。按任务目标导出 `export`，用 `verify` 冷启动复演。只关闭自己开且已完成的练习。
 
 ## 跨模型使用
 
