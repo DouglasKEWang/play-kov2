@@ -52,8 +52,8 @@ flowchart TD
 
 ## 如何开始
 
-1. 下载本仓库，保留 [skills/play-kov2](skills/play-kov2) 的完整目录。支持 Skill 的工具可把这个文件夹放进自己的技能目录。Computer Use、Skydive 或 Gemini 等桌面工具也可以直接读其中的 `SKILL.md` 和相对链接。
-2. **游戏与模拟器由读者自行下载和安装。** 使用自己有权使用的版本。测试者提供的[第三方来源页面](https://www.pcsoft.com.cn/yx/30220473.html)仅供辨认，页面当前内容和下载文件未核验。仓库只含攻略、控制前端源码、测试与按键序列等文本。ROM、BIOS、模拟器核心、存档和游戏画面由玩家自行保管。
+1. 取得本仓库后，保留 [skills/play-kov2](skills/play-kov2) 的完整目录。支持 Skill 的工具可把这个文件夹放进自己的技能目录。Computer Use、Skydive 或 Gemini 等桌面工具也可以直接读其中的 `SKILL.md` 和相对链接。
+2. **游戏、ROM、BIOS 和模拟器由读者自行准备。** 本仓库只提供攻略、控制前端源码、测试和按键记录。请使用自己有权使用的本地文件。需要了解开源模拟器时可查 [FBA-RR 的 GitHub 仓库](https://github.com/TASEmulators/fbarr) 或 [MAME 的 GitHub 仓库](https://github.com/mamedev/mame)。
 3. 已有对局先保留。新局请在自己的模拟器里确认 `Knights of Valour 2: Nine Dragons`、`kov2nd` 和 `M204XX`。原版 `kov2` 或 `kov2106` 没有血赵云。其他地区请先核对[分区指令](skills/play-kov2/references/hidden.md)。
 4. 先试一次按键，再让 AI 接手。桌面模型需要实际的窗口观察和按键能力。遇到只能短按的工具，长按组合可由真人完成。
 
@@ -75,7 +75,7 @@ python -B skills/play-kov2/scripts/team.py --team 孔明 血赵云 --want 牛金
 python -B skills/play-kov2/scripts/selftest.py
 ```
 
-第一条预览两人同时攻击，应该同时包含 `j` 和 `z`，最后全部松开。要测键盘实际能否识别组合，下载后用浏览器打开[离线同按检测页](skills/play-kov2/assets/check-keys.html)。该页面只能显示浏览器收到的按键。
+第一条预览两人同时攻击，应该同时包含 `j` 和 `z`，最后全部松开。要测键盘实际能否识别组合，在本地用浏览器打开[离线同按检测页](skills/play-kov2/assets/check-keys.html)。该页面只能显示浏览器收到的按键。
 
 要读取已保存的 Nebula 键位，请使用 `--game-dir` 指向含 `nebula.exe` 的目录，或按[安装位置说明](skills/play-kov2/references/desktop.md#installation)设置环境变量。兼容中文和空格。技能内部命令以 `skills/play-kov2` 为工作目录。不要把游戏文件或个人配置复制到仓库。
 

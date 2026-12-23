@@ -45,7 +45,7 @@ def observe_pair(roms):
 
 ## 有兼容游戏包时可评估 MAME Lua
 
-[MAME 逐帧回调](https://docs.mamedev.org/luascript/ref-common.html)可在本地通知逻辑处理新帧，[内存接口](https://docs.mamedev.org/luascript/ref-mem.html)支持按地址空间读取数值。先核对 [MAME 对 204 的文件要求](https://github.com/mamedev/mame/blob/master/src/mame/igs/pgm.cpp#L2792-L2797)。这次所用的 Nebula `kov2nd` 与 MAME 的 `kov2p204` 至少有一个组件校验不同，不能靠改名确认兼容。不要为切换工具中断读者的对局。
+[MAME](https://github.com/mamedev/mame) 逐帧回调可在本地通知逻辑处理新帧，内存接口支持按地址空间读取数值。先核对 [MAME 对 204 的文件要求](https://github.com/mamedev/mame/blob/master/src/mame/igs/pgm.cpp#L2792-L2797)。这次所用的 Nebula `kov2nd` 与 MAME 的 `kov2p204` 至少有一个组件校验不同，不能靠改名确认兼容。不要为切换工具中断读者的对局。
 
 ### 怎样验收一个更快的读取器
 

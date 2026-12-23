@@ -2,7 +2,7 @@
 
 [技能入口](../SKILL.md) · [只读探针](../scripts/fbarr_probe.lua) · [离线存档对照](nebula-probe.md)
 
-仅适用于 Windows 上的 [FBA-RR v007](https://code.google.com/archive/p/fbarr/downloads) 和该版名为 `kov2p`、标题含 `VM204XX` 的游戏。请使用自己有权运行的游戏文件。[此版驱动](https://github.com/TASEmulators/fbarr/blob/b679678de6b9f6548c46862d4c74ba4fb7cc1fdf/fbarr/src/burn/drivers/pgm/d_pgm.cpp#L2065-L2123) 支持四席，也注明了芯片数据警告。碰到启动失败、卡死或状态矛盾请停止，保留原文件。其他版本即使短名相同也要另行核对。
+仅适用于 Windows 上的 [FBA-RR](https://github.com/TASEmulators/fbarr) v007 和该版名为 `kov2p`、标题含 `VM204XX` 的游戏。请使用自己有权运行的游戏文件。[此版驱动](https://github.com/TASEmulators/fbarr/blob/b679678de6b9f6548c46862d4c74ba4fb7cc1fdf/fbarr/src/burn/drivers/pgm/d_pgm.cpp#L2065-L2123) 支持四席，也注明了芯片数据警告。碰到启动失败、卡死或状态矛盾请停止，保留原文件。其他版本即使短名相同也要另行核对。
 
 ## 玩家手动加载
 

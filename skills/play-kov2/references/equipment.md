@@ -66,10 +66,10 @@ python -B scripts/team.py --team 关羽 黄忠 孔明 --gear 1:青龙偃月刀:�
 | 五魏 | 金丝战袍 6 出招抗打断，蚩尤战甲 12 抗木化、混乱 | 葫芦口洞右侧蹲进密室，撞后段驯兽师并清场找金丝。B 江陵道护住黄盖上车，下车取蚩尤。 |
 | 末关 | 蛮王藤甲 20 抗冰雷 | 击败骑象的孟优。让负责贴吕布的人拿，保留张鲁给对付沙摩柯火牛、古墓蛇蝎的队友。 |
 
-- **三人孔明、血赵云、张飞**。火扇优先走 A 井，血赵云继续用难民密室的枪。若张飞优先，走 B，照[张飞攻略][eq-w]让他用踏云打天花包拿丈八后再比较霸王，天师给缺防具或要带贵重物的队友。
+- **三人孔明、血赵云、张飞**。火扇优先走 A 井，血赵云继续用难民密室的枪。若张飞优先，走 B，让他用踏云打天花包拿丈八后再比较霸王，天师给缺防具或要带贵重物的队友。
 - **四人孔明、血赵云、关羽、黄忠**。假设前三人已拿太平、锁子、锁子，黄忠空装。明光给黄忠可补 14。若前排更需要，先确认旧锁子落点安全，再让前排换明光。魏五要比较关羽现刀与黄忠现弓各自能提升多少，连同左右防具一起选。
 - **同队另有庞统**。吴五 A 龟房三轮只打铁箱，先取孔明冰扇，之后全员到中板蹲等归零。[孔明篇][eq-ice]称可加时约三秒，庞统速开新落木箱拿吴钩。[日文攻略][eq-route]也提到第五批箱，站位要求较宽。未见加时只计已拿的武器。
-- [按键与多人示例][eq-keys]提到用 Start 查看防具。本页交接顺序由 204 N 主动抛甲对照核实。
+- 先用 Start 查看防具，按当前机台的界面核对。本页交接顺序由 204 N 主动抛甲对照核实。
 
 **冲突处理。** [旧攻略][eq-old]列锁子 10、天师全抗，和两份专表不同。霸王、明光能否防爆也有分歧，暂不计。明光位置采用中文与[Team KOV][eq-eng]一致的水路，日文路线页的小标题写 B，但同页曹仁掉物表列 A。踏云的跳数表述不一，观察能否够到包袱。
 
@@ -79,8 +79,6 @@ python -B scripts/team.py --team 关羽 黄忠 孔明 --gear 1:青龙偃月刀:�
 [eq-late]: https://www.962.net/gl/47827_all.html
 [eq-route]: https://arkwright1.blog.fc2.com/blog-entry-1526.html
 [eq-c]: https://www.ffsky.com/article/bc0_a13903.aspx
-[eq-w]: https://www.ddooo.com/softdown/1550.htm
-[eq-keys]: https://www.onlinedown.net/soft/578231.htm
 [eq-ice]: https://jingyan.baidu.com/article/fc07f98935134d53ffe519e1.html
 [eq-old]: https://www.gamersky.com/handbook/200509/17198.shtml
 [eq-eng]: https://gamefaqs.gamespot.com/arcade/270849-knights-of-valour-2-nine-dragons/faqs/15812

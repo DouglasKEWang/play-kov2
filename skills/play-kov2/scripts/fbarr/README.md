@@ -9,22 +9,21 @@
 
 ## 构建本地程序
 
-1. 从 [Google Code 的 fbarr 归档](https://code.google.com/archive/p/fbarr/downloads) 取得 [v007 源码压缩包](https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/fbarr/fba-rr-v007-src.7z)。只用源码版。原包共 2,698,839 字节，SHA-256 为 `190bce0930c962023e584d6ac94e51f358b38fe79a5c353f97afeb5dc8558484`。可先通过 PowerShell 的 `Get-FileHash` 校验。
-2. 用本机的 7-Zip 等工具解压到仓库之外一个全新的目录，保留文件名和换行。确认根目录内有 `src/license.txt`，阅读原许可及各组件说明。这里提供的是独立编写的前端和构建脚本。用户自己编译的核心、许可证、游戏、截图和存档均留在本地。
+1. 开源项目见 [FBA-RR 的 GitHub 仓库](https://github.com/TASEmulators/fbarr)。本前端只接受已核验的 v007 源码树，不保证上游当前分支与 v007 相同。已有相应源码的读者可直接使用本地目录，无需压缩包。
+2. 把未改动的源码放在仓库之外，保留文件名和原始换行。确认源码根目录内有 `src/license.txt`，阅读原许可及各组件说明。编译产物、原许可、游戏、截图和存档都留在本地。
 3. 在此目录开 PowerShell，根据自己电脑上的位置填写路径。构建目录要全新，放在源码和技能仓库之外。
 
 ```powershell
-$archive = Read-Host 'v007 源码 7z 文件'
-$source = Read-Host '解压后的目录，内含 src 子目录'
+$source = Read-Host '本地 v007 源码根目录，内含 src 子目录'
 $localBuild = Read-Host '新的本机构建目录'
 $roms = Read-Host '已有 kov2nd.zip 和 pgm.zip 的目录'
-python -B build.py "$source" --archive "$archive" --verify-only
-python -B build.py "$source" --archive "$archive" --out "$localBuild"
+python -B build.py "$source" --verify-only
+python -B build.py "$source" --out "$localBuild"
 $env:KOV2_PGM_EXE = Join-Path "$localBuild" 'kov2pgm.exe'
 python -B duo.py "$roms"
 ```
 
-构建器校验归档和解压后的整个 `src` 文件树，再在临时目录内逐一编译。若只保留了解压目录，可省略 `--archive`，仍会检查文件树。输出目录包含静态链接的命令行程序、原许可全文和用于检查本地文件一致性的 `build.json`。只使用自己从已核验源码生成的程序。若不使用环境变量，可运行 `python -B duo.py "$roms" --exe "$localBuild\kov2pgm.exe"`。
+`--verify-only` 校验整个 `src` 文件树。构建时会再次校验，再在临时目录内逐一编译。遇到版本或换行不符请核对本地源码。输出目录包含静态链接的命令行程序、原许可全文和用于检查本地文件一致性的 `build.json`。只使用自己从已核验源码生成的程序。若不使用环境变量，可运行 `python -B duo.py "$roms" --exe "$localBuild\kov2pgm.exe"`。
 
 游戏读入使用 v007 的 ROM 清单，匹配长度和 CRC。程序从 `kov2nd.zip` 读 12 项，从 `pgm.zip` 读 3 项，选择官方菜单中的 Older BIOS 和 China 地区。读取时不解压到磁盘，不改名，不补缺失文件。任一项不匹配就停下。现代驱动中的同名条目可能指向别的版本。
 
