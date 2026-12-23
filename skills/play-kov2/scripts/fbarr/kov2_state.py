@@ -1270,7 +1270,8 @@ def _scene(ram, rows, players, queue, labels):
             shadow = None
         key = item["palette"], item["shape"], width, height
         item_id = BAG_DROPS.get(key)
-        if early and (shadow is None or item_id not in ("0x026F", "0x0271")):
+        armor = item_id is not None and "0x0269" <= item_id <= "0x027B" and item_id != "0x0278"
+        if early and (shadow is None or not armor):
             continue
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
         score = SCORE_DROPS.get(key)
@@ -1293,7 +1294,7 @@ def _scene(ram, rows, players, queue, labels):
         elif item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
-            kind = "equipment" if "0x0269" <= item_id <= "0x027B" and item_id != "0x0278" else "inventory"
+            kind = "equipment" if armor else "inventory"
         elif key == (7, 0x563726, 32, 16):
             # Same ID after a transfer, but no summon until the refill.
             item_id, kind = "0x0231", "spent_seal"

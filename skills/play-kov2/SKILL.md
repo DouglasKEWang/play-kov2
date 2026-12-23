@@ -35,7 +35,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 按 Boss 换属性，查孟优、沙摩柯、黄盖、木人和真吕布 | [冰、火、雷、爆与同帧实血](references/elements.md) |
 | 选择手持、神器、兵书、控场和补伤 | [装备怎么用，风神袍步距和子龙朱雀期间插招](references/usage.md) |
-| 全队比较穿戴、接甲、保武器、背包腾格 | [剧情十八件防具](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
+| 全队比较穿戴、接甲、保武器、背包腾格 | [剧情十八件防具](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [火攻和爆炸分别换什么甲](scripts/fbarr/FIRE-ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
 | 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) · [降将接力](references/combos-allies.md) |
 | 找神龙古水、气不够、给张郃交水、连战留气 | [神龙古水七处来源](references/water.md) · [自饮对照](scripts/fbarr/ZHANGHE.md) |
 | 分配军令状、借还灰令 | [同局五、六、七将对照](scripts/fbarr/SEVEN.md) · [八阵图接许褚泰山压顶、再补七将](scripts/fbarr/AXU.md) · [火焰洞取木牛，靠车回血补气](scripts/fbarr/WOOD.md) · [组队试算](references/allies.md) |

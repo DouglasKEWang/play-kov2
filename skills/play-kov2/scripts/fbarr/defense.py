@@ -1,5 +1,5 @@
 """M204 只读护甲表和来袭系数。参考值也可离线使用。"""
-# 垂直排列的 HUD 头像编号与战斗角色号不同，尤其是隐藏武将。
+# 选人编号与战斗角色号不同，尤其是隐藏武将。
 ROLES = {
     0: "关羽", 1: "张飞", 2: "赵云", 3: "黄忠", 4: "马超", 5: "孔明",
     6: "貂蝉", 8: "庞统", 9: "孙权", 11: "逆关羽", 12: "莽张飞", 13: "血赵云",
@@ -40,6 +40,30 @@ EXCEPTIONS = {
     "木人": {"张飞": 64, "莽张飞": 66},
 }
 SIZE = 19 * 4 + 18 + 21 * 19
+# 在 N 模式选人后从 combat() 核对。顺序为冰、火、雷、爆。
+CHANNELS = {
+    0: (92, 88, 88, 88), 1: (92, 88, 88, 92), 2: (92, 88, 88, 88),
+    3: (92, 88, 88, 88), 4: (92, 88, 88, 88), 5: (84, 85, 80, 80),
+    6: (86, 88, 82, 82), 8: (82, 82, 78, 78), 9: (70, 74, 90, 80),
+    11: (92, 88, 88, 88), 12: (92, 88, 88, 88), 13: (92, 88, 88, 88),
+    14: (92, 88, 88, 88), 15: (92, 88, 88, 88), 16: (84, 85, 80, 80),
+    17: (86, 88, 82, 84), 19: (82, 82, 80, 80), 20: (70, 74, 90, 80),
+}
+FIELDS = ("ice64", "fire64", "lightning64", "blast64")
+
+
+def opening_loss(foe, role, armor, attack):
+    """Only the three measured hits in the two C openings. No generic damage forecast."""
+    if role not in (5, 13) or (armor != 0 and not 0x69 <= armor <= 0x75):
+        raise ValueError("仅核对两席与开场十三甲")
+    power = {("黄盖", "火"): 16, ("沙摩柯", "爆"): 14, ("沙摩柯", "火"): 20}.get((foe, attack))
+    if not power or (foe == "沙摩柯" and attack == "火" and armor not in (0x6F, 0x75, 0x6D, 0x6B)):
+        raise ValueError("没有这一招的同帧对照")
+    scale, mask = CATALOG[armor][1:3] if armor else (64, 0)
+    base = power * BASE[ROLES[role]] * scale // 4096
+    if attack == "火":
+        return base // 2 if mask & 128 else base * CHANNELS[role][1] // 64
+    return base if mask & 2 else base * CHANNELS[role][3] // 64
 
 
 def tags(mask, extra):

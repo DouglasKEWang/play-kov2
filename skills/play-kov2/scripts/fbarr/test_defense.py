@@ -5,10 +5,11 @@ import unittest
 from unittest.mock import Mock
 
 if __package__:
-    from . import armor_lab as lab, defense as d, pgm
+    from . import armor_lab as lab, defense as d, fire_lab, pgm
 else:
     import armor_lab as lab
     import defense as d
+    import fire_lab
     import pgm
 
 
@@ -97,6 +98,36 @@ class Challenge(unittest.TestCase):
                 self.assertEqual(keys.count(pgm.A), 4 if key else 0)
                 self.assertEqual(keys[104:], [0]*32)
                 self.assertTrue(set(keys) <= {0, pgm.A, pgm.LEFT, pgm.RIGHT, pgm.UP, pgm.DOWN})
+
+    def test_fire_uses_the_first_confirmed_hit(self):
+        expected = [(25, 22), (21, 19), (8, 7), (8, 7), (21, 19), (21, 17), (8, 7),
+                    (19, 17), (21, 17), (21, 17), (8, 7), (22, 19), (21, 19), (7, 6)]
+        for item, pair in zip((0, *range(0x69, 0x76)), expected):
+            self.assertEqual(tuple(d.opening_loss("黄盖", role, item, "火") for role in (5, 13)), pair)
+        self.assertEqual(d.opening_loss("沙摩柯", 5, 0x6F, "火"), 23)
+        self.assertEqual(d.opening_loss("沙摩柯", 5, 0x75, "火"), 9)
+        self.assertEqual(d.opening_loss("沙摩柯", 5, 0x75, "爆"), 16)
+        self.assertEqual(d.opening_loss("沙摩柯", 5, 0x74, "爆"), 14)
+        for args in (("真吕布", 13, 0x6F, "火"), ("黄盖", 11, 0x75, "火"),
+                     ("沙摩柯", 5, 0, "火"), ("黄盖", 5, 0x77, "火")):
+            with self.assertRaises(ValueError):
+                d.opening_loss(*args)
+
+    def test_manual_select_relocates_gear(self):
+        self.assertEqual(sum(x[0] for x in fire_lab.MENU), 3511)
+        for down, right, f, *_ in fire_lab.SETUPS.values():
+            self.assertEqual(3511 + sum(x[0] for x in fire_lab.selection(down, right)), f)
+        drops = [dict(kind="equipment", item_id=lab.item_id(k), center_x=x, lane_y=y)
+                 for k, x, y in lab.FLOOR]
+        drops[0]["item_id"], drops[9]["item_id"] = drops[9]["item_id"], drops[0]["item_id"]
+        plan = fire_lab.identify(drops[::-1])
+        self.assertEqual(plan[0x6F], 0x75)
+        self.assertEqual(plan[0x75], 0x6F)
+        with self.assertRaises(RuntimeError):
+            fire_lab.identify(drops[1:])
+        drops[1]["center_x"] += 22
+        with self.assertRaises(RuntimeError):
+            fire_lab.identify(drops)
 
     def test_no_double_claim(self):
         with self.assertRaises(ValueError):

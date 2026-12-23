@@ -2138,6 +2138,14 @@ class Snapshot(unittest.TestCase):
         self.assertEqual([(d["item_id"], d["kind"], d["lane_y"]) for d in read_ram(self.data)["drops"]],
                          [("0x026F", "equipment", 170), ("0x0271", "equipment", 170)])
 
+    def test_manual_boss_selection_changes_leftmost_drops(self):
+        self.player()
+        for slot, x, color in ((0x17538, 70, 6), (0x1754C, 117, 7)):
+            shape = 0x5E0228 if color == 6 else 0x5E02A2
+            self.draw(slot, x, 160, 48, 19, color, shape, 186)
+            self.draw(slot-0x320, x, 170, 48, 8, 8, 0x60597C)
+        self.assertEqual([d["item_id"] for d in read_ram(self.data)["drops"]], ["0x0272", "0x0274"])
+
     def test_c_mode_shared_icons_and_colors(self):
         self.player()
         for i, (pal, shape, height) in enumerate(((5, 0x5E0265, 19), (6, 0x5E0265, 19),

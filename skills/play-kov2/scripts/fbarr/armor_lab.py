@@ -217,5 +217,8 @@ def roles(g):
         actor = g.combat()[36]
         label = player["character_name"]
         require(defense.ROLES.get(actor["role"]) == label and label not in found, f"选人 {label}")
-        found[label] = dict(hud=player["character_id"], role=actor["role"], hp=actor["hp"])
+        channels = tuple(actor[key] for key in defense.FIELDS)
+        require(channels == defense.CHANNELS[actor["role"]], f"{label} 冰火雷爆受击系数")
+        found[label] = dict(hud=player["character_id"], role=actor["role"], hp=actor["hp"],
+                            channels=dict(zip(defense.FIELDS, channels)))
     return found

@@ -6,7 +6,7 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　[C 模式武将对战](skills/play-kov2/scripts/fbarr/ARMOR.md)双打开场实测 13 件地面护甲、3 件武器。正常拾取后完成 28 组单席、8 组双席对照。已从 N 模式选出全部 18 名武将，核对 21 种来袭来源的角色系数。
+**最近验证**　[C 模式双人试穿](skills/play-kov2/scripts/fbarr/ARMOR.md)完成 28 组单席、8 组双席对照。另手选黄盖和沙摩柯，核验[火攻与爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，穿蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
 
 **接下来**　按角色、前后排、残血和取武器任务整理全队分甲，随后补齐吴线城后第六章回放。
 
@@ -119,7 +119,7 @@ python -B skills/play-kov2/scripts/selftest.py
 
 已有 Nebula 对局时先读[桌面操作](skills/play-kov2/references/desktop.md)。想让模型每几帧读取生命、坐标和背包，再同时控制四席，可以另开一个 [FBA-RR v007 练习实例](skills/play-kov2/scripts/fbarr/README.md)。需要自己准备上游源码和兼容的游戏文件。它可以[开窗观战](skills/play-kov2/scripts/fbarr/SPECTATE.md)或在后台运行，不会接管原来的窗口。判定依据和局限见 [204 工作 RAM](skills/play-kov2/references/ram-204.md)。
 
-从仓库根目录运行 `python -B skills/play-kov2/scripts/armor_check.py` 可离线看 18 件护甲。加 `--read` 从本机前端读表，加 `--compare` 复演双人换甲。两者择一，详见[操作和实血对照](skills/play-kov2/scripts/fbarr/ARMOR.md)。
+从仓库根目录运行 `python -B skills/play-kov2/scripts/armor_check.py` 可离线看 18 件护甲。加 `--read` 从本机前端读表，`--compare` 复演双人换甲，`--fire` 比较火攻与爆炸。三者择一，详见[操作和实血对照](skills/play-kov2/scripts/fbarr/ARMOR.md)。
 
 ## 分项练习
 

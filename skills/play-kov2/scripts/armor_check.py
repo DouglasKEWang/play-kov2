@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import play
-from fbarr import armor_lab, defense, pgm
+from fbarr import armor_lab, defense, fire_lab, pgm
 
 
 def observe(g):
@@ -27,6 +27,11 @@ def present(data, boss):
     print("  ".join(f"{hero} {value}" for hero, value in data["incoming"][boss].items()))
     if "roles" in data:
         print("已从 N 模式选人核对", len(data["roles"]), "名角色的战斗编号")
+    if "fire" in data:
+        print("火攻和爆炸的各次实际扣血")
+        for row in data["fire"]:
+            print(f'F{row["frame"]}', row["foe"], row["attack"], row["hero"], row["armor"],
+                  row["before"], "→", row["after"], "扣", row["loss"])
     if "challenge" in data:
         lab = data["challenge"]
         print("C 模式 F4297", len(lab["armor"]), "件地面甲及", "、".join(lab["weapons"]))
@@ -45,26 +50,29 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--read", action="store_true", help="本地核心直接读表，不推进游戏")
     source.add_argument("--compare", action="store_true", help="C 模式开机，拾取、查防具盘并比较两人实血")
+    source.add_argument("--fire", action="store_true", help="手选黄盖、沙摩柯，比较火攻与爆炸")
     source.add_argument("--roles", action="store_true", help="N 模式实际选出十八人，核对战斗编号")
     parser.add_argument("--boss", default="真吕布", choices=tuple(defense.FOES.values()))
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    if args.read or args.compare or args.roles:
+    if args.read or args.compare or args.roles or args.fire:
         try:
             folder, binary = play.paths(args.roms, args.exe)
             with pgm.PGM(folder, exe=binary, region=0) as g:
                 data = dict(source="中国版 204 本机实时读取", **observe(g))
                 if args.compare:
                     data["challenge"] = armor_lab.run(g)
+                elif args.fire:
+                    data["fire"] = fire_lab.run(g)
                 elif args.roles:
                     data["roles"] = armor_lab.roles(g)
         except play.ERRORS as exc:
             parser.error(str(exc))
     else:
         if args.roms or args.exe:
-            parser.error("本机请指定 --read、--compare 或 --roles")
+            parser.error("本机请指定 --read、--compare、--fire 或 --roles")
         data = dict(source="204 离线参考表，未启动游戏", **defense.reference())
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
