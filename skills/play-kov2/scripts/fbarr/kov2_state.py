@@ -84,7 +84,8 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (4, 0x562AEA): "0x0243", (7, 0x562AC6): "0x0242",
              (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
              (5, 0x562B9E): "0x0262", (4, 0x562C52): "0x024D", (8, 0x562C52): "0x0261",
-             (5, 0x563336): "0x0227", (6, 0x56335A): "0x0228", (7, 0x562E4A): "0x0214",
+             (5, 0x563336): "0x0227", (6, 0x56335A): "0x0228", (6, 0x56337E): "0x0229",
+             (7, 0x562E4A): "0x0214",
              (6, 0x56293A): "0x0237",
              (6, 0x5628AA): "0x0233", (6, 0x5628CE): "0x0234", (8, 0x562E6E): "0x0215",
              (6, 0x562E02): "0x0212", (8, 0x562E26): "0x0213",
@@ -113,14 +114,17 @@ BAG_DROPS = {
     (7, 0x5E00D7, 48, 15): "0x026B",
     (7, 0x5E02DF, 48, 19): "0x0275",
     (7, 0x5E0108, 48, 14): "0x026C",
+    (7, 0x5E0136, 48, 15): "0x026D",
     (7, 0x5E019B, 48, 15): "0x026F",
     (5, 0x5E0265, 48, 19): "0x0279",
+    (5, 0x5E02A2, 48, 19): "0x027A",
     (7, 0x5E031C, 32, 11): "0x023A",
     (7, 0x5E037D, 32, 14): "0x0223",
     (6, 0x5E039D, 32, 14): "0x0224",
     (6, 0x5E03DD, 32, 14): "0x0226",
     (5, 0x5E03FD, 32, 14): "0x0227",
     (6, 0x5E041D, 32, 14): "0x0228",
+    (6, 0x5E043D, 32, 14): "0x0229",
     (7, 0x5E1A35, 32, 17): "0x0214",
     (7, 0x5E0052, 32, 10): "0x022C",
     (4, 0x5E0FF6, 96, 52): "0x0243",
@@ -178,14 +182,14 @@ HIGHLIGHTED_ICONS = {
     0x563DAE: "0x0237",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
     0x5648C6: "0x0227", 0x564826: "0x0223", 0x563D0E: "0x0233", 0x564376: "0x0215", 0x564506: "0x021F",
-    0x5648EE: "0x0228", 0x56434E: "0x0214", 0x564556: "0x0221",
+    0x5648EE: "0x0228", 0x564916: "0x0229", 0x56434E: "0x0214", 0x564556: "0x0221",
     0x563EEE: "0x025C", 0x563F8E: "0x0243", 0x563F66: "0x0242", 0x5640F6: "0x024C",
     0x56411E: "0x024D",
 }
 
 
 ARMOR_HIGHLIGHTS = {(7, 0x5645CE): "0x026A", (7, 0x5645F6): "0x026B",
-                    (5, 0x5645CE): "0x0277", (6, 0x5645A6): "0x0269"}
+                    (5, 0x5645CE): "0x0277", (5, 0x56475E): "0x027A", (6, 0x5645A6): "0x0269"}
 
 
 def _hud_match(ram, pos, queue, rows, *, icon=False, item_count=False):
@@ -234,7 +238,8 @@ def _spent_seals(ram, seat, items):
             continue
         pos = 0x114D4 + offset + (slot-1)*4
         raw = struct.unpack_from(">I", ram, pos)[0]
-        if raw not in (0x022E0000, 0x02300000, 0x02310000, 0x02330000, 0x02340000, 0x023A0000):
+        if raw not in (0x022E0000, 0x02300000, 0x02310000, 0x02320000, 0x02330000,
+                       0x02340000, 0x02370000, 0x023A0000):
             return []
         code = f"0x{raw >> 16:04X}"
         if any(it["id"] == code for it in by_slot.values()):
@@ -272,6 +277,7 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
         if not item["count"]:
             code = {(7, 0x5636BA, False): "0x022E",
                     (7, 0x563702, False): "0x0230", (7, 0x563726, False): "0x0231",
+                    (7, 0x56374A, False): "0x0232", (7, 0x5637FE, False): "0x0237",
                     (7, 0x56376E, False): "0x0233", (7, 0x56323A, False): "0x023A",
                     (7, 0x564D26, True): "0x0231", (7, 0x5647AE, True): "0x023A"}.get((pal, shape, chosen))
         elif chosen and shape == 0x564056:
@@ -290,7 +296,7 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
         # Both halberds share the normal AND highlighted icon. Match the live slot.
         if code == "0x025C" and item["id"] == "0x023F":
             code = item["id"]
-        if code == "0x0237" and pal != 6:
+        if code in ("0x0237", "0x0229") and item["count"] and pal != 6:
             return []
         if code != item["id"] or (code in ("0x023F", "0x0243", "0x024C", "0x024D", "0x025C") and pal != 4):
             return []
@@ -402,6 +408,13 @@ def _seat_candidates(ram, rows, queue):
                         and tuple(rows[badge][2:6]) == (32, 16, 7, 0) and rows[badge][-1] == 0x563726
                         and struct.unpack_from(">I", ram, 0xDBA6)[0] == 0x38B9C0):
                     form = "徐晃"
+            elif seat == 1 and character == 11 and spent == b"\x02\x37\x00":
+                # The gray icon persists after the transformation ends.
+                badge = queue.get(ram[icon:icon+10])
+                if (body in (0x3B, 0x3C, 0x3D, 0x3E) and badge is not None
+                        and tuple(rows[badge][2:6]) == (32, 16, 7, 0) and rows[badge][-1] == 0x5637FE
+                        and struct.unpack_from(">I", ram, 0xDBA6)[0] == 0x38BA00):
+                    form = "吕布"
             elif seat == 0 and character == 5:
                 # A used seal has a different icon during the timed form.
                 used_icon = queue.get(ram[icon:icon+10])
@@ -411,6 +424,9 @@ def _seat_candidates(ram, rows, queue):
                     if (spent == b"\x02\x30\x00" and body in (0x28, 0x29)
                             and tag == 0x38B780 and badge == 0x563702):
                         form = "夏侯惇"
+                    elif (spent == b"\x02\x32\x00" and body in (0x2B, 0x2C, 0x2D, 0x2E)
+                          and tag == 0x38B800 and badge == 0x56374A):
+                        form = "许褚"
                     elif (spent == b"\x02\x33\x00" and body in (0x2E, 0x2F)
                           and tag == 0x38B840 and badge == 0x56376E):
                         form = "张郃"
@@ -566,7 +582,7 @@ def _boss(ram, chapter):
         name = "孟优"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 1) and total == 3 and active in (1, 2, 3)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] == 6 and not ram[0x11250]
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7, 8) and not ram[0x11250]
           and (ram[0x16E21] & 0x7F) in (0x43, 0x44) and (ram[0x17121] & 0x7F) == 0x44):
         name = "沙摩柯"
         origins = (0x905A2C if active == 2 else 0x90592C,)
@@ -576,9 +592,23 @@ def _boss(ram, chapter):
         # The bucket soldier can still occupy the first actor slot.
         name = "左慈"
         origins = (0x905A2C if active == 2 else 0x90592C,)
+    elif (chapter == 6 and ram[0x13AD0] in (5, 8) and total == 4
+          and active in (1, 2, 3, 4) and ram[0x17100] == 1 and not ram[0x11250]):
+        # Four strips on both paths. The actor/shadow pair moves to another
+        # draw slot when the medallion replaces the two last bosses.
+        section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+        if ram[0x13AD0] == 5 and section in (11, 12, 13, 14):
+            name, sprite, shadow = "吕布", 0x16E85, 0x1712B
+        elif ram[0x13AD0] == 8 and section in (8, 9, 10, 11):
+            name, sprite, shadow = "真吕布", 0x16F4D, 0x1713F
+        else:
+            return None
+        if (ram[sprite] & 0x7F) not in range(0x3B, 0x3F) or ram[shadow] & 0x7F != 0x3E:
+            return None
+        origins = (0x905A2C if active in (2, 4) else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 8) and total == 2 and active in (1, 2)
           and (struct.unpack_from(">H", ram, 0x13DC8)[0], ram[0x17100], ram[0x11250])
-          in ((9, 2, 2), (10, 2, 2), (11, 1, 0))
+          in ((8, 2, 2), (9, 2, 2), (10, 2, 2), (11, 1, 0), (15, 2, 2), (16, 2, 2), (17, 2, 2))
           and (ram[0x16E85] & 0x7F, ram[0x1712B] & 0x7F)
           in ((0x19, 0x1E), (0x1A, 0x1E), (0x1B, 0x1E), (0x1C, 0x1F))):
         # The normal ending puts Sun Quan below Cao Cao. Only the lower
@@ -598,10 +628,13 @@ def _second_boss(ram, chapter, phase):
     section = struct.unpack_from(">H", ram, 0x13DC8)[0]
     if (chapter, phase) == (6, 8):
         total, active, hp = struct.unpack_from(">BBH", ram, 0x1141A)
-        if (section not in (9, 10) or ram[0x17100] != 2
-                or ram[0x11082] != 2 or ram[0x11250] != 2
+        # The two paths can leave different survivors. The upper panel stays
+        # live after the lower one disappears on the rear-gate Wu route.
+        dual = section in (8, 9, 10, 15, 16, 17) and ram[0x17100] == 2 and ram[0x11082] == 2
+        solo = section in (10, 17) and ram[0x17100] == 1 and not ram[0x11082] and active == 1
+        if (not (dual or solo) or ram[0x11250] != 2
                 or total != 2 or active not in (1, 2)
-                or (ram[0x16EE9] & 0x7F) not in (0x1F, 0x20)
+                or (ram[0x16EE9] & 0x7F) not in (0x1F, 0x20, 0x21)
                 or (ram[0x17135] & 0x7F) != 0x21):
             return None
         origin = 0x90582C if active == 2 else 0x90572C
@@ -1175,10 +1208,13 @@ def _scene(ram, rows, players, queue, labels):
             matched = boss
         if n == 1 and (chapter, phase) == (6, 2) and group in (0x44, 0x45):
             matched = boss
-        if (chapter, phase) == (6, 8):
-            if n == 1 and group in (0x19, 0x1A, 0x1B, 0x1C):
+        if chapter == 6 and boss and group in range(0x3B, 0x3F):
+            if (phase, n, boss["name"]) in ((5, 1, "吕布"), (8, 3, "真吕布")):
                 matched = boss
-            elif n == 2 and group in (0x1F, 0x20):
+        if (chapter, phase) == (6, 8):
+            if n == 1 and group in (0x19, 0x1A, 0x1B, 0x1C) and boss and boss["name"] == "孙权":
+                matched = boss
+            elif n == 2 and group in (0x1F, 0x20, 0x21):
                 matched = second
         if n == 1 and (chapter, phase) == (5, 4) and group in (0x1F, 0x20):
             matched = second
@@ -1205,7 +1241,11 @@ def _scene(ram, rows, players, queue, labels):
         item_id = BAG_DROPS.get(key)
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
         score = SCORE_DROPS.get(key)
-        if key == (4, 0x5E1132, 80, 65):
+        if (key == (7, 0x5E1AD1, 48, 15) and pos == 0x17574 and (chapter, phase) == (6, 8)
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] == 8):
+            # A route choice under Zuo Ci's crane, not an inventory object.
+            kind = "rematch_medallion"
+        elif key == (4, 0x5E1132, 80, 65):
             # M204 draws both halberds with exactly the same sprite. Use the
             # verified source event only. A thrown weapon can be either one.
             section = struct.unpack_from(">H", ram, 0x13DC8)[0]
@@ -1220,7 +1260,9 @@ def _scene(ram, rows, players, queue, labels):
         elif item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
-            kind = "equipment" if item_id in ("0x0269", "0x026A", "0x026B", "0x026C", "0x026F", "0x0275", "0x0277", "0x0279") else "inventory"
+            armor = ("0x0269", "0x026A", "0x026B", "0x026C", "0x026D", "0x026F",
+                     "0x0275", "0x0277", "0x0279", "0x027A")
+            kind = "equipment" if item_id in armor else "inventory"
         elif key == (7, 0x563726, 32, 16):
             # Same ID after a transfer, but no summon until the refill.
             item_id, kind = "0x0231", "spent_seal"

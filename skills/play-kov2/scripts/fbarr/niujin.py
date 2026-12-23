@@ -199,11 +199,13 @@ def _summary(state):
                        ("ice", "0x024D"), ("tiger", "0x0213"),
                        ("wuyu", "0x0261"), ("cheng", "0x022E"),
                        ("blue", "0x0212"), ("bomb", "0x022B"), ("box", "0x0224"),
-                       ("ox", "0x0221"), ("turtle", "0x0215"), ("dun", "0x0230"), ("he", "0x0233")):
+                       ("ox", "0x0221"), ("turtle", "0x0215"), ("dun", "0x0230"), ("he", "0x0233"),
+                       ("canon", "0x0229"), ("lu", "0x0237"), ("ordinary_halberd", "0x023F")):
         info[name] = tuple(sum(it["count"] for it in player["item_candidates"] if it["id"] == code)
                            for player in (p, q))
         info["ground_"+name] = sum(d["item_id"] == code and d["kind"] != "spent_seal"
                                    for d in state["drops"])
+    info["medallion"] = sum(d["kind"] == "rematch_medallion" for d in state["drops"])
     cave = state.get("fire_cave") or {}
     info.update(cave=cave.get("area"), flash=cave.get("flash"),
                 masks=tuple(cave.get("mask_x", ())), iron=tuple(cave.get("iron_box") or ()))

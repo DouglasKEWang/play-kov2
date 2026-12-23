@@ -108,6 +108,16 @@ def observe(g, board=None):
     return out
 
 
+def check_seats(state, count):
+    """Some actors disappear for a few frames when a summoned general leaves."""
+    missing = [str(i) for i in range(1, count + 1) if str(i) not in state["players"]]
+    if missing:
+        state["unseen_seats"] = missing
+        state["pause_combat"] = True
+        state["hint"] = "席位暂不可见，不能据此判断阵亡。核对画面，必要时只松手等几帧"
+    return state
+
+
 def opening_issue(g, players):
     """Stop model-controlled practice before menus, pickups or a change of scene."""
     if not coach.OPEN[players] <= g.frame < coach.OPEN[players] + coach.LIMIT:
@@ -175,7 +185,7 @@ def apply(g, players, at, moves, *, remote=False):
     for n, masks in rows:
         g.step(n, *masks)
     g.step(1)  # one explicit neutral frame at every handoff
-    after = observe(g)
+    after = check_seats(observe(g), players)
     after["delta"] = delta(before, after)
     after["advanced"] = after["frame"] - at
     return after

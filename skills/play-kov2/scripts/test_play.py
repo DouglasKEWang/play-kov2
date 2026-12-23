@@ -122,6 +122,14 @@ class AgentActions(unittest.TestCase):
                 play.execute(args)
             self.assertEqual(cfg.read_bytes(), original)
 
+    def test_missing_actor_is_not_reported_as_a_death(self):
+        before = {"players": {"1": {"lives": 3}, "2": {"lives": 2}}}
+        interrupted = game.check_seats({"players": {"1": {"lives": 3}}}, 2)
+        self.assertTrue(interrupted["pause_combat"])
+        self.assertEqual(interrupted["unseen_seats"], ["2"])
+        self.assertEqual(game.delta(before, interrupted), {})
+        self.assertNotIn("unseen_seats", game.check_seats(before, 2))
+
     def test_doctor_without_files_never_starts_a_host(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"LOCALAPPDATA": tmp}, clear=True):
             out = io.StringIO()

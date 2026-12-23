@@ -364,6 +364,39 @@ class Snapshot(unittest.TestCase):
                 self.number(0xDB86, 0x3874C0)
                 self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
 
+    def test_timed_lu_bu_and_xu_chu_end_before_their_gray_badges_disappear(self):
+        for i, hero, shape, tag, seal, badge, form in (
+                (1, 11, 0x3DEDAD, 0x38BA00, 0x0237, 0x5637FE, "吕布"),
+                (0, 5, 0x2C6E2A, 0x38B800, 0x0232, 0x56374A, "许褚")):
+            actor = 0x1574E + 100*i
+            base = 0x13DD4 + 0x406*i
+            offset = 0x12E*i
+            drawn = self.cur
+            self.draw(actor, 101, 90, 144, 88, i, shape, 174)
+            self.data[base:base+3] = bytes((2, i, hero))
+            self.data[0x11534 + offset] = 1
+            self.number(0x114D4 + offset, seal << 16)
+            self.number(0xDB86 + 0x20*i, tag)
+            self.draw(0x115DA + offset, 186+240*i, 8, 32, 16, 7, badge)
+            self.draw(0x115E4 + offset, 188+240*i, 0, 16, 8, 5, 0x564EDA)
+            state = read_ram(self.data)
+            p = state["players"][i+1]
+            self.assertEqual((p["character_id"], p["form_hint"]), (hero, form))
+            self.assertEqual(p["spent_seals"], [dict(slot=1, id=f"0x{seal:04X}", count=0)])
+            self.assertFalse(item_ready(state, i+1, f"0x{seal:04X}"))
+            self.assertIsNone(state["boss"])
+            for pos in (actor+5, drawn+5):
+                self.data[pos] ^= 8
+            self.assertIsNone(read_ram(self.data)["players"][i+1]["form_hint"])
+            for pos in (actor+5, drawn+5):
+                self.data[pos] ^= 8
+            for pos in (base+2, 0x114D0+offset, 0x114D6+offset, 0xDB89+0x20*i):
+                self.data[pos] ^= 8
+                self.assertIsNone(read_ram(self.data)["players"][i+1]["form_hint"])
+                self.data[pos] ^= 8
+            self.number(0xDB86+0x20*i, 0x38B100 if i else 0x387540)
+            self.assertIsNone(read_ram(self.data)["players"][i+1]["form_hint"])
+
     def test_two_player_xu_huang_spent_seal_and_active_form(self):
         self.draw(0x157B2, 101, 90, 144, 88, 1, 0x390ABC, 174)
         self.data[0x141DA:0x141DD] = bytes((2, 1, 11))
@@ -538,7 +571,13 @@ class Snapshot(unittest.TestCase):
         self.data[0x17121] = 0x44
         self.assertEqual(read_ram(self.data)["boss"],
                          dict(name="沙摩柯", hp_pixels=798, hp_width=1056, slot=1))
-        for offset in (0x17121, 0x16E21, 0x13DC9, 0x11250, 0x11084, 0x17100):
+        for extra in (7, 8):
+            self.word(0x13DC8, extra)
+            self.assertEqual(read_ram(self.data)["boss"]["name"], "沙摩柯")
+        self.word(0x13DC8, 5)
+        self.assertIsNone(read_ram(self.data)["boss"])
+        self.word(0x13DC8, 6)
+        for offset in (0x17121, 0x16E21, 0x11250, 0x11084, 0x17100):
             self.data[offset] ^= 1
             self.assertIsNone(read_ram(self.data)["boss"], offset)
             self.data[offset] ^= 1
@@ -1947,6 +1986,11 @@ class Snapshot(unittest.TestCase):
         s = read_ram(self.data)
         self.assertEqual(s["boss"], dict(name="孙权", slot=2, hp_pixels=255, hp_width=704))
         self.assertEqual(s["second_boss"], dict(name="曹操", slot=3, hp_pixels=588, hp_width=704))
+        for stage in (8, 10, 15, 16, 17):
+            self.word(0x13DC8, stage)
+            state = read_ram(self.data)
+            self.assertEqual((state["boss"]["hp_pixels"], state["second_boss"]["hp_pixels"]), (255, 588))
+        self.word(0x13DC8, 9)
         for off, key in ((0x1712B, "boss"), (0x16E85, "boss"), (0x11084, "boss"),
                          (0x17135, "second_boss"), (0x16EE9, "second_boss"), (0x11252, "second_boss")):
             self.data[off] ^= 8
@@ -1958,6 +2002,13 @@ class Snapshot(unittest.TestCase):
         self.data[0x11252] = 0
         self.number(0x11256, 0x90572C)
         self.assertEqual(read_ram(self.data)["second_boss"]["hp_pixels"], 0)
+        self.data[0x17100], self.data[0x11082] = 1, 0
+        self.assertIsNone(read_ram(self.data)["boss"])
+        self.assertEqual(read_ram(self.data)["second_boss"]["name"], "曹操")
+        self.word(0x13DC8, 17)
+        self.assertIsNone(read_ram(self.data)["boss"])
+        self.assertEqual(read_ram(self.data)["second_boss"]["name"], "曹操")
+        self.data[0x11082] = 2
         self.word(0x13DC8, 11)
         self.data[0x17100], self.data[0x11250] = 1, 0
         self.assertEqual(read_ram(self.data)["boss"]["name"], "孙权")
@@ -1965,6 +2016,69 @@ class Snapshot(unittest.TestCase):
         for section in (8, 12):
             self.word(0x13DC8, section)
             self.assertIsNone(read_ram(self.data)["boss"])
+
+    def test_lu_bu_and_true_lu_bu_require_the_correct_draw_slot_and_four_strips(self):
+        self.player()
+        self.boss()
+        for phase, section, pos, shadow, pal, label in (
+                (5, 11, 0x16E80, 0x1712B, 13, "吕布"), (8, 9, 0x16F48, 0x1713F, 15, "真吕布")):
+            self.word(0x13AD0, (phase << 8) + 6)
+            self.word(0x13DC8, section)
+            self.draw(pos, 170, 86, 160, 105, pal, 0x3C302A, 174)
+            self.data[shadow] = 0x3E
+            for strip in (1, 2, 3, 4):
+                self.word(0x1124C, 0x0400 + strip)
+                hp = (strip-1)*352 + 307
+                self.word(0x1124E, hp)
+                self.number(0x11088, (0x90592C if strip % 2 else 0x905A2C) + 152)
+                t = read_ram(self.data)
+                self.assertEqual(t["boss"], dict(name=label, hp_pixels=hp, hp_width=1408, slot=pal-11))
+                self.assertIsNone(t["second_boss"])
+                for offset in (0x13AD0, pos+5, shadow, 0x11084, 0x1124C, 0x11250, 0x17100):
+                    self.data[offset] ^= 8
+                    self.assertIsNone(read_ram(self.data)["boss"], offset)
+                    self.data[offset] ^= 8
+            self.word(0x13DC8, 5)
+            self.assertIsNone(read_ram(self.data)["boss"])
+            self.data[shadow] = 0
+
+    def test_crane_medallion_is_a_route_decision(self):
+        self.player()
+        self.word(0x13AD0, 0x0806)
+        self.word(0x13DC8, 8)
+        self.draw(0x17574, 9, 178, 48, 15, 7, 0x5E1AD1, 200)
+        d = read_ram(self.data)["drops"][0]
+        self.assertEqual((d["kind"], d["item_id"], d["center_x"]), ("rematch_medallion", None, 33))
+        for offset in (0x13AD0, 0x13AD1, 0x13DC9, 0x17578):
+            self.data[offset] ^= 1
+            self.assertFalse(any(row["kind"] == "rematch_medallion" for row in read_ram(self.data)["drops"]))
+            self.data[offset] ^= 1
+
+    def test_crane_books_and_armor_identities(self):
+        self.player()
+        for i, (pal, shape, width, height) in enumerate((
+                (6, 0x5E041D, 32, 14), (6, 0x5E043D, 32, 14),
+                (7, 0x5E0136, 48, 15), (5, 0x5E02A2, 48, 19))):
+            self.draw(0x17560 + 10*i, 50 + i*65, 157, width, height, pal, shape, 176)
+        self.assertEqual({d["item_id"]: d["kind"] for d in read_ram(self.data)["drops"]},
+                         {"0x0228": "inventory", "0x0229": "inventory",
+                          "0x026D": "equipment", "0x027A": "equipment"})
+
+    def test_second_crane_book_matches_selected_slot(self):
+        self.player(2)
+        self.word(0x115F8, 0x0100)
+        self.data[0x11662] = 1
+        self.number(0x11602, 0x02290100)
+        self.draw(0x1166A, 265, 84, 32, 18, 6, 0x564916)
+        self.draw(0x11708, 426, 8, 32, 16, 6, 0x56337E)
+        self.draw(0x11712, 428, 0, 16, 8, 5, 0x564EE6)
+        p = read_ram(self.data)["players"][2]
+        self.assertEqual(p["hud_item_id"], "0x0229")
+        self.assertEqual(p["panel_slots"][0]["id"], "0x0229")
+        self.number(0x11602, 0x02280100)
+        p = read_ram(self.data)["players"][2]
+        self.assertIsNone(p["hud_item_id"])
+        self.assertFalse(p["panel_slots"])
 
     def test_final_box_reward_requires_visible_shape(self):
         self.player()

@@ -111,7 +111,7 @@ def handle(g, log, req):
     if op in ("close", "record") and set(req) == {"op"}:
         return {"closed": True} if op == "close" else log
     if op == "look" and set(req) <= {"op", "picture"}:
-        return game.observe(g)
+        return game.check_seats(game.observe(g), log["players"])
     if op == "sample" and set(req) == {"op"}:
         issue = game.opening_issue(g, log["players"])
         if issue:
