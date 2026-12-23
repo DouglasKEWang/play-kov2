@@ -2128,6 +2128,36 @@ class Snapshot(unittest.TestCase):
             self.assertFalse(any(row["kind"] == "rematch_medallion" for row in read_ram(self.data)["drops"]))
             self.data[offset] ^= 1
 
+    def test_c_mode_armor_left_edge_needs_shadow_and_palette(self):
+        self.player()
+        self.draw(0x1754C, 61, 160, 48, 15, 7, 0x5E019B, 186)
+        self.draw(0x17538, 104, 162, 48, 14, 7, 0x5E01CC, 186)
+        self.assertFalse(read_ram(self.data)["drops"])
+        self.draw(0x1754C-0x320, 61, 170, 48, 8, 8, 0x60597C)
+        self.draw(0x17538-0x320, 104, 170, 48, 8, 8, 0x605998)
+        self.assertEqual([(d["item_id"], d["kind"], d["lane_y"]) for d in read_ram(self.data)["drops"]],
+                         [("0x026F", "equipment", 170), ("0x0271", "equipment", 170)])
+
+    def test_c_mode_shared_icons_and_colors(self):
+        self.player()
+        for i, (pal, shape, height) in enumerate(((5, 0x5E0265, 19), (6, 0x5E0265, 19),
+                                                  (5, 0x5E02A2, 19), (7, 0x5E02A2, 19),
+                                                  (7, 0x5E0167, 16), (7, 0x5E01FA, 14),
+                                                  (6, 0x5E0228, 19))):
+            self.draw(0x17560+10*i, 30+50*i, 165, 48, height, pal, shape, 186)
+        self.assertEqual([d["item_id"] for d in read_ram(self.data)["drops"]],
+                         ["0x0279", "0x0273", "0x027A", "0x0274", "0x026E", "0x0270", "0x0272"])
+
+    def test_c_mode_armor_panel_rejects_similar_robe(self):
+        self.player(2)
+        self.word(0x115F8, 0x0102)
+        self.data[0x11664] = 1
+        self.number(0x11642, 0x02740100)
+        self.draw(0x1166A, 275, 133, 32, 18, 7, 0x56475E)
+        self.assertEqual(read_ram(self.data)["players"][2]["panel_slots"][0]["id"], "0x0274")
+        self.number(0x11642, 0x027A0100)
+        self.assertFalse(read_ram(self.data)["players"][2]["panel_slots"])
+
     def test_crane_books_and_armor_identities(self):
         self.player()
         for i, (pal, shape, width, height) in enumerate((

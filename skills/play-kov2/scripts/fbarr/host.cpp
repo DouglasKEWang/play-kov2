@@ -198,6 +198,29 @@ static int combat(Byte* out, unsigned len) {
     return 0;
 }
 
+// M204. Return fixed gameplay coefficients only. No caller-selected memory or writes.
+// Include the keys. Combat role IDs differ from the character IDs in the HUD.
+static int defense(Byte* out, unsigned& len) {
+    if (!active || !out || SekGetActive()>0) return 1;
+    static const Byte playable[]={0,1,2,3,4,5,6,8,9,11,12,13,14,15,16,17,19,20};
+    static const Byte foes[]={29,26,32,41,30,39,31,24,22,42,45,43,35,36,38,37,9,64,44,40,46};
+    const bool detached=SekGetActive()<0;
+    if (detached) SekOpen(0);
+    len=0;
+    for (unsigned id=0x69; id<=0x7b; ++id) {
+        out[len++]=Byte(id);
+        for (unsigned k=0; k<3; ++k)
+            out[len++]=SekReadByte(0x215db6+4*id+k);
+    }
+    for (Byte id:playable) out[len++]=id;
+    for (Byte foe:foes) {
+        out[len++]=foe;
+        for (Byte id:playable) out[len++]=SekReadByte(0x211cd2+100*foe+id);
+    }
+    if (detached) SekClose();
+    return 0;
+}
+
 // Only load snapshots created here, with the exact same driver, core and process.
 static int save_slot(unsigned id) {
     if (!active||id>=32) return 1;
@@ -294,6 +317,7 @@ int main() {
             case 5: rc=load_slot(cmd[1]);break;
             case 6: rc=diagnostics(cmd[1]);break;
             case 20: n=12*7*sizeof(unsigned);rc=combat(buf.data(),n);break;
+            case 21: rc=defense(buf.data(),n);break;
             default: rc=99;
         }
         if (!result(rc,buf.data(),n)) break;

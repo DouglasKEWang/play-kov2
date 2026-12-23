@@ -115,7 +115,13 @@ BAG_DROPS = {
     (7, 0x5E02DF, 48, 19): "0x0275",
     (7, 0x5E0108, 48, 14): "0x026C",
     (7, 0x5E0136, 48, 15): "0x026D",
+    (7, 0x5E0167, 48, 16): "0x026E",
     (7, 0x5E019B, 48, 15): "0x026F",
+    (7, 0x5E01FA, 48, 14): "0x0270",
+    (7, 0x5E01CC, 48, 14): "0x0271",
+    (6, 0x5E0228, 48, 19): "0x0272",
+    (6, 0x5E0265, 48, 19): "0x0273",
+    (7, 0x5E02A2, 48, 19): "0x0274",
     (5, 0x5E0265, 48, 19): "0x0279",
     (5, 0x5E02A2, 48, 19): "0x027A",
     (7, 0x5E031C, 32, 11): "0x023A",
@@ -188,8 +194,15 @@ HIGHLIGHTED_ICONS = {
 }
 
 
-ARMOR_HIGHLIGHTS = {(7, 0x5645CE): "0x026A", (7, 0x5645F6): "0x026B",
-                    (5, 0x5645CE): "0x0277", (5, 0x56475E): "0x027A", (6, 0x5645A6): "0x0269"}
+# Selected armor labels. Require a matching live slot too. Several icons are
+# reused with a different palette, including the two robes at 0x56475E.
+ARMOR_HIGHLIGHTS = {
+    (6, 0x5645A6): "0x0269", (7, 0x5645CE): "0x026A", (7, 0x5645F6): "0x026B",
+    (7, 0x56461E): "0x026C", (7, 0x564646): "0x026D", (7, 0x56466E): "0x026E",
+    (7, 0x564696): "0x026F", (7, 0x5646BE): "0x0270", (7, 0x5646E6): "0x0271",
+    (6, 0x56470E): "0x0272", (6, 0x564736): "0x0273", (7, 0x56475E): "0x0274",
+    (7, 0x564786): "0x0275", (5, 0x5645CE): "0x0277", (5, 0x56475E): "0x027A",
+}
 
 
 def _hud_match(ram, pos, queue, rows, *, icon=False, item_count=False):
@@ -1244,7 +1257,9 @@ def _scene(ram, rows, players, queue, labels):
                     matched["pose_hint"] = "down"
             enemies.append(dict(actor, slot=n + 1, is_boss=matched is not None))
     for pos in lanes:
-        if not (0x17560 <= pos < 0x17880 and (pos - 0x17560) % 10 == 0):
+        # Two earlier descriptors in the C opening hold the leftmost armors.
+        early = pos in (0x17538, 0x1754C)
+        if not early and not (0x17560 <= pos < 0x17880 and (pos - 0x17560) % 10 == 0):
             continue
         item = locate(pos)
         if not item or item["palette"] not in (4, 5, 6, 7, 8, 31):
@@ -1255,6 +1270,8 @@ def _scene(ram, rows, players, queue, labels):
             shadow = None
         key = item["palette"], item["shape"], width, height
         item_id = BAG_DROPS.get(key)
+        if early and (shadow is None or item_id not in ("0x026F", "0x0271")):
+            continue
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
         score = SCORE_DROPS.get(key)
         if (key == (7, 0x5E1AD1, 48, 15) and pos == 0x17574 and (chapter, phase) == (6, 8)
@@ -1276,9 +1293,7 @@ def _scene(ram, rows, players, queue, labels):
         elif item_id in ("0x0242", "0x0243", "0x0248", "0x024C", "0x024D", "0x025C", "0x0261", "0x0262"):
             kind = "weapon"
         elif item_id:
-            armor = ("0x0269", "0x026A", "0x026B", "0x026C", "0x026D", "0x026F",
-                     "0x0275", "0x0277", "0x0279", "0x027A")
-            kind = "equipment" if item_id in armor else "inventory"
+            kind = "equipment" if "0x0269" <= item_id <= "0x027B" and item_id != "0x0278" else "inventory"
         elif key == (7, 0x563726, 32, 16):
             # Same ID after a transfer, but no summon until the refill.
             item_id, kind = "0x0231", "spent_seal"

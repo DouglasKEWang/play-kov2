@@ -195,6 +195,20 @@ class PGM:
             raise
         return _combat_rows(raw)
 
+    def defense(self):
+        """Sample M204 armor and opponent modifiers. Does not consume a frame."""
+        if __package__:
+            from . import defense
+        else:
+            import defense
+        try:
+            raw = self._command(21, expected=defense.SIZE)
+        except RuntimeError as exc:
+            if "command failed with code 99" in str(exc):
+                raise RuntimeError("Rebuild the v007 host with build.py to use defense()") from exc
+            raise
+        return defense.decode(raw)
+
     def png(self):
         return png(self.screen())
 
