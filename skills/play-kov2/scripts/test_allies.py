@@ -310,6 +310,17 @@ class AllyTests(unittest.TestCase):
             self.assertEqual(pick["projected"], 4 + got)
             self.assertEqual(sum(q["uses"] for q in report["allies"]["inventory"]), 4)
 
+    def test_second_seven_general_refill_after_meng_you(self):
+        stock = ["1:夏侯惇:0", "1:张郃:1", "1:牛金:2", "1:许褚:1", "1:程昱:2",
+                 "2:徐晃:0", "2:曹仁:2"]
+        r = self.plan([], seals=stock, space=["1:2", "2:3"], tablets=1)["allies"]["refill"]
+        pick = r["pick"]
+        self.assertEqual((r["current"], pick["potential"], pick["projected"]), (8, 7, 15))
+        self.assertEqual((pick["observed_pairs"], pick["unverified"]), (7, []))
+        self.assertIn((1, "曹仁", 2, 3), pick["gains"])
+        self.assertIn((1, "程昱", 2, 3), pick["gains"])
+        self.assertIn((2, 1, "曹仁"), pick["loans"])
+
     def test_unmeasured_generals_recharge_on_picker_only(self):
         stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:虎符:1", "4:令旗:1"]
         r = self.plan([], seats=[1, 4], seals=stock, refill="auto")

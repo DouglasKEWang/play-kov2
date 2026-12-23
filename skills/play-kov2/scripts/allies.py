@@ -11,7 +11,7 @@ PROFILES = {
     "曹仁": ("BSA", "先放倒牛金，错位绕背下前 B。牛金战后重新排位。"),
     "徐晃": ("ASB", "血赵云放阵后同席切徐晃。要收许褚，预留一次。"),
     "夏侯惇": ("BAB", "清兵或拆障。要走葫芦口收夏侯渊时留最后一次。"),
-    "许褚": ("BAB", "敌人被定住再近身打，落空别追。"),
+    "许褚": ("BAB", "孔明八阵托起目标，许褚移到同一脚线，面向目标下上 B。骑象时先看有没有浮空。"),
     "夏侯渊": ("AAB", "见第四下挑空再下上 A 接下前 B。"),
     "程昱": ("BBS", "有安全起手时试乱心符控场，确认失控再退。"),
     "曹操": ("AAB", "八阵控住后进场，命中才下上 A。招降前比较神器消耗。"),
@@ -74,10 +74,10 @@ def score_plan(seats, values):
 # troops are special summons. Do not infer that they follow the general rule.
 GENERALS = frozenset(PROFILES) - {"虎符", "令旗"}
 # Observed *starting* counts label the evidence, never eligibility or a cap.
-REFILL_SEEN = {"曹仁": {0, 1}, "夏侯惇": {0, 1, 2}, "张郃": {0, 1, 2},
-               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0, 1}}
+REFILL_SEEN = {"曹仁": {0, 1, 2}, "夏侯惇": {0, 1, 2}, "张郃": {0, 1, 2},
+               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0, 1, 2}}
 # Only seals actually passed to another seat. A grey seal still needs a slot.
-LOAN_SEEN = {"曹仁": {0, 1}, "徐晃": {0, 1}}
+LOAN_SEEN = {"曹仁": {0, 1, 2}, "徐晃": {0, 1}}
 
 
 def _loans(stock, remain, seats):

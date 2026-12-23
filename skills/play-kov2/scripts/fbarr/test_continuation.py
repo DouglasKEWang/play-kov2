@@ -10,6 +10,7 @@ if __package__:
     from . import cao
     from . import relay214
     from . import golden, seven
+    from . import axu
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -18,6 +19,7 @@ else:
     import cao
     import relay214
     import golden, seven
+    import axu
     from test_niujin import expand
 
 zh = continuation.zh
@@ -28,6 +30,7 @@ def variants(mod):
 
 
 CASES = (
+    (axu, 0x5d7e083, "9c1593c55572608b2b2409fe7465f5b7b35e3fde66abaaadf3ba39a3c199d54f"),
     (golden, 0x6a782f1b, "4a5cb6d0259ec3ea8b0799b8b68c3a286b89fce6dbaa8b10c6f8cba82acef30e"),
     (seven, 0x6b02102a, "9965e6ff05aa67fb1362ab9a0bfcdbb8fad8b6847f2f4396f664bcbf46c132fd"),
     (relay214, 0xf4fd8b3a, "c1f5d7dfe1066f02d060767e74779f90a21a11595e42ecea9f4011a7c0da4c20"),
@@ -373,6 +376,43 @@ class LessonTest(unittest.TestCase):
         self.assertEqual((end["xu"], end["caoren"]), ((0, 1), (0, 2)))
         self.assertEqual(end["team_score"], 215553400)
         self.assertEqual(end["chapter"], 6)
+
+
+    def test_xu_chu_launch_changes_one_key_or_one_lane(self):
+        p = lambda f: axu.CHECKS[f].fields
+        seq = expand(axu.read_inputs())
+        for at, tag, duration, bit in ((151641, "bare", 4, 128),
+                                       (151761, "high", 41, 12),
+                                       (151948, "no_b", 4, 128),
+                                       (151948, "reverse", 8, 12)):
+            data, _, alternate = axu.TRIALS[at][tag]
+            trial = expand(data)
+            original = seq[at - axu.START:at - axu.START + len(trial)]
+            diff = [(x ^ u, y ^ v) for (x, y), (u, v) in zip(original, trial)
+                    if (x, y) != (u, v)]
+            self.assertEqual(diff, [(bit, 0)] * duration)
+            self.assertEqual(alternate[152086].fields["boss"], 19)
+        start = 151948 - axu.START
+        self.assertEqual(seq[start:start+8], [(8, 272)] * 4 + [(132, 272)] * 4)
+        reverse = expand(axu.TRIALS[151948]["reverse"][0])
+        self.assertEqual(reverse[:8], [(4, 272)] * 4 + [(136, 272)] * 4)
+        self.assertEqual(reverse[8:], seq[start+8:start+138])
+        self.assertEqual(p(152123)["form1"], "许褚")
+        self.assertEqual(p(151948)["pos1"], (186, 189))
+        self.assertEqual(p(151948)["form1"], "许褚")
+        self.assertEqual([p(f)["boss"] for f in (152008, 152009, 152086)], [19, 18, 0])
+        self.assertEqual(p(152086)["hp"], (36, 74))
+
+    def test_seventh_slot_loan_before_tablet_and_armor_exchange(self):
+        p = lambda f: axu.CHECKS[f].fields
+        self.assertEqual((p(152628)["lamp"], p(152628)["refill"]), ((2, 0), 1))
+        for name in "dun he niu chu cheng xu caoren".split():
+            self.assertEqual(p(152645)[name][0], p(152644)[name][0] + 1)
+            self.assertEqual(p(152645)[name][1], 0)
+        self.assertEqual(p(152645)["lamp"], p(152644)["lamp"])
+        self.assertEqual(p(152880)["caoren"], (0, 3))
+        self.assertEqual(p(152985)["armor"], ("0x026F", "0x026B"))
+        self.assertEqual(sum(sum(p(axu.END)[g]) for g in "dun he niu chu cheng xu caoren".split()), 15)
 
 
 if __name__ == "__main__":

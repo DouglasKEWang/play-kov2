@@ -538,7 +538,7 @@ def _boss(ram, chapter):
         name = "夏侯渊"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 0) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (1, 2)
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (1, 2, 3)
           and ((ram[0x16E21] & 0x7F), (ram[0x17121] & 0x7F)) in
           ((0x3E, 0x42), (0x3F, 0x42), (0x40, 0x43), (0x41, 0x43))):
         # Single boss on the branch that already defeated Meng Huo.
