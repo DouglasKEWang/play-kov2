@@ -198,6 +198,32 @@ static int combat(Byte* out, unsigned len) {
     return 0;
 }
 
+// Read-only observations for the 204 duo. No caller-selected addresses.
+// Slots can outlive the sprites. Consumers also check the room, role and HP.
+static int motion(Byte* out, unsigned len) {
+    if (!active || len!=3*5*sizeof(unsigned) || SekGetActive()>0) return 1;
+    const bool detached=SekGetActive()<0;
+    if (detached) SekOpen(0);
+    const unsigned slots[]={28,36,37};
+    unsigned rows[3][5]={};
+    for (unsigned n=0; n<3; ++n) {
+        const unsigned base=0xd00000+slots[n]*0x400;
+        rows[n][0]=SekReadWord(base+0x20);
+        rows[n][1]=SekReadWord(base+0x22);
+        rows[n][2]=SekReadWord(base+0x24);
+        rows[n][3]=SekReadWord(base+0x50);
+        // Only export the six observed Xiahou Dun animation groups.
+        if (n==0) {
+            const unsigned labels[]={0x2490c8,0x248e88,0x249acc,0x2497c4,0x249978,0x248ec8};
+            const unsigned seq=SekReadLong(base+0x2c);
+            for (unsigned j=0;j<6;++j) if (seq==labels[j]) rows[n][4]=1+j;
+        }
+    }
+    if (detached) SekClose();
+    std::memcpy(out,rows,len);
+    return 0;
+}
+
 // M204. Return fixed gameplay coefficients only. No caller-selected memory or writes.
 // Include the keys. Combat role IDs differ from the character IDs in the HUD.
 static int defense(Byte* out, unsigned& len) {
@@ -334,9 +360,21 @@ int main() {
             case 4: rc=save_slot(cmd[1]);break;
             case 5: rc=load_slot(cmd[1]);break;
             case 6: rc=diagnostics(cmd[1]);break;
+            case 7: {
+                // One complete China 204 frame. Keep stdout binary and leave audio devices to the client.
+                if (nBurnSoundLen!=735 || fps100()!=6000) {rc=8; break;}
+                rc=step(1,cmd[1],cmd[2],cmd[3],cmd[4]);
+                if (rc) break;
+                const unsigned bytes=735*2*sizeof(short);
+                unsigned header[]={0,frame,unsigned(sizeof pixels)+bytes};
+                if (!put(header,sizeof header) || !put(pixels,sizeof pixels) ||
+                    !put(audio,bytes) || std::fflush(stdout)) return 18;
+                continue;
+            }
             case 20: n=12*7*sizeof(unsigned);rc=combat(buf.data(),n);break;
             case 21: rc=defense(buf.data(),n);break;
             case 22: rc=weapon_factors(buf.data(),n);break;
+            case 23: n=3*5*sizeof(unsigned);rc=motion(buf.data(),n);break;
             default: rc=99;
         }
         if (!result(rc,buf.data(),n)) break;

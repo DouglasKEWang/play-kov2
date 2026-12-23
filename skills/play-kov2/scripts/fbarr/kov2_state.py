@@ -1295,9 +1295,28 @@ def _overlapping_weapons(ram, rows, players, queue, lanes, cy):
     return result
 
 
+def xinye_exit(rows, camera, chapter, phase, section):
+    """Recognise the blinking up marker in the street, not the HURRY UP text."""
+    if not camera or (chapter, phase) != (2, 0) or section not in (1, 0xFFFF):
+        return None
+    for x, y, w, h, pal, flip, shape in rows:
+        if ((w, h, pal, flip, shape) == (48, 49, 7, 2, 0x56819A)
+                and (x + camera["x"], y + camera["y"]) == (1306, 104)
+                and 0 <= x + 24 < 448 and 0 <= y < 224):
+            return dict(direction="up", world_x=1330, center_x=x + 24, top=y)
+    return None
+
+
 def _scene(ram, rows, players, queue, labels):
     lanes = _draw_lanes(ram)
     cx, cy = struct.unpack_from(">H4xH", ram, 0xF5CC)
+    # Small negative camera excursions observed at both edges of the first map.
+    # Do not reinterpret arbitrary sentinel words or change other chapters.
+    if ram[0x13AD0:0x13AD2] == b"\x00\x01" and players:
+        if cx >= 65531:
+            cx -= 65536
+        if cy >= 65534:
+            cy -= 65536
 
     # During full-screen finishers, the game uses a large sort value as depth.
     actor_offsets = [0x1574E + 100 * (n - 1) for n in players]
@@ -1325,6 +1344,12 @@ def _scene(ram, rows, players, queue, labels):
                  0 <= x + width // 2 < 448 and y < 224 and y + height > 0)
         player.update(position_valid=valid, center_x=x + width // 2 if valid else None,
                       lane_y=depth - cy if valid else None)
+        # A long spear can push the sprite midpoint beyond the screen. Keep the
+        # combat coordinates unknown and only hint which way leads back inside.
+        if (not valid and not suspended and depth is not None and 0 <= depth - cy < 224
+                and x < 448 and x + width > 0 and y < 224 and y + height > 0
+                and player.get("character_id") is not None):
+            player["clipped_edge"] = "left" if x + width // 2 < 0 else "right"
         player.update(_vitals(ram, seat - 1))
         # At MAX the animation still shows a full 64-pixel gauge under the five.
         # A full progress bar on its own is insufficient evidence of MAX.
@@ -1471,6 +1496,7 @@ def _scene(ram, rows, players, queue, labels):
             "fire_sites": fires, "chests": chests, "dam": dam, "refuge_cart": cart,
             "road_carts": road, "well": well, "horse_race": race, "wei_ship": ship, "wu_ship": wu,
             "section_signal": section if camera else None, "enemies": enemies, "drops": drops,
+            "exit_hint": xinye_exit(rows, camera, chapter, phase, section) if not pause else None,
             "overlapping_weapons": (_overlapping_weapons(ram, rows, players, queue, lanes, cy)
                                     if (chapter, phase, section) == (8, 0, 0) else []),
             "boss": boss, "second_boss": second}

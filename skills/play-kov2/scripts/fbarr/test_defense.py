@@ -62,12 +62,23 @@ class ReadOnly(unittest.TestCase):
         src = Path(__file__).with_name("host.cpp").read_text(encoding="utf-8")
         dispatch = src.split("switch (cmd[0])", 1)[1].split("default:", 1)[0]
         self.assertEqual([int(n) for n in re.findall(r"case\s+(\d+)\s*:", dispatch)],
-                         [0, 1, 2, 3, 4, 5, 6, 20, 21, 22])
+                         [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23])
         self.assertNotIn("SekWrite", src)
         self.assertNotIn("cmd[1]", dispatch.split("case 20:", 1)[1])
         self.assertIn("rc=defense(buf.data(),n)", dispatch)
         self.assertIn("case 22: rc=weapon_factors(buf.data(),n)", dispatch)
         self.assertNotRegex(dispatch.split("case 20:", 1)[1], r"cmd\s*\[")
+
+    def test_av_step_and_motion_are_separate(self):
+        src = Path(__file__).with_name("host.cpp").read_text(encoding="utf-8")
+        av = src.split("case 7:", 1)[1].split("case 20:", 1)[0]
+        self.assertIn("step(1,cmd[1],cmd[2],cmd[3],cmd[4])", av)
+        self.assertEqual(re.findall(r"cmd\[(\d+)\]", av), ["1", "2", "3", "4"])
+        self.assertNotIn("Sek", av)
+        motion = src.split("static int motion(", 1)[1].split("static int defense(", 1)[0]
+        self.assertIn("slots[]={28,36,37}", motion)
+        self.assertIn("rc=motion(buf.data(),n)", src)
+        self.assertNotRegex(motion, r"cmd\s*\[|step\(|SekWrite|BurnDrvFrame")
 
     def test_fields_and_separate_utility(self):
         armor = {r["name"]: r for r in d.reference()["armor"]}

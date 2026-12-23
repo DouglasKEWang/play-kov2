@@ -1,0 +1,272 @@
+"""Local China 204 N duo controller. Every decision consumes only the current observation."""
+if __package__:
+    from . import live_items as items
+    from .live_combo import Relay, motion_a, on_line, toward
+    from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from .reactions import Defense, StreetExit, face_left, inward, ready
+else:
+    import live_items as items
+    from live_combo import Relay, motion_a, on_line, toward
+    from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from reactions import Defense, StreetExit, face_left, inward, ready
+
+SEATS = (1, 2)
+CHARACTER = {1: 5, 2: 11}
+ROLE = {1: 5, 2: 13}
+NEUTRAL = 0, 0
+
+
+def alive(i, p, combat):
+    actor = combat.get(i + 35, {})
+    return (p and p.get("character_id") == CHARACTER[i] and not p.get("form_hint")
+            and (p.get("lives_with_current", 1) or 0) > 0
+            and (p.get("hp_pixels") or 0) > 0 and actor.get("role") == ROLE[i]
+            and actor.get("form") == ROLE[i] and (actor.get("hp") or 0) > 0)
+
+
+def foes(s, combat):
+    return [e for e in s["enemies"] if e["xywh"][3] >= 16 and 55 < e["lane_y"] < 224
+            and combat.get(e["slot"] + 27, {}).get("hp", 1) > 0]
+
+
+def election(s, age):
+    if s["prompt"] == "dialogue":
+        return (A if age % 18 < 4 else 0, 0)
+    key = B if s["prompt"] == "surrender" else A
+    voted = (s.get("choice_marks") or {}).get("B" if key == B else "A", 0)
+    if voted >= 2:
+        return NEUTRAL
+    return (key if not voted and age % 48 < 5 else 0, key if 19 <= age % 48 < 24 else 0)
+
+
+def active_gate(s):
+    return (s.get("chapter") == 2 and s.get("phase_byte") == 2
+            and (s.get("boss") or {}).get("name") == "曹仁"
+            and bool(s.get("dam")) and s["dam"]["stage"] < 3)
+
+
+class Controller:
+    """Defense may preempt either seat between any two steps of a move."""
+
+    def __init__(self):
+        self.guard, self.exit = Defense(), StreetExit()
+        self.powder, self.relay = items.Powder(), Relay()
+        self.plans = {}
+        self.guarded = {}
+        self.previous_hp = {}
+        self.next_special = {1: 0, 2: 0}
+        self.next_move = {1: 0, 2: 0}
+        self.room = self.prompt = self.travel = self.last_frame = None
+        self.since = self.travel_from = 0
+        self.label = "准备"
+        self.reaction = {}
+
+    def _release(self):
+        self.plans.clear()
+        self.guarded.clear()
+        self.relay.cancel()
+
+    def _start(self, f, i, action, keys, target, hold=0, *, beat=4):
+        self.plans[i] = (f, action, keys, target, beat)
+        self.next_move[i] = f + len(keys) * beat + hold
+        return keys[0], action
+
+    def _counter(self, f, s, combat, motion, pair):
+        """Try one short charge after a held guard. A new threat always wins."""
+        if (s.get("chapter") != 1 or s.get("section_signal") != 2
+                or (s.get("boss") or {}).get("name") != "夏侯惇"):
+            self.guarded.clear()
+            return
+        enemy = next((e for e in s["enemies"] if e["slot"] == 1 and e["is_boss"]), None)
+        for i in SEATS:
+            if i not in pair or not enemy:
+                self.guarded.pop(i, None)
+                continue
+            p = pair[i]
+            hp = combat[35+i]["hp"]
+            key = self.reaction.get(i)
+            if key in (LEFT | C, RIGHT | C):
+                last, held, old = self.guarded.get(i, (0, 0, hp))
+                self.guarded[i] = f, (held + 1 if last == f-1 and old == hp else 1), hp
+                continue
+            if i not in self.guarded:
+                continue
+            last, held, old = self.guarded[i]
+            if key or hp != old or f - last > 14 or held < 6:
+                del self.guarded[i]
+                continue
+            side = toward(p, enemy)
+            if (not self.guard.group and motion.get(28, {}).get("mode") == 2
+                    and motion.get(35+i, {}).get("mode") == 2 and on_line(p, enemy, 104)
+                    and abs(p["center_x"] - enemy["center_x"]) >= 23
+                    and face_left(s, p) == (side == LEFT)):
+                self._start(f, i, "格挡后试撞", (0, side, 0, side, side, side | A, 0, 0), 1, 24, beat=2)
+                self.guarded.clear()
+                return
+
+    def _attack(self, f, s, p, i, e, many):
+        side = toward(p, e)
+        dx = e["center_x"] - p["center_x"]
+        front = abs(dx) < 13 or face_left(s, p) == (dx < 0)
+        distance = 66 if i == 1 else 100
+        walk = items.go(p, e["center_x"], e["lane_y"], distance - 12, 9)
+        if not front:
+            walk |= side
+        if (i == 1 and many and not e["is_boss"] and (p.get("gauge_full") or 0)
+                and f >= self.next_special[i] and f >= self.next_move[i]):
+            self.next_special[i] = f + 165
+            return self._start(f, i, "落雷术", (0, LEFT, RIGHT | B, 0, 0), e["slot"], 50)
+        if not front or not on_line(p, e, distance + 7):
+            return walk, "对线"
+        if f >= self.next_move[i] and (e["is_boss"] or many):
+            return self._start(f, i, "下前攻击" if i == 1 else "大鹏展翅",
+                               (*motion_a(i, side), 0, 0), e["slot"], 58)
+        return walk | (A if (f // 4 + i) % 2 else 0), "普通攻击"
+
+    def _gate(self, f, s, p, i):
+        # The damaged gate keeps its left anchor until the flood. Align in its
+        # lane before starting a new directional sequence, never mash A at it.
+        x = s["dam"]["xywh"][0]
+        step = items.go(p, x - (34 if i == 1 else 58), 134 - s["camera"]["y"], 23, 10)
+        if step:
+            return step, "水闸对线"
+        if face_left(s, p):
+            return RIGHT, "面向水闸"
+        if f < self.next_move[i]:
+            return 0, "观察水闸"
+        return self._start(f, i, "技能破闸", motion_a(i, RIGHT) + (0,) * 10, "gate", 1)
+
+    def _advance(self, f, s, p, i):
+        chests = [o for o in s.get("chests", ()) if o.get("center_x") is not None and o.get("lane_y") is not None]
+        if chests:
+            obj = min(chests, key=lambda o: items.distance(p, o))
+            walk = items.go(p, obj["center_x"], obj["lane_y"], 35, 9)
+            if on_line(p, obj, 65) and (f // 4 + i) % 2:
+                walk |= toward(p, obj) | A
+            return walk, "宝箱"
+        blocked = f - self.travel_from
+        # The camera cannot advance if one seat has wedged itself at the edge.
+        offset = blocked % 240
+        if blocked >= 120 and offset < 36 and p["center_x"] >= 330:
+            return LEFT, "回到屏内"
+        lane = (150 if i == 1 else 175) if blocked < 150 else (116 if offset < 136 else 196)
+        return items.go(p, 470, lane, 0, 9), "分线推进"
+
+    def _ordinary(self, f, s, combat, pair, targets, avoid):
+        keys, labels, taken = [0, 0], [], set()
+        boss = next((e for e in targets if e["is_boss"] and e["slot"] == (s["boss"] or {}).get("slot")), None)
+        if not avoid and not active_gate(s):
+            combo = self.relay.poll(f, s, pair, boss, not self.plans and not items.fire_room(s))
+            if combo is not None:
+                self.label = self.relay.stage
+                return combo
+        else:
+            self.relay.cancel()
+        free = {i: p for i, p in pair.items() if i not in avoid}
+        fire = self.powder.decide(f, s, free, boss)
+        loot = items.allocate({i: p for i, p in free.items() if i not in fire}, s["drops"], targets)
+        for i in SEATS:
+            p = s["players"].get(i)
+            if i in avoid or i not in pair or i in fire or i in loot:
+                self.plans.pop(i, None)
+            if i in avoid:
+                key, label = avoid[i], "格挡" if avoid[i] not in (UP, DOWN) else "换线"
+            elif i not in pair:
+                key = inward(p) if alive(i, p, combat) else 0
+                label = "回到屏内" if key else "松手"
+            elif i in fire:
+                key, label = fire[i], "火焰弹"
+            elif i in loot:
+                key = items.pickup(p, loot[i], f // 4 + i)
+                label = "分配拾取"
+            else:
+                if i in self.plans:
+                    start, action, plan, slot, beat = self.plans[i]
+                    idx = (f - start) // beat
+                    present = active_gate(s) if slot == "gate" else any(e["slot"] == slot for e in targets)
+                    if action == "格挡后试撞" and (self.guard.group or not boss or boss["slot"] != slot):
+                        present = False
+                    if idx < len(plan) and present and active_gate(s) == (slot == "gate"):
+                        keys[i-1] = plan[idx]
+                        labels.append(action)
+                        taken.add(slot)
+                        continue
+                    self.plans.pop(i)
+                if active_gate(s):
+                    key, label = self._gate(f, s, p, i)
+                elif targets:
+                    def cost(e):
+                        return (items.distance(p, e) + 55 * (e["slot"] in taken) - 110 * e["is_boss"]
+                                + 60 * (e["xywh"][3] < 28), e["slot"])
+                    e = min(targets, key=cost)
+                    taken.add(e["slot"])
+                    key, label = self._attack(f, s, p, i, e, len(targets) >= 3)
+                else:
+                    key, label = self._advance(f, s, p, i)
+            keys[i-1] = key
+            labels.append(label)
+        self.label = " / ".join(labels)
+        return tuple(keys)
+
+    def decide(self, f, s, combat, motion):
+        room = (s["chapter_signal"], s["phase_byte"], s["section_signal"])
+        gap = self.last_frame is not None and f != self.last_frame + 1
+        if gap or self.room != room:
+            self._release()
+            self.powder = items.Powder()
+            self.guard.reset()
+            self.room = room
+            self.travel = None
+            if gap:
+                self.exit = StreetExit()
+        hp = {i: combat[35+i]["hp"] for i in SEATS if 35+i in combat}
+        hurt = {i for i in hp if not gap and hp[i] < self.previous_hp.get(i, 0)}
+        self.previous_hp = hp
+        self.last_frame = f
+        self.reaction = self.guard.poll(f, s, combat, motion)
+        for i in hurt:
+            self.reaction.pop(i, None)
+            self.plans.pop(i, None)
+            self.guarded.pop(i, None)
+            self.relay.cancel()
+        route = self.exit.poll(s)
+        if s.get("prompt") != self.prompt:
+            self.prompt, self.since = s.get("prompt"), f
+        if self.prompt:
+            self._release()
+            self.label = "对话" if self.prompt == "dialogue" else "双人投票"
+            return election(s, f - self.since)
+        if (s.get("horse_race") or {}).get("stage") == "running":
+            self._release()
+            self.label = "赛马"
+            return (A if f % 6 < 3 else 0,) * 2
+        if s["transition"] or not s.get("chapter"):
+            self._release()
+            self.label = "过场"
+            return NEUTRAL
+        panel = self.powder.panel(f, s)
+        if panel is not None:
+            self._release()
+            self.label = "核对道具栏"
+            return panel
+        if s["pause_combat"]:
+            self._release()
+            self.label = "观察切场"
+            return NEUTRAL
+        pair = {i: p for i, p in s["players"].items() if i in SEATS and i not in hurt and alive(i, p, combat) and ready(p)}
+        if route is not None:
+            self._release()
+            self.label = "新野上行"
+            return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat)
+                         and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
+        self._counter(f, s, combat, motion, pair)
+        targets = foes(s, combat)
+        position = ((s.get("camera") or {}).get("x"), bool(targets), bool(s["drops"]))
+        if position != self.travel:
+            self.travel, self.travel_from = position, f
+        keys = self._ordinary(f, s, combat, pair, targets, self.reaction)
+        # A near a second bottle would grab it even if this seat is attacking.
+        return tuple(0 if key & A and i in pair and items.quantity(pair[i], items.WATER)
+                     and any(d.get("item_id") == items.WATER and d.get("center_x") is not None
+                             and d.get("lane_y") is not None and on_line(pair[i], d, 20) for d in s["drops"])
+                     else key for i, key in enumerate(keys, 1))

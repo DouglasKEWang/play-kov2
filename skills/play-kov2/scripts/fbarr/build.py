@@ -124,6 +124,7 @@ def build(source, out, archive=None, verify_only=False):
         exe = work / "kov2pgm.exe"
         metadata = {
             "protocol": "PGM007A",
+            "features": ["duo-motion-v2", "av-60-v2"],
             "source_sha256": TREE_SHA256,
             "exe_sha256": hashlib.sha256(exe.read_bytes()).hexdigest(),
         }

@@ -64,6 +64,29 @@ class Snapshot(unittest.TestCase):
         self.number(0x11088, 0x90592C + hp // 8 * 4)
         self.data[0x11084] = hp % 8
 
+    def test_small_negative_camera_is_scoped_to_chapter_one(self):
+        self.player()
+        self.word(0xF5CC, 65531)
+        self.word(0xF5D2, 65534)
+        snap = read_ram(self.data)
+        self.assertEqual((snap["camera"]["x"], snap["camera"]["y"]), (-5, -2))
+        self.assertEqual(snap["players"][1]["lane_y"], 182)
+        self.word(0x13AD0, 2)
+        self.assertFalse(read_ram(self.data)["players"][1]["position_valid"])
+        self.word(0x13AD0, 1)
+        self.word(0xF5D2, 65533)
+        self.assertFalse(read_ram(self.data)["players"][1]["position_valid"])
+
+    def test_right_edge_hint_is_not_a_combat_position(self):
+        self.draw(0x1574E, 380, 104, 144, 72, 0, 0x08F6D3, 182)
+        self.data[0x13DD4:0x13DD7] = bytes([2, 0, 11])
+        p = read_ram(self.data)["players"][1]
+        self.assertEqual(p["clipped_edge"], "right")
+        self.assertFalse(p["position_valid"])
+        self.assertIsNone(p["center_x"])
+        self.data[0x13DD4] = 0
+        self.assertNotIn("clipped_edge", read_ram(self.data)["players"][1])
+
     def test_input_contract(self):
         for bad in (bytes(0x1FFFF), bytes(0x20001)):
             with self.assertRaises(ValueError):

@@ -1,0 +1,353 @@
+"""Scripted snapshots test the decision boundary, never the game itself."""
+import unittest
+
+if __package__:
+    from . import live_combo, live_duo, live_items, pgm
+    from .test_reactions import encounter, fighter
+else:
+    import live_combo
+    import live_duo
+    import live_items
+    import pgm
+    from test_reactions import encounter, fighter
+
+
+def pair():
+    s, c, m = encounter()
+    s["players"][1].update(hp_width=88)
+    s["players"][2] = dict(fighter(306, 165), hp_width=80, character_id=11)
+    s["boss"]["slot"] = 1
+    c[37] = dict(role=13, form=13, hp=76)
+    m[37] = dict(world_x=1907, world_y=186, mode=2)
+    return s, c, m
+
+
+def stack(p, code, count=1):
+    p.update(item_candidates=[dict(slot=1, id=code, count=count)], inventory_slot_count=1,
+             panel_closed=True, selected_slot=1, hud_item_id=code, hud_item_count=count)
+
+
+class Control(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.p = self.s["players"]
+        self.ai = live_duo.Controller()
+
+    def go(self, f):
+        keys = self.ai.decide(f, self.s, self.c, self.m)
+        for k in keys:
+            self.assertEqual(pgm.keymask(k), k)
+            self.assertFalse(k & (pgm.COIN | pgm.START))
+        return keys
+
+    def test_guard_interrupts_and_releases_attack(self):
+        self.m[28].update(mode=8, attack_group=0)
+        self.s["enemies"][0]["shape"] = 0x295464
+        self.assertEqual(self.go(0)[0], pgm.DOWN)
+        self.assertIn(1, self.ai.plans)
+        self.s, self.c, self.m = pair()
+        self.assertEqual(self.go(1)[0], pgm.RIGHT | pgm.C)
+        self.assertNotIn(1, self.ai.plans)
+        self.s["transition"] = "chapter_end"
+        self.assertEqual(self.go(2), (0, 0))
+
+    def prime_counter(self):
+        self.m[28].update(mode=8, attack_group=0)
+        self.s["enemies"][0]["shape"] = 0x295464
+        self.go(0)
+        self.s, self.c, self.m = pair()
+        for f in range(1, 8):
+            self.assertEqual(self.go(f)[0], pgm.C | pgm.RIGHT)
+        self.m[28].update(mode=2, attack_group=0)
+
+    def test_one_guarded_counter_when_clear(self):
+        self.prime_counter()
+        keys = [self.go(f)[0] for f in range(8, 20)]
+        self.assertEqual(keys, [0]*2 + [pgm.RIGHT]*2 + [0]*2 + [pgm.RIGHT]*4 + [pgm.RIGHT | pgm.A]*2)
+        self.assertFalse(self.ai.guarded)
+
+    def test_no_counter_if_hurt(self):
+        self.prime_counter()
+        self.c[36]["hp"] -= 1
+        self.go(8)
+        self.assertNotIn("试撞", self.ai.label)
+
+    def test_damage_after_start_interrupts_counter(self):
+        self.prime_counter()
+        self.go(8)
+        self.c[36]["hp"] -= 1
+        self.assertEqual(self.go(9)[0], 0)
+        self.assertNotIn(1, self.ai.plans)
+
+    def test_target_leaves_after_guard(self):
+        self.prime_counter()
+        self.go(8)
+        self.s["enemies"] = []
+        self.go(9)
+        self.assertNotIn(1, self.ai.plans)
+
+    def test_new_attack_interrupts_counter(self):
+        self.prime_counter()
+        self.go(8)
+        self.m[28].update(mode=3, attack_group=2)
+        self.assertEqual(self.go(9)[0], pgm.DOWN)
+        self.assertNotIn(1, self.ai.plans)
+
+    def test_clipped_and_missing_seats(self):
+        self.p[1].update(position_valid=False, clipped_edge="right", center_x=None)
+        del self.p[2]
+        self.assertEqual(self.go(4), (pgm.LEFT, 0))
+        self.p[1]["hp_pixels"] = 0
+        self.assertEqual(self.go(5), (0, 0))
+
+    def test_pause_and_disappearance_cut_off_stale_guard(self):
+        self.go(10)
+        self.s.update(pause_combat=True)
+        self.assertEqual(self.go(11), (0, 0))
+        self.assertFalse(self.ai.plans)
+        self.s.update(pause_combat=False, players={})
+        self.assertEqual(self.go(12), (0, 0))
+
+    def test_delayed_ally_health(self):
+        self.p[1].update(lives_with_current=0)
+        self.assertEqual(self.go(50)[0], 0)
+
+    def test_form_or_role_mismatch(self):
+        self.p[1]["form_hint"] = "夏侯惇"
+        self.c[37]["form"] = 1
+        self.assertEqual(self.go(9), (0, 0))
+
+    def test_down_and_dialogue_release(self):
+        self.go(1)
+        self.p[1]["pose_hint"] = "down"
+        self.assertEqual(self.go(2)[0], 0)
+        self.s.update(prompt="dialogue", pause_combat=True)
+        self.assertEqual(self.go(3), (pgm.A, 0))
+        self.assertFalse(self.ai.plans)
+
+    def test_votes(self):
+        self.s.update(prompt="surrender", pause_combat=True)
+        self.assertEqual(self.go(20), (pgm.B, 0))
+        self.s["choice_marks"] = {"B": 1}
+        self.assertEqual(self.go(39), (0, pgm.B))
+        self.s["choice_marks"] = {"B": 2}
+        self.assertEqual(self.go(40), (0, 0))
+        self.s.update(prompt="river_route", choice_marks=None)
+        self.assertEqual(self.go(41), (pgm.A, 0))
+
+    def test_flickering_street_exit(self):
+        self.s.update(chapter_signal=2, chapter=2, phase_byte=0, section_signal=1, boss=None,
+                      camera={"x": 1086}, exit_hint={"direction": "up", "world_x": 1330})
+        self.p[1]["center_x"] = 156
+        self.assertEqual(self.go(10), (pgm.RIGHT, pgm.LEFT))
+        self.s["exit_hint"] = None
+        del self.p[1]
+        self.p[2]["center_x"] = 225
+        self.assertEqual(self.go(11), (0, pgm.UP))
+        self.s.update(section_signal=2, enemies=[])
+        self.assertTrue(self.go(12)[1] & pgm.RIGHT)
+
+    def test_missing_or_inactive_slots(self):
+        self.go(1)
+        self.c.pop(36)
+        self.c[37]["hp"] = 0
+        self.assertEqual(self.go(2), (0, 0))
+        self.assertFalse(self.ai.plans)
+
+    def test_party_attacks_gate_only_after_boss(self):
+        self.s.update(chapter=2, chapter_signal=2, phase_byte=2, boss=None, camera={"y": 0},
+                      dam=dict(stage=1, xywh=[280, 17, 320, 200]), enemies=[])
+        self.p[1].update(center_x=245, lane_y=134)
+        self.p[2].update(center_x=224, lane_y=134)
+        self.assertNotEqual(self.go(10), (pgm.DOWN, pgm.DOWN))
+        self.s.update(boss={"name": "曹仁"})
+        self.assertEqual(self.go(11), (pgm.DOWN, pgm.DOWN))
+        for f in range(12, 15):
+            self.go(f)
+        self.assertEqual(self.go(15), (pgm.DOWN | pgm.RIGHT, pgm.UP | pgm.A))
+        for f in range(16, 19):
+            self.go(f)
+        self.assertEqual(self.go(19), (pgm.RIGHT | pgm.A, 0))
+        self.s["dam"]["stage"] = 3
+        self.go(20)
+        self.assertFalse(self.ai.plans)
+
+    def test_frame_gap_discards_interrupted_move(self):
+        self.go(10)
+        self.assertIn(1, self.ai.plans)
+        self.go(14)
+        self.assertNotIn(1, self.ai.plans)
+
+    def test_change_target_does_not_finish_stale_inputs(self):
+        self.assertEqual(self.go(11)[0], pgm.DOWN)
+        self.s["enemies"] = []
+        self.go(12)
+        self.assertEqual(self.ai.plans, {})
+
+    def test_one_pickup_does_not_stop_partner(self):
+        self.s["drops"] = [dict(kind="inventory", item_id=live_items.FIRE, center_x=305, lane_y=165)]
+        self.assertEqual(self.go(4), (pgm.DOWN, pgm.A))
+
+    def test_holding_water_no_grab_even_while_attacking(self):
+        stack(self.p[1], live_items.WATER)
+        self.s.update(drops=[dict(kind="inventory", item_id=live_items.WATER, center_x=414, lane_y=164)])
+        for f in range(32):
+            self.assertFalse(self.go(f)[0] & pgm.A)
+
+
+class Items(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.p = self.s["players"]
+        self.d = dict(kind="inventory", item_id=live_items.WATER, center_x=414, lane_y=162)
+        self.fire = live_items.Powder()
+        self.enemy = self.s["enemies"][0]
+        self.s.update(section_signal=3, fire_sites=[dict(point="right", position_valid=True,
+                      burning=False, center_x=304, lane_y=165)])
+        self.s["boss"]["hp_pixels"] = 155
+        self.p[2].update(center_x=185)
+        self.enemy.update(center_x=320, lane_y=165)
+
+    def test_split_water(self):
+        self.assertEqual(set(live_items.allocate(self.p, [self.d], [])), {2})
+        stack(self.p[2], live_items.WATER)
+        self.assertEqual(set(live_items.allocate(self.p, [self.d], [])), {1})
+        stack(self.p[1], live_items.WATER)
+        self.assertEqual(live_items.allocate(self.p, [self.d], []), {})
+
+    def test_two_bottles_and_full_bag(self):
+        self.assertEqual(len(live_items.allocate(self.p, [self.d, dict(self.d, center_x=240)], [])), 2)
+        self.p[2].update(inventory_slot_count=8, item_candidates=[dict(id="0x022B", count=1)]*8)
+        self.assertEqual(set(live_items.allocate(self.p, [self.d], [])), {1})
+        self.p[1].update(inventory_slot_count=7)
+        self.assertEqual(live_items.allocate(self.p, [self.d], []), {})
+
+    def test_unknown_items_and_initial_weapons_skipped(self):
+        for item in [dict(kind="unknown"), dict(item_id="0x0242", kind="weapon"),
+                     dict(kind="weapon", item_id=None), dict(kind="spent_seal")]:
+            self.assertFalse(live_items.allocate(self.p, [{**self.d, **item}], []))
+
+    def test_wounded_priority(self):
+        food = dict(self.d, kind="rice_ball", item_id=None, observed_heal_pixels=16)
+        self.p[2]["hp_pixels"] = 12
+        self.assertEqual(set(live_items.allocate(self.p, [food], [])), {2})
+        for p in self.p.values():
+            p["hp_pixels"] = p["hp_width"]
+        self.assertFalse(live_items.allocate(self.p, [food], []))
+
+    def fire_key(self, f=100):
+        return self.fire.decide(f, self.s, self.p, self.enemy).get(2, 0)
+
+    def test_throw_requires_verified_icon_and_free_site(self):
+        stack(self.p[2], live_items.FIRE)
+        self.assertEqual(self.fire_key(), pgm.D)
+        self.assertNotEqual(self.fire_key(101), pgm.D)
+        self.s["fire_sites"][0]["burning"] = True
+        self.assertEqual(self.fire_key(190), 0)
+
+    def test_preserve_last_bomb_and_verify_facing(self):
+        stack(self.p[2], live_items.FIRE)
+        self.s["sprites"][0][5] = 1
+        self.assertEqual(self.fire_key(), pgm.RIGHT)
+        self.enemy["center_x"] = 80
+        self.assertEqual(self.fire_key(), 0)
+
+    def test_never_use_water(self):
+        stack(self.p[2], live_items.WATER)
+        self.assertFalse(self.fire_key())
+        stack(self.p[2], live_items.FIRE)
+        self.p[2]["hud_item_count"] = 2
+        self.assertEqual(self.fire_key(), pgm.C)
+        self.p[2].update(open_panel="items", panel_closed=False,
+                         panel_slots=[dict(id=live_items.FIRE, selected=False, direction=6)])
+        self.s["pause_combat"] = True
+        self.assertEqual(self.fire.panel(101, self.s), (0, 0))
+        self.assertEqual(self.fire.panel(113, self.s), (0, pgm.RIGHT))
+        self.p[2]["panel_slots"][0]["selected"] = True
+        self.assertEqual(self.fire.panel(125, self.s), (0, pgm.C))
+        self.assertFalse(self.fire_key(126))
+
+    def test_no_throw_outside_traps(self):
+        stack(self.p[2], live_items.FIRE)
+        self.s["section_signal"] = 2
+        self.assertEqual(self.fire_key(), 0)
+
+
+class Relay(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.relay = live_combo.Relay()
+        self.p, self.e = self.s["players"], self.s["enemies"][0]
+        self.e.update(center_x=204, lane_y=163, xywh=[168, 70, 72, 90])
+        for i in (1, 2):
+            self.p[i].update(center_x=158 if i == 1 else 105, gauge_full=1)
+        self.s["boss"]["name"] = "孙权"
+
+    def poll(self, f):
+        return self.relay.poll(f, self.s, self.p, self.e, True)
+
+    def test_reject_unknown_immune_and_halberd(self):
+        for name in ("真吕布", "左慈", "大象", "司马懿", "未确认"):
+            self.s["boss"]["name"] = name
+            self.assertIsNone(self.poll(2))
+        self.s["boss"]["name"] = "孙权"
+        self.p[2]["weapon_id_hint"] = "0x025C"
+        self.assertIsNone(self.poll(4))
+
+    def test_no_resource_or_bad_line(self):
+        self.p[1]["gauge_full"] = 0
+        self.assertIsNone(self.poll(1))
+        self.p[1]["gauge_full"] = 1
+        self.p[2]["lane_y"] += 40
+        self.assertIsNone(self.poll(10))
+
+    def lifted(self):
+        self.assertEqual(self.poll(0), (pgm.UP, 0))
+        self.assertEqual(self.poll(4), (pgm.DOWN | pgm.B, 0))
+        self.assertEqual(self.poll(20), (0, 0))
+        self.s["effects"]["bagua"] = {"stone_ticks": 90}
+        self.assertEqual(self.poll(55), (0, 0))
+        self.e["xywh"][1] = 41
+        self.assertEqual(self.poll(110), (pgm.RIGHT | pgm.A, 0))
+        self.assertEqual(self.poll(122), (0, 0))
+
+    def launch(self):
+        self.lifted()
+        self.e["center_x"] += 15
+        self.assertEqual(self.poll(130), (0, pgm.DOWN))
+        self.assertEqual(self.poll(134), (0, pgm.UP | pgm.B))
+
+    def test_no_effect_or_no_launch(self):
+        self.poll(0)
+        self.assertIsNone(self.poll(85))
+        self.assertIsNone(self.relay.stage)
+        self.relay = live_combo.Relay()
+        self.lifted()
+        self.assertIsNone(self.poll(165))
+
+    def test_stop_if_launched_off_screen(self):
+        self.lifted()
+        self.e["center_x"] = 442
+        self.assertIsNone(self.poll(126))
+
+    def test_help_during_hits(self):
+        self.launch()
+        self.p[1]["weapon_id_hint"] = "0x024D"
+        self.assertEqual(self.poll(148), (0, 0))
+        self.s["hit_labels"] = [dict(value=2)]
+        self.assertEqual(self.poll(149), (pgm.RIGHT | pgm.A, 0))
+        self.p[1]["weapon_id_hint"] = "0x0261"
+        self.assertEqual(self.poll(162), (pgm.RIGHT | pgm.A, 0))
+
+    def test_fire_fan_uses_directional_attack(self):
+        self.launch()
+        self.s["hit_labels"] = [dict(value=3)]
+        self.p[1]["weapon_id_hint"] = "0x0262"
+        self.assertEqual(self.poll(148), (0, 0))
+        self.assertEqual(self.poll(152), (pgm.DOWN, 0))
+        self.assertEqual(self.poll(156), (pgm.DOWN | pgm.RIGHT, 0))
+        self.assertEqual(self.poll(160), (pgm.RIGHT | pgm.A, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

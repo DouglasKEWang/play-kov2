@@ -11,6 +11,8 @@ from zlib import crc32, compress
 SIZE = (448, 224)
 RAM_BASE = 0x800000
 RAM_SIZE = 0x20000
+VIDEO_BYTES = SIZE[0] * SIZE[1] * 4
+PCM_BYTES = 735 * 2 * 2  # 44100 Hz at 60 fps, signed 16-bit stereo
 GAME = tuple(range(12))
 BIOS = (0x80, 0x81, 0x82)
 TREE_SHA256 = "152b8193536c47cb8432bfc9855a5759ca1cd92d8c933c48153374efc70d00a4"
@@ -67,6 +69,27 @@ def verified_binary(exe):
             or info.get("exe_sha256") != hashlib.sha256(path.read_bytes()).hexdigest()):
         raise ValueError("Unexpected host or build metadata. Rebuild from the verified sources.")
     return path
+
+
+def realtime_binary(exe):
+    """Check the build manifest before launching a new realtime instance."""
+    path = verified_binary(exe)
+    features = json.loads(path.with_name("build.json").read_text("ascii")).get("features")
+    if not isinstance(features, list) or not all(k in features for k in ("duo-motion-v2", "av-60-v2")):
+        raise ValueError("实时模式需用新版 build.py 在新目录编译前端。原前端可继续分步练习")
+    return path
+
+
+def decode_motion(raw):
+    words = unpack("<15I", raw)
+    out = {}
+    for i, slot in enumerate((28, 36, 37)):
+        x, y, height, mode, group = words[5*i:5*i+5]
+        if max(x, y, height, mode) > 65535 or group > 6 or (slot != 28 and group):
+            raise ValueError("Unexpected motion packet")
+        out[slot] = dict(world_x=x, world_y=y, vertical_offset=(height ^ 32768) - 32768,
+                         mode=mode, attack_group=group)
+    return out
 
 
 def read_entries(archive, indices, manifest):
@@ -169,6 +192,21 @@ class PGM:
             raise ValueError("Expected an integer frame count from 0 to 36000")
         self._command(1, n, *(keymask(v) for v in (p1, p2, p3, p4)))
         return self.frame
+
+    def step_av(self, p1=0, p2=0, p3=0, p4=0):
+        """Advance one 60 Hz frame and return its BGRX pixels and stereo s16le samples."""
+        if self.fps != 60:
+            raise ValueError("Realtime mode requires 60 Hz")
+        before = self.frame
+        packet = self._command(7, *(keymask(v) for v in (p1, p2, p3, p4)),
+                               expected=VIDEO_BYTES + PCM_BYTES)
+        if self.frame != before + 1:
+            raise RuntimeError("Unexpected AV frame number")
+        return packet[:VIDEO_BYTES], packet[VIDEO_BYTES:]
+
+    def motion(self):
+        """Read three fixed motion records without advancing or writing game state."""
+        return decode_motion(self._command(23, expected=60))
 
     def diagnostics(self, n=4):
         """Pulse Diagnostics 1 on this private instance, with every seat released."""

@@ -1,0 +1,389 @@
+"""Offline loop tests. No SDL initialization, game files or emulator."""
+from array import array
+import contextlib
+import csv
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from zlib import crc32
+
+import live
+from fbarr import duo, live_view, pgm
+from fbarr.test_live_duo import pair
+
+
+class FakeOutput:
+    def __init__(self):
+        self.data = bytearray()
+        self.paused = True
+
+    def pause(self, state):
+        self.paused = state
+
+    def clear(self):
+        self.data.clear()
+
+    def size(self):
+        return len(self.data)
+
+    def send(self, pcm):
+        self.data.extend(pcm)
+
+    def pull(self, n):
+        if self.paused:
+            return bytes(n)
+        block = bytes(self.data[:n])
+        del self.data[:n]
+        return block.ljust(n, b"\0")
+
+
+class Sound(unittest.TestCase):
+    pcm = array("h", [16000, -12000] * 735).tobytes()
+
+    def setUp(self):
+        self.q = live_view.AudioQueue()
+        self.device = FakeOutput()
+
+    def test_volume_and_stereo(self):
+        self.assertEqual(live_view.mix(self.pcm, 100, 0), self.pcm)
+        for change in (-32, -11, 0, 12, 32):
+            self.assertEqual(array("h", live_view.mix(self.pcm, 50, change)),
+                             array("h", [8000, -6000] * (735 + change)))
+            self.assertEqual(live_view.mix(self.pcm, 0, change), bytes((735 + change) * 4))
+
+    def test_drift_correction_preserves_endpoints(self):
+        pcm = array("h", range(1470))
+        for change in (-32, 32):
+            scaled = array("h", live_view.mix(pcm.tobytes(), 100, change))
+            self.assertEqual((scaled[:2], scaled[-2:]), (pcm[:2], pcm[-2:]))
+            self.assertEqual(sorted(scaled), list(scaled))
+
+    def test_priming_and_partial_callbacks(self):
+        for _ in range(2):
+            self.q.feed(self.device, self.pcm)
+        self.assertEqual(self.device.pull(2048), bytes(2048))
+        self.q.feed(self.device, self.pcm)
+        self.assertEqual(self.device.pull(2048), self.pcm[:2048])
+        self.assertEqual(self.device.pull(4096), (self.pcm * 3)[2048:6144])
+        self.assertEqual(self.q.underruns, 0)
+        self.device.pull(4096)
+        self.q.feed(self.device, self.pcm)
+        self.assertTrue(self.device.paused)
+        self.assertEqual(self.q.underruns, 1)
+
+    def test_pause_and_mute(self):
+        self.q.muted = True
+        for _ in range(3):
+            self.q.feed(self.device, self.pcm)
+        self.assertEqual(self.device.pull(1024), bytes(1024))
+        self.assertEqual(len(self.device.data), 3 * pgm.PCM_BYTES - 1024)
+        self.q.clear(self.device)
+        self.assertFalse(self.q.running)
+        self.assertEqual(self.device.pull(64), bytes(64))
+        self.assertEqual(self.q.underruns, 0)
+
+    def test_no_consumer_never_blocks(self):
+        for _ in range(40):
+            self.q.feed(self.device, self.pcm)
+        self.assertGreater(self.q.overruns, 0)
+        self.assertLessEqual(len(self.device.data), 8 * pgm.PCM_BYTES)
+        with self.assertRaises(ValueError):
+            self.q.feed(self.device, b"tiny")
+
+    def test_sustained_device_skew(self):
+        for rate in (716, 735, 754):
+            self.q.clear(self.device)
+            for i in range(360):
+                self.q.feed(self.device, self.pcm)
+                if i >= 2:
+                    self.device.pull(rate * 4)
+            self.assertLess(len(self.device.data), 6 * pgm.PCM_BYTES)
+            self.assertEqual((self.q.overruns, self.q.underruns), (0, 0))
+
+
+class Scheduling(unittest.TestCase):
+    def test_registration_is_scoped_even_after_exception(self):
+        lib = unittest.mock.Mock()
+        lib.AvSetMmThreadCharacteristicsW.return_value = 17
+        task = live_view.PlaybackTask("Games")
+        with patch.object(live_view.os, "name", "nt"), \
+                patch.object(live_view.ctypes, "WinDLL", create=True, return_value=lib):
+            with self.assertRaisesRegex(ValueError, "stop"):
+                with task as registered:
+                    self.assertTrue(registered.registered)
+                    raise ValueError("stop")
+        lib.AvRevertMmThreadCharacteristics.assert_called_once_with(17)
+        self.assertIsNone(task.handle)
+
+    def test_multimedia_service_unavailable(self):
+        with patch.object(live_view.os, "name", "nt"), \
+                patch.object(live_view.ctypes, "WinDLL", create=True, side_effect=OSError):
+            with live_view.PlaybackTask("Playback") as task:
+                self.assertFalse(task.registered)
+
+    def test_no_registration_outside_windows(self):
+        with patch.object(live_view.os, "name", "posix"), \
+                patch.object(live_view.ctypes, "WinDLL", create=True, side_effect=AssertionError):
+            with live_view.PlaybackTask("Playback") as task:
+                self.assertFalse(task.registered)
+
+
+class Controls(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.ui = SimpleNamespace(QUIT=0, KEYDOWN=1, K_ESCAPE=2, K_SPACE=3, K_m=4,
+                                  K_UP=5, K_DOWN=6, event=SimpleNamespace(get=self.pop))
+        with patch.object(live_view, "media_modules", return_value=(self.ui, None)):
+            self.view = live_view.View()
+        self.view.caption = lambda text: None
+        self.view.device = FakeOutput()
+
+    def pop(self):
+        return self.events.pop(0)
+
+    def key(self, code):
+        return SimpleNamespace(type=self.ui.KEYDOWN, key=code)
+
+    def test_pause_resume_clears_stale_sound(self):
+        self.view.device.send(b"queued")
+        self.view.due = 5
+        self.view.sent = 4
+        self.events = [[self.key(3)], [self.key(3)]]
+        with patch.object(live_view, "sleep"):
+            self.assertTrue(self.view.pump("test"))
+        self.assertEqual(self.view.pauses, 1)
+        self.assertFalse(self.view.paused)
+        self.assertIsNone(self.view.due)
+        self.assertEqual(self.view.device.size(), 0)
+        self.assertEqual(self.view.sent, 0)
+
+    def test_volume_and_mute(self):
+        self.events = [[self.key(5)] * 21 + [self.key(4)], [self.key(6)] * 25 + [self.key(4)]]
+        self.view.pump("test")
+        self.assertEqual(self.view.volume, 100)
+        self.assertTrue(self.view.audio.muted)
+        self.view.pump("test")
+        self.assertEqual(self.view.volume, 0)
+        self.assertFalse(self.view.audio.muted)
+
+    def test_escape_while_paused(self):
+        self.events = [[self.key(3)], [self.key(2)]]
+        with patch.object(live_view, "sleep"):
+            self.assertFalse(self.view.pump("test"))
+        self.assertTrue(self.view.closed)
+
+    def test_no_duplicate_audio_with_overlap_or_drain(self):
+        frames = [bytes([i, 0]) * (pgm.PCM_BYTES // 2) for i in range(6)]
+        self.view.volume = 100
+        self.view.submit_audio(frames[:5])
+        self.assertEqual(bytes(self.view.device.data), b"".join(frames[:5]))
+        self.view.device.pull(pgm.PCM_BYTES)
+        self.view.submit_audio(frames[1:])
+        self.assertEqual(bytes(self.view.device.data), b"".join(frames[1:]))
+        self.view.device.pull(pgm.PCM_BYTES)
+        self.view.submit_audio(frames[2:])
+        self.assertEqual(bytes(self.view.device.data), b"".join(frames[2:]))
+        self.assertEqual(self.view.audio.blocks, 6)
+
+    def test_reset_to_current_window_after_delay(self):
+        self.view.volume = 100
+        frames = [bytes([i, 0]) * (pgm.PCM_BYTES // 2) for i in range(5)]
+        self.view.submit_audio(frames)
+        self.view.device.clear()
+        self.view.submit_audio(frames)
+        self.assertEqual(self.view.audio.underruns, 1)
+        self.assertEqual(bytes(self.view.device.data), b"".join(frames))
+        self.view.device.send(bytes(3 * pgm.PCM_BYTES))
+        self.view.submit_audio(frames)
+        self.assertEqual(self.view.audio.overruns, 1)
+        self.assertEqual(bytes(self.view.device.data), b"".join(frames))
+
+    def test_invalid_media_length(self):
+        with self.assertRaises(ValueError):
+            self.view.present(b"x", b"y", "test")
+
+
+class FakeGame:
+    region = frame = 0
+    fps = 60
+
+    def __init__(self):
+        self.s, self.c, self.m = pair()
+        self.moves = []
+
+    def step_av(self, *pads):
+        self.frame += 1
+        self.moves.append(pads)
+        return b"rgb", b"pcm"
+
+    def ram(self):
+        return b"ram"
+
+    def combat(self):
+        return self.c
+
+    def motion(self):
+        return self.m
+
+
+class FakeView:
+    audio_error = None
+
+    def __init__(self, limit=20):
+        self.seen = []
+        self.limit = limit
+
+    def pump(self, label):
+        return len(self.seen) < self.limit
+
+    def present(self, rgb, pcm, label):
+        self.seen.append((rgb, pcm))
+
+    def stats(self):
+        return {"presented": len(self.seen)}
+
+
+class QueueView(FakeView):
+    depth = 5
+
+    def __init__(self, game, limit=20):
+        super().__init__(limit)
+        self.game = game
+        self.depths = []
+
+    def present(self, rgb, pcm, label, *, ahead):
+        self.depths.append(self.game.frame - len(self.seen))
+        if len(ahead) >= self.depth:
+            raise AssertionError("unbounded pending audio")
+        super().present(rgb, pcm, label)
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        self.g = FakeGame()
+        self.view = FakeView()
+        d = TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.out = Path(d.name) / "实测"
+
+    def drive(self, cap=7, *, expected=crc32(b"rgb"), issue=""):
+        with patch.object(duo, "CHECKS", {2: (expected, "opening")}), \
+             patch.object(duo, "STEPS", [(1, "coin", "coin"), (1,)]), \
+             patch.object(live.coach, "stop_reason", return_value=issue), \
+             patch.object(live.kov2_state, "read_ram", return_value=self.g.s), \
+             live.Record(self.out) as rec:
+            reason = "error"
+            try:
+                reason = live.run(self.g, self.view, rec, cap)
+            finally:
+                report = rec.finish(self.view, reason, "fixture")
+        return report
+
+    def test_selection_ends_at_verified_handoff(self):
+        pads = list(live.opening())
+        self.assertEqual(len(pads), 4479)
+        self.assertEqual(pads[1300], (pgm.COIN, pgm.COIN))
+        self.assertEqual(pads[-1], (0, 0))
+        self.assertTrue(all(len(p) == 2 for p in pads))
+
+    def test_every_step_has_video_audio_and_a_logged_input(self):
+        result = self.drive()
+        self.assertEqual((result["frame"], result["decisions"], result["presented"]), (7, 5, 7))
+        self.assertEqual(self.view.seen, [(b"rgb", b"pcm")] * 7)
+        self.assertEqual(self.g.moves[:2], [(1, 1), (0, 0)])
+        reconstructed = []
+        with (self.out / "inputs.csv").open(encoding="utf8") as f:
+            for r in csv.DictReader(f):
+                reconstructed.extend([(int(r["p1"]), int(r["p2"]))] * int(r["frames"]))
+                self.assertEqual(len(reconstructed), int(r["frame"]))
+        self.assertEqual(self.g.moves, reconstructed)
+        state = json.loads((self.out / "events.jsonl").read_text("utf8").splitlines()[0])
+        self.assertEqual(state["frame"], 2)
+        self.assertEqual(state["next_input"], list(reconstructed[2]))
+
+    def test_buffer_flushes_final_frames(self):
+        self.view = QueueView(self.g, limit=100)
+        result = self.drive(32)
+        self.assertEqual(result["presented"], 32)
+        self.assertEqual(result["frame"], 32)
+        self.assertEqual(self.view.depths[0], 5)
+        self.assertTrue(all(1 <= d <= 5 for d in self.view.depths))
+
+    def test_short_session_drains_without_full_buffer(self):
+        self.view = QueueView(self.g)
+        result = self.drive(2)
+        self.assertEqual(result["presented"], 2)
+
+    def test_buffered_early_quit_joins_producer(self):
+        self.view = QueueView(self.g, limit=1)
+        result = self.drive(50)
+        self.assertEqual(result["reason"], "窗口关闭")
+        self.assertEqual(result["presented"], 1)
+        self.assertLessEqual(result["frame"], 6)
+
+    def test_closed_window_does_not_start_producer(self):
+        self.view = QueueView(self.g, limit=0)
+        self.assertEqual(self.drive()["frame"], 0)
+
+    def test_buffer_does_not_swallow_worker_failure(self):
+        self.view = QueueView(self.g)
+        with self.assertRaisesRegex(RuntimeError, "不匹配"):
+            self.drive(expected=0)
+        self.assertEqual(self.g.frame, 2)
+
+    def test_window_close_stops_before_step(self):
+        self.view.limit = 1
+        result = self.drive()
+        self.assertEqual(result["reason"], "窗口关闭")
+        self.assertEqual(len(self.g.moves), 1)
+
+    def test_mismatch_does_not_start_combat(self):
+        with self.assertRaisesRegex(RuntimeError, "不匹配"):
+            self.drive(expected=0)
+        self.assertEqual(self.g.frame, 2)
+        self.assertEqual(json.loads((self.out / "summary.json").read_text("utf8"))["frame"], 2)
+
+    def test_wrong_team(self):
+        with self.assertRaisesRegex(RuntimeError, "选人"):
+            self.drive(issue="2P")
+        self.assertEqual(len(self.g.moves), 2)
+
+    def test_not_fresh(self):
+        self.g.frame = 1
+        with self.assertRaises(ValueError):
+            self.drive()
+        self.assertFalse(self.g.moves)
+
+    def test_no_unrequested_credits(self):
+        with patch.object(live.live_duo.Controller, "decide", return_value=(pgm.COIN, 0)):
+            with self.assertRaisesRegex(RuntimeError, "输入越界"):
+                self.drive()
+        self.assertEqual(len(self.g.moves), 2)
+
+    def test_no_overwrite(self):
+        self.out.mkdir()
+        with self.assertRaises(FileExistsError):
+            self.drive()
+        self.assertFalse(self.g.moves)
+
+    def test_preflight_never_opens_game_or_devices(self):
+        version = SimpleNamespace(ver="test")
+        with patch.object(live.play, "paths", return_value=("roms", "exe")), \
+             patch.object(live.update, "verified_version", return_value="test"), \
+             patch.object(pgm, "realtime_binary", return_value="host"), \
+             patch.object(live_view, "media_modules", return_value=(SimpleNamespace(version=version), None)), \
+             patch.object(pgm, "PGM", side_effect=AssertionError), \
+             patch.object(live_view, "View", side_effect=AssertionError):
+            for args in ([], ["--check", "--output", str(self.out)]):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(live.main(args), 0)
+                self.assertFalse(json.loads(output.getvalue())["started"])
+        self.assertFalse(self.out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

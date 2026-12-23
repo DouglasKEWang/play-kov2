@@ -1,0 +1,296 @@
+"""Live local two-player China 204 session. Default to a read-only preflight."""
+import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, nullcontext
+from datetime import datetime
+import json
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Event, Semaphore
+import sys
+from time import perf_counter
+from zlib import crc32
+
+if __package__:
+    from . import play, update
+    from .fbarr import coach, duo, kov2_state, live_duo, live_view, pgm
+else:
+    import play
+    import update
+    from fbarr import coach, duo, kov2_state, live_duo, live_view, pgm
+
+
+def opening():
+    """Yield only the verified cold opening. Never read scripted battle inputs."""
+    for count, *seats in duo.STEPS:
+        pair = tuple(map(pgm.keymask, seats)) + (0,) * (2 - len(seats))
+        for _ in range(count):
+            yield pair
+
+
+def label(frame):
+    if frame < 1300:
+        return "开机"
+    if frame < 1916:
+        return "投币与模式"
+    if frame < 2558:
+        return "选人"
+    return "进入第一章"
+
+
+def sample(f, s, controller, keys):
+    fields = ("character_id", "score", "hp_pixels", "lives_with_current", "gauge_full", "center_x",
+              "lane_y", "weapon_id_hint", "open_panel", "hud_item_id", "hud_item_count", "item_candidates")
+    return dict(frame=f, chapter=s.get("chapter"), phase=s.get("phase_byte"), section=s.get("section_signal"),
+                timer=s.get("timer_hint"), transition=s.get("transition"), prompt=s.get("prompt"),
+                exit_hint=s.get("exit_hint"), boss=s.get("boss"), second_boss=s.get("second_boss"),
+                hits=[v["value"] for v in s.get("hit_labels", ())], action=controller.label,
+                attack_group=controller.guard.group, defense=controller.reaction, next_input=keys,
+                fire_sites={d["point"]: d["burning"] for d in s.get("fire_sites", ())},
+                gate_stage=(s.get("dam") or {}).get("stage"),
+                players={i: {n: p.get(n) for n in fields} for i, p in s["players"].items()})
+
+
+class Record:
+    """Append-only local control log. No frame dumps, ROM data or network calls."""
+
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        self.stack = ExitStack()
+        self.keys = self.last_event = None
+        self.count = self.frame = self.decisions = self.slow = 0
+        self.longest = 0
+
+    def __enter__(self):
+        self.path.mkdir(parents=True, exist_ok=False)
+        try:
+            def writer(name):
+                return self.stack.enter_context((self.path / name).open("x", encoding="utf-8", newline=""))
+            self.inputs = writer("inputs.csv")
+            self.inputs.write("frame,frames,p1,p2\n")
+            self.checks = writer("checks.csv")
+            self.events = writer("events.jsonl")
+        except BaseException:
+            self.stack.close()
+            raise
+        return self
+
+    def drain(self):
+        if self.count:
+            self.inputs.write(f"{self.frame},{self.count},{self.keys[0]},{self.keys[1]}\n")
+            self.count = 0
+
+    def frame_done(self, f, keys, pixels):
+        if f != self.frame + 1:
+            raise RuntimeError("输入日志帧号不连续")
+        if self.keys != keys:
+            self.drain()
+        self.keys, self.frame, self.count = keys, f, self.count + 1
+        check = duo.CHECKS.get(f)
+        if check or f % 600 == 0:
+            actual = crc32(pixels)
+            name = check[1] if check else "sample"
+            self.checks.write(f"{f},{actual:08x},{name}\n")
+            if check and check[0] != actual:
+                raise RuntimeError(f"开场 F{f} {name} 不匹配，画面 {actual:08x}，期望 {check[0]:08x}")
+        if f % 60 == 0 or check:
+            self.drain()
+            self.inputs.flush()
+            self.checks.flush()
+
+    def decision(self, f, s, controller, keys, elapsed):
+        self.decisions += 1
+        self.longest = max(self.longest, elapsed)
+        self.slow += int(elapsed > 1/60)
+        event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
+                 s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
+                 controller.exit.world_x, controller.relay.stage, controller.guard.group,
+                 tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("open_panel"),
+                        tuple((x["id"], x["count"]) for x in p["item_candidates"]))
+                       for i, p in s["players"].items()),
+                 tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
+                 (s.get("dam") or {}).get("stage"))
+        if event != self.last_event or f % 30 == 0 or any(k & pgm.D for k in keys):
+            self.last_event = event
+            row = sample(f, s, controller, keys)
+            self.events.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+            self.events.flush()
+
+    def finish(self, view, why, release):
+        self.drain()
+        stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
+                     state_and_decision_max_ms=round(self.longest * 1000, 3),
+                     state_and_decision_over_budget=self.slow, **view.stats())
+        with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
+            json.dump(stats, fp, ensure_ascii=False, indent=2)
+        return stats
+
+    def __exit__(self, *exc):
+        self.stack.close()
+
+
+class Frames:
+    """One producer owns the controls. A permit limits work ahead of the viewer."""
+
+    def __init__(self, depth, game_task):
+        self.game_task = game_task
+        self.credits = Semaphore(depth)
+        self.stop = Event()
+        self.mailbox = Queue()
+
+    def pump(self, label):
+        self.credits.acquire()
+        return not self.stop.is_set()
+
+    def present(self, pixels, pcm, label):
+        self.mailbox.put((pixels, pcm, label))
+
+    def produce(self, g, record, limit):
+        try:
+            with self.game_task:
+                return _drive(g, self, record, limit)
+        finally:
+            self.mailbox.put(None)
+
+
+def run(g, view, record, limit=None):
+    """Bound the display delay, including at startup, pause and window close."""
+    depth = getattr(view, "depth", 1)
+    if depth == 1:
+        return _drive(g, view, record, limit)
+    if not 2 <= depth <= 8:
+        raise ValueError("实时画面缓冲需要 2 至 8 帧")
+    if not view.pump(label(0)):
+        return "窗口关闭"
+    pipe = Frames(depth, getattr(view, "game_task", nullcontext()))
+    pending = deque()
+    with getattr(view, "playback_task", nullcontext()), \
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="kov2") as worker:
+        task = worker.submit(pipe.produce, g, record, limit)
+        done = False
+        priming = True
+        try:
+            while True:
+                # Prime once. After that, render available frames without
+                # waiting for slow logging, state reads or the next decision.
+                while not done and len(pending) < depth:
+                    try:
+                        frame = pipe.mailbox.get(timeout=.016 if priming or not pending else 0)
+                    except Empty:
+                        if pending and not priming:
+                            break
+                        if not view.pump("读取画面"):
+                            return "窗口关闭"
+                        continue
+                    if frame is None:
+                        done = True
+                    else:
+                        pending.append(frame)
+                priming = False
+                if not pending:
+                    return task.result()
+                pixels, pcm, caption = pending.popleft()
+                if not view.pump(caption):
+                    return "窗口关闭"
+                view.present(pixels, pcm, caption, ahead=tuple(item[1] for item in pending))
+                pipe.credits.release()
+        finally:
+            pipe.stop.set()
+            pipe.credits.release()
+
+
+def _drive(g, view, record, limit=None):
+    """A single owner advances the game. Audio never drives inputs or reads game state."""
+    if g.frame != 0 or g.region != 0 or g.fps != 60:
+        raise ValueError("需要全新大陆 204 实例，帧率 60")
+    pilot = live_duo.Controller()
+    frames = opening()
+    absent = 0
+    opening_end = max(duo.CHECKS)
+    while limit is None or g.frame < limit:
+        f = g.frame
+        if not view.pump(label(f) if f < opening_end else pilot.label):
+            return "窗口关闭"
+        if f < opening_end:
+            keys = next(frames)
+            task = label(f)
+        else:
+            begin = perf_counter()
+            s = kov2_state.read_ram(g.ram(), sprites=True)
+            if f == opening_end:
+                issue = coach.stop_reason(s, 2)
+                if issue:
+                    raise RuntimeError("选人后核验失败，" + issue)
+            combat = g.combat()
+            motion = g.motion() if (s.get("boss") or {}).get("name") == "夏侯惇" else {}
+            if g.frame != f:
+                raise RuntimeError("观察期间帧号改变")
+            present = any(p.get("character_id") == live_duo.CHARACTER.get(i)
+                          for i, p in s["players"].items() if i in (1, 2))
+            absent = 0 if present or s.get("horse_race") else absent + 1
+            if absent > 2700:
+                return "两席连续 45 秒未识别，停止本局"
+            keys = pilot.decide(f, s, combat, motion)
+            if len(keys) != 2 or any(pgm.keymask(k) & (pgm.COIN | pgm.START) for k in keys):
+                raise RuntimeError("战斗控制器输入越界")
+            record.decision(f, s, pilot, keys, perf_counter() - begin)
+            task = f"第{s['chapter']}章 · {pilot.label}" if s["chapter"] else pilot.label
+        pixels, pcm = g.step_av(*keys)
+        record.frame_done(g.frame, keys, pixels)
+        view.present(pixels, pcm, task)
+    return "达到帧数上限"
+
+
+def prepare(args):
+    roms, exe = play.paths(args.roms, args.exe)
+    host = pgm.realtime_binary(exe)
+    pg, _ = live_view.media_modules()
+    details = dict(ready=True, started=False, skill_version=update.verified_version(),
+                   audio_mixer="audioop" if live_view.audioop else "python",
+                   media="pygame-ce " + pg.version.ver, seats=["普通孔明", "血赵云"], fps=60)
+    return roms, host, details
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="仅检查文件、前端和媒体依赖，默认行为")
+    mode.add_argument("--start", action="store_true", help="从开机选人开始一局，退出按 Esc")
+    parser.add_argument("--roms", type=Path)
+    parser.add_argument("--exe", type=Path)
+    parser.add_argument("--output", type=Path, help="全新本地目录，默认在用户配置目录下按时间建目录")
+    parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument("--mute", action="store_true", help="不打开声音设备")
+    parser.add_argument("--frames", type=int, help="最多运行多少帧，含开场")
+    args = parser.parse_args(argv)
+    if args.frames is not None and args.frames <= 0:
+        parser.error("--frames 需要正整数")
+    try:
+        roms, exe, info = prepare(args)
+        if not args.start:
+            print(json.dumps(info, ensure_ascii=False))
+            return 0
+        output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+            raise ValueError("实测目录请放在技能包之外")
+        with Record(output) as log, live_view.View(args.scale, sound=not args.mute) as view:
+            if view.audio_error:
+                print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
+            why = "运行错误"
+            try:
+                with pgm.PGM(roms, exe=exe) as g:
+                    why = run(g, view, log, args.frames)
+            except KeyboardInterrupt:
+                why = "手动停止"
+            finally:
+                result = log.finish(view, why, info["skill_version"])
+        print(json.dumps(dict(output=str(output), **result), ensure_ascii=False))
+        return 0
+    except play.ERRORS as exc:
+        print(json.dumps(dict(error=str(exc)), ensure_ascii=False), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
