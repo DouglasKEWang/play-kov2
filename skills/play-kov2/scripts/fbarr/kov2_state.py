@@ -409,12 +409,21 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
-    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1)):
+    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1), (3, 0), (12, 1)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
     if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
         return None
     if ram[0x11534 + 0x12E*seat] != len(items):
+        return None
+    if character in (3, 12):
+        # 正门续关。只认本机核过的机位和两弓组合。
+        spares = [v["id"] for v in items if "0x0244" <= v["id"] <= "0x0247" or v["id"] == "0x025D"]
+        plain, poison = (0x386C80, 0x386D40) if character == 3 else (0x38B140, 0x38B180)
+        if tag == plain and spares == ["0x0245"]:
+            return "0x0244"
+        if tag == poison and spares == ["0x0244"]:
+            return "0x0245"
         return None
     if character in (4, 13):
         # N 正门续关。只核过长剑和玄铁鸳鸯简互换，不能外推至其他剑。

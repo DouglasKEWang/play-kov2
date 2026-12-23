@@ -4,7 +4,7 @@
 
 从技能目录运行 `python -B scripts/weapon_check.py --read`，也可在本目录运行 `python -B ../weapon_check.py --read`。前端的 `g.weapon_factors()` 只返回中国版 204 的 30 个武器编号和攻击因子。旧前端如无此项，按下方说明另建新目录构建。之前的回放不依赖这项。见[武器篇](../../references/weapons.md)。
 
-本目录运行 `python -B ../weapon_check.py --compare --hero 马超` 试三件武器，去掉 `--hero 马超` 测全体。`--pairs` 单独核对同系双人分装，`--bear` 单独复演古墓吕布后血赵云的枪和两把戟。加 `--json` 查看每次命中的帧号和每组剩气。
+本目录运行 `python -B ../weapon_check.py --compare --hero 马超` 试三件武器，去掉 `--hero 马超` 测全体。`--pairs` 单独核对同系双人分装。`--field` 在吴线和魏线分别复演[赤峰剑、毒龙铁胎弓和巫羽](../../references/weapons.md#普通孔明面对甘宁和曹操先看能否连上)。黄忠和猛黄忠用续关选人。`--bear` 单独复演古墓吕布后血赵云的枪和两把戟。加 `--json` 查看每次命中的帧号和每组剩气。
 
 这套命令行前端只跑 v007 自带的 `kov2p` 驱动，对应 VM204XX。实例从零启动，按输入推进，空闲时暂停。它不接管正在运行的 Nebula，不读写其他进程，不联网。每名角色有一组独立的街机按钮。这里能验证游戏内的多席输入，实体键盘会不会冲键还要另外测。
 

@@ -54,6 +54,18 @@ class Weapons(unittest.TestCase):
                 for item, expect in ((spare, wanted), (wanted, None), ("0x024A", None)):
                     self.assertEqual(st._weapon_id_hint(ram, seat, who, [{"id": item}], {}, []), expect)
 
+    def test_gate_bow_needs_matching_seat_tag_and_spare(self):
+        import struct
+        for seat, hero, plain, poison in ((0, 3, 0x386C80, 0x386D40), (1, 12, 0x38B140, 0x38B180)):
+            ram = bytearray(0x20000)
+            for tag, want, spare in ((plain, "0x0244", "0x0245"), (poison, "0x0245", "0x0244")):
+                struct.pack_into(">IIHH", ram, 0xDB86 + 32*seat, tag, 0xA00000 + 64*seat, 2, 0x200 + seat)
+                for ids, expected in (([spare], want), ([want], None), ([spare, "0x025D"], None), ([], None)):
+                    ram[0x11534 + 0x12E*seat] = len(ids)
+                    items = [{"id": i} for i in ids]
+                    self.assertEqual(st._weapon_id_hint(ram, seat, hero, items, {}, []), expected)
+                    self.assertIsNone(st._weapon_id_hint(ram, seat, 15-hero, items, {}, []))
+
     def test_two_bow_palettes_identify_ground_hud_and_ring(self):
         for pal, code in ((4, "0x0245"), (7, "0x025D")):
             self.assertEqual(st.BAG_DROPS[pal, 0x5E1538, 112, 16], code)
