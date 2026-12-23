@@ -442,6 +442,12 @@ def _seat_candidates(ram, rows, queue):
         if not any(it["slot"] == selected and it["id"] == code and it["count"] == count
                    for it in items):
             code, selected = None, None
+        elif seat == 1 and character == 11 and count and code == "0x0231":
+            # The first or second use after a refill keeps a normal, numbered seal.
+            # Confirm the active fighter as well as the portrait before blocking D.
+            if (rows[index][-1] >> 16 in (0x38, 0x39, 0x3A)
+                    and struct.unpack_from(">I", ram, 0xDBA6)[0] == 0x38B9C0):
+                form = "徐晃"
         elif seat == 0 and character == 5 and count and code in ("0x0230", "0x0232", "0x0233", "0x0234"):
             # After a refill the active general can have a *live* seal icon.
             # D would now end the form, even though inventory still shows charges.

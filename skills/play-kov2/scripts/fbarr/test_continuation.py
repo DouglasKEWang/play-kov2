@@ -16,6 +16,7 @@ if __package__:
     from . import hammer
     from . import grotto, sanctum
     from . import lubu, den, twin
+    from . import medal, duel
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -30,6 +31,7 @@ else:
     import hammer
     import grotto, sanctum
     import lubu, den, twin
+    import medal, duel
     from test_niujin import expand
 
 zh = continuation.zh
@@ -40,6 +42,8 @@ def variants(mod):
 
 
 CASES = (
+    (medal, 0xae5b12ba, "958ba22555b4328c60b1c451b338b412237b39f99c5eed2a0d7f76ba38f7d52b"),
+    (duel, 0xa078aef, "56529cbab76f22e13bcf8e08f95f6f300a1fac8b7084bcfc793029fff8becd3e"),
     (lubu, 0x25790182, "e18cea5fe790736ea79969142fca9fb234addf37ed0c83f2df1303253ad5e314"),
     (den, 0x62e8c727, "9f28dd8d82e84d5d7a47e827f8559bf9f4e78fd472ccdf50f89dd89899739afe"),
     (twin, 0xaeb25975, "a2bfbbc12eac3df4fb3bebb5257723587a101e85cf8fd4363c7430b9d06945a8"),
@@ -638,6 +642,80 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(p(195215), p(twin.END))
         self.assertEqual(p(twin.END)["score"], (211232900, 83312500))
         self.assertEqual(p(twin.END)["team_score"], 294545400)
+
+    def test_medal_route_redistributes_seals_before_both_refills(self):
+        at = lambda f: medal.CHECKS[f].fields
+        for before, after, returned in ((140905, 140955, 141131), (155742, 155768, 156035)):
+            self.assertEqual(at(before)["used"][0], 8)
+            for name in ("dun", "he", "niu", "cheng", "xu", "caoren"):
+                self.assertEqual(at(after)[name], (at(before)[name][0] + 1, 0))
+            self.assertEqual(at(returned)["xu"], (0, at(after)["xu"][0]))
+            self.assertEqual((at(after)["lamp"], at(after)["fan"]), ((2, 0), (1, 0)))
+        self.assertEqual(at(140905)["spent1"], ((3, "0x0233"),))
+        self.assertEqual((at(150405)["water"], at(150405)["gauge"]), ((0, 0), (5, 0)))
+
+    def test_second_player_with_charges_cannot_summon_twice(self):
+        for mod, before, active, after, charges in ((medal, 136934, 137156, 138344, 1),
+                                                   (duel, 159496, 159560, 159991, 2)):
+            self.assertEqual([mod.CHECKS[t].fields["ready_xu"] for t in (before, active, after)],
+                             [True, False, True])
+            self.assertEqual(mod.CHECKS[active].fields["form2"], "徐晃")
+            self.assertEqual(mod.CHECKS[active].fields["xu"], (0, charges))
+            self.assertEqual(mod.CHECKS[after].fields["xu"], (0, charges))
+            self.assertIsNone(mod.CHECKS[after].fields["form2"])
+
+    def test_pick_up_medallion_or_face_two_bosses(self):
+        m = medal.CHECKS[medal.END].fields
+        self.assertEqual((m["pos1"], m["medallion"]), ((29, 187), 1))
+        t = duel.CHECKS[157704].fields
+        self.assertEqual(t["medallion"], 0)
+        self.assertEqual((t["used"], t["team_score"]), (m["used"], m["team_score"]))
+        rows, _, miss = duel.TRIALS[duel.START]["pass"]
+        self.assertEqual(miss[157704].fields["medallion"], 1)
+        took = expand(duel.read_inputs())[:159239 - duel.START]
+        self.assertEqual(took[:4], [(64, 0)] * 4)
+        self.assertEqual(expand(rows)[:len(took)], [(0, 0)] * 4 + took[4:])
+        true = duel.CHECKS[159239].fields
+        self.assertEqual((true["boss_name"], true["boss"]), ("真吕布", 1408))
+        other = miss[159304].fields
+        self.assertEqual((other["boss_name"], other["second_name"]), ("孙权", "曹操"))
+        self.assertEqual((other["boss"], other["second_hp"]), (704, 704))
+
+    def test_true_lu_single_inputs_and_spacing(self):
+        def drops(frame, keys, start, end):
+            trials = duel.TRIALS[frame]
+            baseline = trials[keys[0]][2][start].fields
+            for key in keys[1:]:
+                self.assertEqual(trials[key][2][start].fields["hp"], baseline["hp"])
+                for pos in ("pos1", "pos2", "boss"):
+                    self.assertEqual(trials[key][2][start].fields[pos], baseline[pos])
+            return [baseline["boss"] - trials[key][2][end].fields["boss"] for key in keys]
+        self.assertEqual(drops(157668, ("wing", "fire", "late", "later"), 159548, 159623),
+                         [6, 12, 0, 0])
+        self.assertEqual(drops(159239, ("array", "wind", "bolt", "still"), 160962, 161113),
+                         [0, 49, 32, 0])
+        self.assertEqual(drops(159457, ("bird", "dragon", "idle"), 159477, 159685), [24, 3, 0])
+        for start, a, b, frame, left, right in (
+                (157668, "wing", "fire", 157775, (0, 0), (512, 0)),
+                (159496, "change", "spear", 159496, (4, 512), (4, 0)),
+                (161062, "break", "miss", 161106, (64, 0), (0, 0))):
+            x, y = (expand(duel.TRIALS[start][k][0]) for k in (a, b))
+            self.assertEqual(len(x), len(y))
+            self.assertEqual([(i, u, v) for i, (u, v) in enumerate(zip(x, y), start) if u != v],
+                             [(frame + j, left, right) for j in range(4)])
+        trials = duel.TRIALS[161062]
+        self.assertEqual(trials["break"][2][161340].fields["lives"], (3, 2))
+        self.assertEqual(trials["miss"][2][161340].fields["lives"], (2, 1))
+
+    def test_true_lu_reward_and_vermilion_item(self):
+        p = lambda f: duel.CHECKS[f].fields
+        self.assertEqual((p(167322)["selected2"], p(167509)["vermilion"]), ("0x0214", (0, 0)))
+        self.assertEqual((p(168755)["hp"], p(168755)["timer"]), ((10, 47), 5))
+        skip = duel.TRIALS[168932]["leave"][2][169217].fields
+        self.assertEqual(p(169217)["team_score"] - skip["team_score"], 503000)
+        self.assertEqual(p(170924)["score"], (201487500, 82493400))
+        self.assertEqual(p(170924)["team_score"] - p(170923)["team_score"], 68619600)
+        self.assertEqual(p(171081)["team_score"], 283980900)
 
 
 if __name__ == "__main__":

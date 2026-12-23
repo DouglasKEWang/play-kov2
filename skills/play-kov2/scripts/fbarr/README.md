@@ -86,6 +86,8 @@ python -B elements.py "$roms" --compare
 | [倒数撤离、超时扣命和三熊阵](DEN.md) | `python -B den.py "$roms" --compare` |
 | [吕布与许褚打双首领，掉命对照与结算](TWIN.md) | `python -B twin.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
+| [第六章借将补给、再战金牌落点](MEDAL.md) | `python -B medal.py "$roms"` |
+| [再战金牌与真吕布，17 组对照](DUEL.md) | `python -B duel.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江神龙古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
 | [吴船赤峰剑](WU.md) → [南郡正门取天罡劈水扇](ICE.md) → [孙权战三武器插招](SUN.md) | `python -B sun.py "$roms" --compare` |

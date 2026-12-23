@@ -415,6 +415,33 @@ class Snapshot(unittest.TestCase):
             self.assertIsNone(read_ram(self.data)["players"][2]["form_hint"])
             self.data[pos] ^= 1
 
+    def test_live_xu_huang_seal_does_not_allow_a_second_summon(self):
+        for count, body in ((1, 0x39F21B), (2, 0x3A6AC5), (2, 0x38F271)):
+            with self.subTest(count=count, body=body):
+                self._check_refilled_xu(count, body)
+
+    def _check_refilled_xu(self, count, body):
+        self.cur, self.lane = 0, 0xF952
+        self.draw(0x157B2, 101, 90, 144, 88, 1, body, 174)
+        self.data[0x141DA:0x141DD] = bytes((2, 1, 11))
+        self.data[0x11662], self.data[0x115FE] = 1, 0
+        self.word(0x115F8, 0x0100)
+        self.number(0x11602, 0x02310000 | (count << 8))
+        self.number(0xDBA6, 0x38B9C0)
+        self.draw(0x11708, 426, 8, 32, 16, 6, 0x562862)
+        self.draw(0x11712, 428, 0, 16, 8, 5, 0x564EDA + 12 * count)
+        state = read_ram(self.data)
+        p = state["players"][2]
+        self.assertEqual((p["hud_item_id"], p["hud_item_count"]), ("0x0231", count))
+        self.assertEqual(p["form_hint"], "徐晃")
+        self.assertFalse(item_ready(state, 2, "0x0231"))
+        self.number(0xDBA6, 0x38B100)
+        self.assertIsNone(read_ram(self.data)["players"][2]["form_hint"])
+        self.number(0xDBA6, 0x38B9C0)
+        self.cur = 0
+        self.draw(0x157B2, 101, 90, 144, 88, 1, 0x8C31C)
+        self.assertIsNone(read_ram(self.data)["players"][2]["form_hint"])
+
     def test_zhang_he_seventh_slot_is_top_left(self):
         self.player()
         self.word(0x114CA, 0x0100)
