@@ -545,6 +545,11 @@ def _boss(ram, chapter):
         # Single boss on the branch that already defeated Meng Huo.
         name = "孟优"
         origins = (0x905A2C if active == 2 else 0x90592C,)
+    elif ((chapter, ram[0x13AD0]) == (6, 1) and total == 3 and active in (1, 2, 3)
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] == 6 and not ram[0x11250]
+          and (ram[0x16E21] & 0x7F) in (0x43, 0x44) and (ram[0x17121] & 0x7F) == 0x44):
+        name = "沙摩柯"
+        origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 2) and total == 2 and active in (1, 2)
           and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7)
           and (ram[0x16E85] & 0x7F) in (0x44, 0x45) and (ram[0x1712B] & 0x7F) == 0x45):
@@ -1136,7 +1141,7 @@ def _scene(ram, rows, players, queue, labels):
     enemies, drops = [], []
     boss_shapes = {1: (0x28, 0x29), 2: (0x24, 0x25, 0x26), 3: (0x2E, 0x2F),
                    4: (0x32, 0x33, 0x34) if phase == 9 else (),
-                   6: (0x3E, 0x3F, 0x40, 0x41) if phase == 0 else (),
+                   6: {0: (0x3E, 0x3F, 0x40, 0x41), 1: (0x43, 0x44)}.get(phase, ()),
                    7: {0: (0x34, 0x35), 3: (0x19, 0x1A, 0x1B, 0x1C), 5: (0x37, 0x38)}.get(phase, ()),
                    5: {0: (0x38, 0x39, 0x3A), 4: (0x23, 0x24), 5: (0x30, 0x31),
                        7: (0x2B, 0x2C, 0x2D), 8: (0x26, 0x27, 0x28)}.get(phase, ())}.get(chapter, ())

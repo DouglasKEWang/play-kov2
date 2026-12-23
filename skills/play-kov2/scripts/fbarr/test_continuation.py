@@ -13,6 +13,7 @@ if __package__:
     from . import axu
     from . import win214
     from . import wood
+    from . import hammer
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -24,6 +25,7 @@ else:
     import axu
     import win214
     import wood
+    import hammer
     from test_niujin import expand
 
 zh = continuation.zh
@@ -34,6 +36,7 @@ def variants(mod):
 
 
 CASES = (
+    (hammer, 0x7c87091e, "c6beb01eb9f954a7ebdcd5e6745e0a9b8099bf90e192d83986dd73828a3a4c16"),
     (wood, 0xf664c94, "8d727e7d48985686be57e2269ba55caa2af71a127a12d5c469602726fe3ba7e6"),
     (win214, 0xe16ee7ce, "0f3fc0cb78bdbb9a1639759b17d060f42447354c3a36c150c4648580841e90ee"),
     (axu, 0x5d7e083, "9c1593c55572608b2b2409fe7465f5b7b35e3fde66abaaadf3ba39a3c199d54f"),
@@ -506,6 +509,40 @@ class LessonTest(unittest.TestCase):
             self.assertEqual(checks[max(checks)].fields["ox"], (0, 0))
         last = wood.TRIALS[156732]["hurry"][2][157036].fields
         self.assertEqual((last["ox"], last["hp"], last["gauge"]), ((0, 0), (74, 74), (1, 0)))
+
+    def test_kongming_must_launch_before_xu_chu(self):
+        p = lambda f: hammer.CHECKS[f].fields
+        main = expand(hammer.read_inputs())[159887 - hammer.START:]
+        self.assertEqual(main[:4], [(80, 0)] * 4)
+        self.assertEqual(main[10:14], [(512, 0)] * 4)
+        self.assertEqual(main[84:92], [(8, 0)] * 4 + [(132, 0)] * 4)
+        self.assertEqual(main[235:247], [(8, 0)] * 4 + [(40, 0)] * 4 + [(96, 0)] * 4)
+        for name, mask, hp, score in (("tap", 64, 798, 176542600),
+                                      ("no_tap", 16, 925, 176490800),
+                                      ("neither", 0, 925, 176490800)):
+            rows, _, marks = hammer.TRIALS[159887][name]
+            self.assertEqual(expand(rows), [(mask, 0)] * 4 + main[4:])
+            end = marks[hammer.END].fields
+            self.assertEqual((end["boss"], end["score"][0]), (hp, score))
+        frames = (160040, 160048, 160056, 160064, 160072, 160149, 160162, 160175)
+        self.assertEqual([p(f)["hits"][0] for f in frames], list(range(2, 10)))
+        self.assertEqual(p(160123)["hits"], ())
+        self.assertEqual(p(160175)["boss"], 895)
+        self.assertEqual(p(hammer.END)["boss"], 798)
+        self.assertEqual(p(hammer.END)["hp"], (74, 74))
+        self.assertEqual(p(hammer.END)["team_score"] - sum(p(159730)["score"]), 78800)
+
+    def test_samoke_second_attack_is_not_a_plain_swing(self):
+        for start, tag, diff, hp in ((159971, "no_jump", 4, 966),
+                                      (160075, "no_ax", 4, 864),
+                                      (160075, "plain", 8, 840)):
+            moves = expand(hammer.read_inputs())[start - hammer.START:]
+            rows, _, marks = hammer.TRIALS[start][tag]
+            other = expand(rows)
+            self.assertEqual(len(other), len(moves))
+            self.assertTrue(all(y == 0 for x, y in other))
+            self.assertEqual(sum(a != b for a, b in zip(moves, other)), diff)
+            self.assertEqual(marks[hammer.END].fields["boss"], hp)
 
 
 if __name__ == "__main__":

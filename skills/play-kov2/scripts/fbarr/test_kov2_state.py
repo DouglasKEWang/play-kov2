@@ -527,6 +527,22 @@ class Snapshot(unittest.TestCase):
         actual = read_ram(self.data)["drops"]
         self.assertEqual([(x["item_id"], x["kind"]) for x in actual], [("0x0275", "equipment")])
 
+    def test_samoke_needs_the_cave_boss_not_an_earlier_bull(self):
+        self.player()
+        self.word(0x13AD0, 0x0106)
+        self.word(0x13DC8, 6)
+        self.boss(798 - 704)
+        self.word(0x1124C, 0x0303)
+        self.word(0x1124E, 798)
+        self.draw(0x16E1C, 294, 100, 192, 58, 12, 0x43CB30, 172)
+        self.data[0x17121] = 0x44
+        self.assertEqual(read_ram(self.data)["boss"],
+                         dict(name="沙摩柯", hp_pixels=798, hp_width=1056, slot=1))
+        for offset in (0x17121, 0x16E21, 0x13DC9, 0x11250, 0x11084, 0x17100):
+            self.data[offset] ^= 1
+            self.assertIsNone(read_ram(self.data)["boss"], offset)
+            self.data[offset] ^= 1
+
     def test_cave_masks_scroll_and_count_edges_not_lit_frames(self):
         self.player()
         self.word(0x13AD0, 0x0106)

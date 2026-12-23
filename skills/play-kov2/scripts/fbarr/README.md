@@ -76,6 +76,7 @@ python -B duo.py "$roms"
 | [北彝陵救程昱取巫羽](GOLDEN.md) → [华容道军令状补五、六、七将对照](SEVEN.md) | `python -B seven.py "$roms" --compare` |
 | [孔明八阵托起孟优，许褚泰山压顶，七将补至十五次](AXU.md) | `python -B axu.py "$roms" --compare` |
 | [血赵云跳打兽头，双人靠木牛补给](WOOD.md) | `python -B wood.py "$roms" --compare` |
+| [沙摩柯 · 孔明点 A 弹飞，许褚坐压接六丁开山 9 连](HAMMER.md) | `python -B hammer.py "$roms" --compare` |
 | [江陵道救黄盖](RESCUE.md) → [张辽战分令](CART.md) → [救程昱取巫羽](CHENG.md) → [无损过曹操](CAO.md) | `python -B cao.py "$roms" --compare` |
 | [常规路线，另可选 wagon 或 gourd](YILING.md) | `python -B yiling.py "$roms" --route north --compare` |
 | [华容道](HUARONG.md) → [孟优](MENGYOU.md) → [油江古水](RAFT.md) → [古墓左慈](TOMB.md) → [普通终战结算](FINALE.md) | `python -B finale.py "$roms" --compare` |
