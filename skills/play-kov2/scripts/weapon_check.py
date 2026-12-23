@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import play
-from fbarr import pgm, weapon_data, weapon_lab
+from fbarr import gear_archive, pgm, weapon_data, weapon_lab
 
 
 def observe(g):
@@ -16,7 +16,8 @@ def observe(g):
 
 
 def rows(factors):
-    return [dict(id=code, name=name, factor64=factors[code], effect=effect)
+    return [dict(id=code, name=name, factor64=factors[code], effect=effect,
+                 power_percent=weapon_data.power_percent(factors[code]))
             for name, _, effect in weapon_data.CATALOG.values()
             for code in (weapon_data.IDS[name],)]
 
@@ -24,13 +25,17 @@ def rows(factors):
 def present(data):
     print(data["source"], data["note"])
     for item in data["weapons"]:
-        print(item["id"], item["name"], str(item["factor64"]) + "/64", item["effect"])
+        print(item["id"], item["name"], weapon_data.power_text(item["factor64"]),
+              str(item["factor64"]) + "/64", item["effect"])
     if "challenge" in data:
         print("C 模式，五组方向 B 在五格气下分别出招。只列未扣气的输入。")
         for r in data["challenge"]:
             moves = [("空中 " if r["hero"] in ("马超", "锦马超") and m == "236" else "") + m + "B"
                      for m, bars in r["b_after"].items() if bars == 5]
             print(r["hero"], r["weapon"], "未扣气", "、".join(moves) or "无")
+            if "pickup" in r:
+                item = r["pickup"]
+                print(f'  F{item["frame"]} 拾取 POWER {item["power_percent"]:+d}%')
             for field, label in (("a", "站 A"), ("forward_a", "向前 A"), ("late_a", "稍后站 A")):
                 if field in r:
                     hit = r[field]
@@ -52,6 +57,7 @@ def present(data):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", action="store_true", help="只读本地游戏包的武器表，不用模拟器或 BIOS")
     source.add_argument("--compare", action="store_true", help="独立开机，从 C 模式拾取开始测方向 B 和 A")
     source.add_argument("--pairs", action="store_true", help="C 模式九对同系队友，依次拾取重叠的武器")
     source.add_argument("--bear", action="store_true", help="长回放。N 模式从开机至古墓，再测三件武器")
@@ -63,7 +69,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.hero and not args.compare:
         parser.error("--hero 只配合 --compare 使用")
-    if args.read or args.compare or args.pairs or args.bear:
+    if args.archive:
+        if args.exe:
+            parser.error("--archive 不使用 --exe")
+        try:
+            table = gear_archive.read(play.game_archive(args.roms))
+            data = dict(source="中国版 204 本机游戏包，未启动游戏", weapons=rows(table["weapons"]))
+        except play.ERRORS as exc:
+            parser.error(str(exc))
+    elif args.read or args.compare or args.pairs or args.bear:
         try:
             folder, binary = play.paths(args.roms, args.exe)
             with pgm.PGM(folder, exe=binary, region=0) as g:
@@ -81,9 +95,9 @@ def main(argv=None):
             parser.error(str(exc))
     else:
         if args.roms or args.exe:
-            parser.error("本机核对请加 --read、--compare、--pairs 或 --bear")
+            parser.error("本机核对请加 --archive、--read、--compare、--pairs 或 --bear")
         data = dict(source="中国版 204 离线参考，未启动游戏", weapons=rows(weapon_data.reference()))
-    data["note"] = "名称和属性是注释。64 为基准。不要把系数直接乘到所有招式或一套连击上。"
+    data["note"] = "名称和属性是注释。POWER 是相对 64 的面板值，向零取整。不要把系数直接乘到所有招式或一套连击上。"
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:

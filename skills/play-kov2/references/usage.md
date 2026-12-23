@@ -23,7 +23,7 @@
 
 ## 孔明四件武器和血赵云两套打法
 
-[中文属性表](https://jingyan.baidu.com/article/fc07f98935134d53ffe519e1.html)和[日文武器表](https://arkwright1.blog.fc2.com/blog-entry-1525.html)对孔明的四项标称攻击加成相符。**这些百分比不能直接换算为一套连招的伤害。** 下列对照来自同一局[孙权战](../scripts/fbarr/SUN.md)，只在同一种武器内比较。血条数字按画面像素计。
+[中文属性表](https://jingyan.baidu.com/article/fc07f98935134d53ffe519e1.html)和[日文武器表](https://arkwright1.blog.fc2.com/blog-entry-1525.html)对孔明的四项标称攻击加成相符。普通孔明的四件武器也都在本机读到了 POWER 拾取提示。**这些百分比不能直接换算为一套连招的伤害。** 下列对照来自同一局[孙权战](../scripts/fbarr/SUN.md)，只在同一种武器内比较。血条数字按画面像素计。
 
 | 手持 | 表列属性 | 本机怎么用 |
 |---|---|---|

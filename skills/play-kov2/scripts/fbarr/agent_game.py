@@ -82,6 +82,9 @@ def _player(p, sprites):
                gauge=p.get("gauge_full"), weapon_hint=_item(p.get("weapon_id_hint")),
                selected=_item(p.get("hud_item_id")), panel=p.get("open_panel"),
                inventory=[[_item(v["id"]), v["count"]] for v in sorted(items, key=lambda it: it["slot"])])
+    armor = p.get("equipment_candidates", [])
+    if len(armor) == 1 and armor[0]["count"] == 1:
+        row["armor_hint"] = _item(armor[0]["id"])
     if p.get("panel_slots"):
         row["options"] = [[v["direction"], _item(v["id"]), v["count"]] for v in p["panel_slots"]]
     return row
@@ -100,7 +103,7 @@ def observe(g, board=None):
                           **({"possible": [_item(x) for x in v["possible_ids"]]} if v.get("possible_ids") else {}))
                      for v in board["drops"]]}
     for field in ("boss", "second_boss", "transition", "pause_combat", "prompt", "choice_marks",
-                  "position_suspended", "effects"):
+                  "position_suspended", "effects", "gear_labels"):
         if board.get(field):
             out[field] = board[field]
     if board.get("chests"):
@@ -172,6 +175,8 @@ def delta(before, after):
                    if type(p.get(k)) is int and type(old.get(k)) is int and p[k] != old[k]}
         if p.get("inventory") != old.get("inventory"):
             changes["inventory_changed"] = True
+        if p.get("armor_hint") != old.get("armor_hint"):
+            changes["armor_changed"] = True
         if changes:
             result[seat] = changes
     return result

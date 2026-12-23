@@ -117,6 +117,36 @@ class AgentActions(unittest.TestCase):
         after = game.observe(g, raw)
         self.assertEqual(game.delta(before, after), {"2": {"hp": -4, "inventory_changed": True}})
 
+    def test_unassigned_pickup_not_selected_hud_and_armor_change(self):
+        g = Machine()
+        g.screen = lambda: b"frame"
+        raw = {"players": {1: {"character_id": 3, "hud_item_id": "0x021C"}},
+               "sprites": [], "enemies": [], "drops": []}
+        before = game.observe(g, raw)
+        raw["gear_labels"] = [dict(kind="POWER", percent=12, xy=[238, 178])]
+        raw["players"][1].update(
+            item_candidates=[dict(id="0x021C", slot=1, count=1), dict(id="0x0245", slot=6, count=1)],
+            equipment_candidates=[dict(id="0x0276", count=1)])
+        after = game.observe(g, raw)
+        self.assertEqual(after["players"]["1"]["selected"], "威灵仙")
+        self.assertEqual(after["players"]["1"]["inventory"][-1], ["毒龙铁胎弓", 1])
+        self.assertEqual(after["players"]["1"]["armor_hint"], "踏云天衣")
+        self.assertEqual(after["gear_labels"], [dict(kind="POWER", percent=12, xy=[238, 178])])
+        self.assertEqual(game.delta(before, after), {"1": dict(inventory_changed=True, armor_changed=True)})
+        self.assertNotIn("gear_labels", game.prompt_state(after))
+
+    def test_archive_lookup_does_not_require_executable_or_bios(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {"LOCALAPPDATA": tmp}, clear=True):
+            d = Path(tmp)
+            f = d / "kov2nd.zip"
+            with self.assertRaises(ValueError):
+                play.game_archive(d)
+            f.touch()
+            with patch.object(pgm, "verified_binary", side_effect=AssertionError):
+                self.assertEqual(play.game_archive(d), f.resolve())
+                with patch.dict(os.environ, {"KOV2_ROMS": tmp}):
+                    self.assertEqual(play.game_archive(None), f.resolve())
+
     def test_local_config_is_optional_and_does_not_overwrite(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
             d = Path(tmp)

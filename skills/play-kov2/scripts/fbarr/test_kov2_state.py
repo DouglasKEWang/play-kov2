@@ -597,12 +597,14 @@ class Snapshot(unittest.TestCase):
         self.assertFalse(p["equipment_candidates"])
         self.assertEqual(p["open_panel"], "items")
 
-    def test_right_cave_robe_is_not_a_spare_weapon(self):
+    def test_robe_colors_distinguish_armor_not_spare_weapons(self):
         self.draw(0x17560, 125, 81, 48, 19, 7, 0x5E02DF, 99)
         self.draw(0x1756A, 165, 81, 48, 19, 5, 0x5E02DF, 99)
         self.draw(0x17574, 205, 81, 48, 15, 7, 0x5E02DF, 99)
+        self.draw(0x1757E, 245, 81, 48, 19, 4, 0x5E02DF, 99)
         actual = read_ram(self.data)["drops"]
-        self.assertEqual([(x["item_id"], x["kind"]) for x in actual], [("0x0275", "equipment")])
+        self.assertEqual([(x["item_id"], x["kind"]) for x in actual],
+                         [("0x0275", "equipment"), ("0x027B", "equipment")])
 
     def test_samoke_needs_the_cave_boss_not_an_earlier_bull(self):
         self.player()

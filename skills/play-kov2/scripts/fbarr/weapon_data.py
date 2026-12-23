@@ -48,6 +48,19 @@ CHALLENGE = {
 MOVES = ("236", "46", "28", "82", "41236")
 
 
+def power_percent(factor):
+    """M204 POWER goes toward zero even for 52/64. The game omits a zero label."""
+    if type(factor) is not int or not 0 < factor <= 255:
+        raise ValueError("武器因子无效")
+    delta = factor - 64
+    return (-1 if delta < 0 else 1) * (abs(delta) * 100 // 64)
+
+
+def power_text(factor):
+    percent = power_percent(factor)
+    return f"POWER {percent:+d}%" if percent else "基准 0%"
+
+
 def blocked(hero, key):
     """五组方向 B，返回实测未耗气的组。未做全组对照则返回 None。"""
     if type(hero) is not int or not 0 <= hero < 18:
@@ -58,6 +71,8 @@ def blocked(hero, key):
         return ()
     if hero in (3, 12) and key == 0x45:  # 续关进入黄忠或猛黄忠，正门取得毒龙铁胎弓
         return ("236",) if hero == 12 else ()
+    if hero in (4, 13) and key == 0x4B:  # 吴线正门，持玄铁鸳鸯简。236 先跳
+        return ()
     if key not in CHALLENGE[hero % 9]:
         return None
     if key == 0x4A:

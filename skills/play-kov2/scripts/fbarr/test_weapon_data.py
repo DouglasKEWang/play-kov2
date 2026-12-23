@@ -32,7 +32,7 @@ class Weapons(unittest.TestCase):
             pgm.PGM.weapon_factors(host)
 
     def test_pickup_and_both_icons_agree(self):
-        self.assertEqual(len(st._SELECTED_WEAPONS), 20)
+        self.assertEqual(len(st._SELECTED_WEAPONS), 21)
         for key, pal, icon, hi, ground in st._WEAPON_ART:
             code = f"0x02{key:02X}"
             self.assertIn(code, wd.reference())
@@ -43,6 +43,16 @@ class Weapons(unittest.TestCase):
         self.assertEqual(st.BAG_DROPS[7, 0x5E0B5C, 80, 60], "0x023E")
         self.assertEqual(st.BAG_DROPS[5, 0x5E0B5C, 80, 60], "0x0259")
         self.assertNotIn((4, 0x5E0B5C, 80, 60), st.BAG_DROPS)
+
+    def test_twin_swords_require_both_slot_and_spare(self):
+        import struct
+        for seat, who, sword, twin in ((0, 4, 0x3870C0, 0x387180), (1, 13, 0x38B280, 0x38B300)):
+            ram = bytearray(0x20000)
+            ram[0x11534 + 0x12E * seat] = 1
+            for held, wanted, spare in ((sword, "0x0248", "0x024B"), (twin, "0x024B", "0x0248")):
+                struct.pack_into(">IIHH", ram, 0xDB86 + 32*seat, held, 0xA00000 + 64*seat, 2, 0x200 + seat)
+                for item, expect in ((spare, wanted), (wanted, None), ("0x024A", None)):
+                    self.assertEqual(st._weapon_id_hint(ram, seat, who, [{"id": item}], {}, []), expect)
 
     def test_two_bow_palettes_identify_ground_hud_and_ring(self):
         for pal, code in ((4, "0x0245"), (7, "0x025D")):
@@ -82,7 +92,9 @@ class SwitchLab(unittest.TestCase):
         for hero, key, missing in rows:
             self.assertEqual(tuple(m for m in wd.MOVES if m in missing), missing)
             self.assertEqual(wd.BASE[st.CHARACTERS[hero % 9]], wd.CATALOG[wd.CHALLENGE[hero % 9][0]][0])
-        self.assertIsNone(wd.blocked(13, 0x4B))
+        for hero in (4, 13):
+            self.assertEqual(wd.blocked(hero, 0x4B), ())
+        self.assertIsNone(wd.blocked(5, 0x4B))
         self.assertEqual(wd.blocked(12, 0x45), ("236",))
         self.assertEqual(wd.blocked(3, 0x45), ())
         for k in (0x61, 0x62):

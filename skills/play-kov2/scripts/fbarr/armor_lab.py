@@ -106,9 +106,13 @@ def pickup(g, first, second, *, focus=1):
     for (a, b), frames in groupby(zip(*lines)):
         g.step(sum(1 for _ in frames), a, b)
     state = read_ram(g.ram())
+    expected = sorted((64 - defense.CATALOG[k][1]) * 100 // 64 for k in (first, second) if k)
+    seen = sorted(x["percent"] for x in state["gear_labels"] if x["kind"] == "DEFENSE")
+    require(seen == expected, f"F{g.frame} 两席拾取 DEFENSE {seen}，预计 {expected}")
     for seat, item in enumerate((first, second), 1):
         require(gear(state["players"][seat]) == ([item_id(item)] if item else []),
                 f"F{g.frame} {seat}P 拾取{name(item)}")
+    return seen
 
 
 def panel(g, item):
@@ -180,15 +184,15 @@ def run(g):
     single, pairs = [], []
     for seat in (1, 2):
         for key in WALK[seat]:
-            pickup(g, key if seat == 1 else 0, key if seat == 2 else 0, focus=seat)
+            seen = pickup(g, key if seat == 1 else 0, key if seat == 2 else 0, focus=seat)
             if seat == 1 and key:
                 panel(g, key)
-            single.append(verify_solo(seat, key, follow(g)))
+            single.append(dict(verify_solo(seat, key, follow(g)), defense_labels=seen))
     for (first, second), expected in PAIRS.items():
-        pickup(g, first, second)
+        seen = pickup(g, first, second)
         history = follow(g, pair=True)
         require((history[5202], history[5400]) == expected, f"{name(first)}和{name(second)}")
-        pairs.append(dict(first=name(first), second=name(second), hp=history))
+        pairs.append(dict(first=name(first), second=name(second), hp=history, defense_labels=seen))
     return dict(mode="C", start=4297, armor=[name(k) for k, _, _ in FLOOR],
                 weapons=loot, single=single, pairs=pairs)
 

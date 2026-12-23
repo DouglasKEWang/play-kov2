@@ -14,6 +14,13 @@ class Equipment(unittest.TestCase):
     def plan(self, *items, needs=(), **kwargs):
         return team.recommend(self.roster, gear=self.gear, ground=items, needs=needs, **kwargs)["equipment"]
 
+    def test_signed_pickup_power_is_independent_of_hit_count(self):
+        staff = equipment.weapon_profile("孙权", "盘龙三节棍")
+        self.assertEqual((staff["factor64"], staff["power_percent"]), (52, -18))
+        self.assertIn("POWER -18%", equipment.weapon_text(staff))
+        self.assertEqual(equipment.weapon_profile("马超", "长剑")["power_percent"], 0)
+        self.assertEqual(equipment.ARMOR["蛮王藤甲"][0], 20)
+
     def test_ui_bow_name_and_all_starting_weapons(self):
         for weapon, bases in equipment.BASE_WEAPONS.items():
             for base in bases:
@@ -94,7 +101,10 @@ class Equipment(unittest.TestCase):
             r = team.recommend([hero], gear=["1:初始:无甲"], ground=["盘龙三节棍"], needs=["1:"+required])
             stick, = r["equipment"]["weapon_moves"]
             self.assertEqual(stick["move_warning"].split(" ")[0], expected)
-        self.assertIn("待测", equipment.weapon_text(equipment.weapon_profile("马超", "玄铁鸳鸯简")))
+        for hero in ("马超", "锦马超"):
+            profile = equipment.weapon_profile(hero, "玄铁鸳鸯简")
+            self.assertIn("五组方向 B", equipment.weapon_text(profile))
+            self.assertEqual(equipment.move_risk(hero, "玄铁鸳鸯简", {"236B", "46B"}), "")
 
     def test_blood_zhao_switching_and_forced_reservation(self):
         for w in ("真方天画戟", "方天画戟"):

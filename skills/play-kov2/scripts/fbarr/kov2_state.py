@@ -56,6 +56,49 @@ def _hit_labels(rows):
     return labels
 
 
+def _gear_labels(rows):
+    """Only complete two-line messages from the active M204 drawing queue.
+
+    The popup follows a drop, not the selected inventory icon. Do not attach it
+    to a player from screen position, ordering, or the current HUD selection.
+    """
+    def glyph(index, x, y):
+        if index >= len(rows):
+            return ""
+        a, b, w, h, pal, flip, shape = rows[index]
+        if (a, b, w, h, pal, flip) != (x, y, 16, 8, 4, 0):
+            return ""
+        code, offset = divmod(shape - 0x55FE41, 12)
+        return chr(code) if offset == 0 and 32 <= code <= 90 else ""
+
+    messages = []
+    for i, (x, y, _, _, _, _, shape) in enumerate(rows):
+        if shape not in (0x560201, 0x560171):
+            continue
+        label = "POWER" if shape == 0x560201 else "DEFENSE"
+        if any(glyph(i + j, x + j * 8, y) != c for j, c in enumerate(label)):
+            continue
+        first = i + len(label)
+        if first >= len(rows):
+            continue
+        dx = rows[first][0] - x
+        if dx not in (4, 8, 12):
+            continue
+        size = dx // 4 + 3  # sign, 1..3 digits, space, percent
+        line = [glyph(first + j, x + dx + 8 * j, y + 8) for j in range(size)]
+        digits = "".join(line[1:-2])
+        if (line[0] not in ("+", "-") or line[-2:] != [" ", "%"] or
+                len(digits) != size - 3 or not digits.isdigit() or digits.startswith("0")):
+            continue
+        value = int(line[0] + digits)
+        if (label == "DEFENSE" and not 1 <= value <= 100) or not -100 <= value <= 100:
+            continue
+        if x + max(len(label) * 8, dx + size * 8) <= 0 or x >= 448 or y <= -16 or y >= 224:
+            continue
+        messages.append({"kind": label, "percent": value, "xy": [x, y]})
+    return messages
+
+
 def _item_candidates(ram, seat, group=0):
     """The live slot count excludes the stale tail after an item is consumed."""
     first = 0x114D4 + seat * 0x12E + 32 * group
@@ -93,6 +136,9 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (6, 0x5632CA): "0x0224", (8, 0x562FD6): "0x021F", (6, 0x562EDA): "0x0218"}
 # The key is (palette, graphics index, width, height), verified before/after pickup.
 BAG_DROPS = {
+    (7, 0x5E045D, 48, 13): "0x021C",  # 威灵仙
+    (7, 0x5E19BB, 48, 14): "0x0276",  # 踏云天衣
+    (5, 0x5E02DF, 48, 19): "0x027B",  # 黄袍。张鲁战袍的调色板为 7
     (5, 0x5E0043, 16, 11): "0x022B",
     (7, 0x5E006A, 16, 10): "0x022D",
     (7, 0x5E1B02, 32, 21): "0x021B",
@@ -183,7 +229,7 @@ ROAD_RAMS = {(0x780330, 192, 73, 9), (0x7806A0, 192, 74, 9), (0x780A1C, 192, 73,
              (0x781E31, 288, 73, 11), (0x782357, 288, 76, 11), (0x7828B3, 288, 74, 11)}
 HIGHLIGHTED_ICONS = {
     0x563DFE: "0x022A", 0x563E26: "0x022B", 0x563E4E: "0x022C", 0x563E76: "0x022D",
-    0x564466: "0x021B", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
+    0x564466: "0x021B", 0x56448E: "0x021C", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
     0x5643EE: "0x0218", 0x56489E: "0x0226",
     0x563DAE: "0x0237",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
@@ -208,6 +254,7 @@ _WEAPON_ART = (
     (0x47, 7, 0x562B7A, 0x56402E, (0x5E1620, 128, 19)),
     (0x49, 4, 0x562BC2, 0x56407E, (0x5E0617, 96, 43)),
     (0x4A, 4, 0x562BE6, 0x5640A6, (0x5E071D, 96, 43)),
+    (0x4B, 6, 0x562C0A, 0x5640CE, (0x5E0823, 80, 26)),
     (0x4E, 4, 0x562C76, 0x564146, None),
     (0x4F, 7, 0x562C9A, 0x56416E, (0x5E1704, 64, 14)),
     (0x50, 4, 0x562CBE, 0x564196, (0x5E1740, 80, 23)),
@@ -362,12 +409,21 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
-    if (character, seat) not in ((11, 0), (11, 1), (5, 0)):
+    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
     if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
         return None
     if ram[0x11534 + 0x12E*seat] != len(items):
+        return None
+    if character in (4, 13):
+        # N 正门续关。只核过长剑和玄铁鸳鸯简互换，不能外推至其他剑。
+        spares = [v["id"] for v in items if "0x0248" <= v["id"] <= "0x024B"]
+        sword, twin = (0x3870C0, 0x387180) if character == 4 else (0x38B280, 0x38B300)
+        if tag == sword and spares == ["0x024B"]:
+            return "0x0248"
+        if tag == twin and spares == ["0x0248"]:
+            return "0x024B"
         return None
     if character == 5:
         spares = sorted(it["id"] for it in items
@@ -1676,6 +1732,7 @@ def read_ram(data, *, sprites=False):
     seats = list(_seat_candidates(ram, rows, queue))
     state = {"effects": _effects(ram), "sprite_count": len(rows), "seat_candidates": seats, "hit_labels": _hit_labels(rows),
              "players": {i: value for i, value in enumerate(seats, 1) if value is not None}}
+    state["gear_labels"] = _gear_labels(rows)
     state.update(_scene(ram, rows, state["players"], queue, state["hit_labels"]))
     if sprites:
         state["sprites"] = rows

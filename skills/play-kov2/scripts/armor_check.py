@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import play
-from fbarr import armor_lab, defense, fire_lab, pgm
+from fbarr import armor_lab, defense, fire_lab, gear_archive, pgm
 
 
 def observe(g):
@@ -22,9 +22,13 @@ def present(data, boss):
     print(data["source"])
     print("护甲数", len(data["armor"]), "  普通受击因子越小越好，无甲按 64 比较")
     for a in sorted(data["armor"], key=lambda it: it["factor64"]):
-        print(a["id"], a["name"], a["factor64"], "、".join(a["protections"] + a["utility"]))
+        print(a["id"], a["name"], f'DEFENSE +{a["defense_percent"]}%',
+              str(a["factor64"]) + "/64", "、".join(a["protections"] + a["utility"]))
     print("来自", boss, "的普通受击因子")
     print("  ".join(f"{hero} {value}" for hero, value in data["incoming"][boss].items()))
+    if "foe_elements" in data:
+        values = data["foe_elements"][boss]
+        print(boss, "承受冰、火、雷、爆的因子，基准为 64", *values.values())
     if "roles" in data:
         print("已从 N 模式选人核对", len(data["roles"]), "名角色的战斗编号")
     if "fire" in data:
@@ -48,6 +52,7 @@ def present(data, boss):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", action="store_true", help="直接读本地包的防具、普通受击与属性表")
     source.add_argument("--read", action="store_true", help="本地核心直接读表，不推进游戏")
     source.add_argument("--compare", action="store_true", help="C 模式开机，拾取、查防具盘并比较两人实血")
     source.add_argument("--fire", action="store_true", help="手选黄盖、沙摩柯，比较火攻与爆炸")
@@ -57,7 +62,16 @@ def main(argv=None):
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    if args.read or args.compare or args.roles or args.fire:
+    if args.archive:
+        if args.exe:
+            parser.error("--archive 不使用 --exe")
+        try:
+            table = gear_archive.read(play.game_archive(args.roms))
+            data = dict(source="中国版 204 本机游戏包，未启动游戏",
+                        **{k: v for k, v in table.items() if k != "weapons"})
+        except play.ERRORS as exc:
+            parser.error(str(exc))
+    elif args.read or args.compare or args.roles or args.fire:
         try:
             folder, binary = play.paths(args.roms, args.exe)
             with pgm.PGM(folder, exe=binary, region=0) as g:
@@ -72,7 +86,7 @@ def main(argv=None):
             parser.error(str(exc))
     else:
         if args.roms or args.exe:
-            parser.error("本机请指定 --read、--compare、--fire 或 --roles")
+            parser.error("本机请指定 --archive、--read、--compare、--fire 或 --roles")
         data = dict(source="204 离线参考表，未启动游戏", **defense.reference())
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))

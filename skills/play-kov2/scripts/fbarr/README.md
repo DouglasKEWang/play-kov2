@@ -1,5 +1,7 @@
 # 用 FBA-RR v007 在本机逐帧练习多人配合
 
+只需查数字时，在技能目录执行 `python -B scripts/weapon_check.py --archive` 或 `python -B scripts/armor_check.py --archive --boss 真吕布`。只读取玩家自备的 204 游戏包，不需要 BIOS 或可执行文件。见[表值和实时浮字](../../references/ram-204.md#读游戏包与拾取浮字)。
+
 从技能目录运行 `python -B scripts/weapon_check.py --read`，也可在本目录运行 `python -B ../weapon_check.py --read`。前端的 `g.weapon_factors()` 只返回中国版 204 的 30 个武器编号和攻击因子。旧前端如无此项，按下方说明另建新目录构建。之前的回放不依赖这项。见[武器篇](../../references/weapons.md)。
 
 本目录运行 `python -B ../weapon_check.py --compare --hero 马超` 试三件武器，去掉 `--hero 马超` 测全体。`--pairs` 单独核对同系双人分装，`--bear` 单独复演古墓吕布后血赵云的枪和两把戟。加 `--json` 查看每次命中的帧号和每组剩气。

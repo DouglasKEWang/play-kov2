@@ -28,13 +28,13 @@ def config_path():
     return base / "play-kov2" / "paths.json"
 
 
-def paths(roms, exe):
+def _settings(roms, exe, *, need_exe=True):
     if not roms:
         roms = os.getenv("KOV2_ROMS")
     if not roms and os.getenv("KOV2_GAME_DIR"):
         roms = Path(os.environ["KOV2_GAME_DIR"]) / "Roms"
     exe = exe or os.getenv("KOV2_PGM_EXE")
-    if (not roms or not exe) and config_path().is_file():
+    if (not roms or (need_exe and not exe)) and config_path().is_file():
         config = _read(config_path(), 8192)
         if (type(config) is not dict or set(config) != {"roms", "exe"} or
                 any(type(s) is not str or not Path(s).is_absolute() for s in config.values())):
@@ -43,11 +43,24 @@ def paths(roms, exe):
         exe = exe or config["exe"]
     if not roms:
         raise ValueError("请指定 --roms 或设置 KOV2_ROMS，也可使用 KOV2_GAME_DIR 下的 Roms")
-    folder = Path(roms).resolve()
+    return Path(roms).resolve(), exe
+
+
+def paths(roms, exe):
+    folder, exe = _settings(roms, exe)
     for name in ("pgm.zip", "kov2nd.zip"):
         if not (folder / name).is_file():
             raise ValueError("本机缺少 " + name)
     return folder, game.pgm.verified_binary(exe)
+
+
+def game_archive(roms):
+    """The static table check needs no executable or BIOS."""
+    folder, _ = _settings(roms, None, need_exe=False)
+    path = folder / "kov2nd.zip"
+    if not path.is_file():
+        raise ValueError("本机缺少 kov2nd.zip")
+    return path
 
 
 def directory(session):

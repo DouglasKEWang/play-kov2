@@ -6,8 +6,8 @@ import armor_plan
 from fbarr import weapon_data as wd
 from fbarr.kov2_state import CHARACTERS
 
-# 与实测系数保持同一来源。沿用旧输出的整数百分数显示，不直接当成扣血值。
-ARMOR = {"无甲": (0, ()), **{a["name"]: ((64-a["factor64"])*100//64, a["protections"] + a["utility"])
+# 与 DEFENSE 拾取提示共用换算。不能直接当成扣血值。
+ARMOR = {"无甲": (0, ()), **{a["name"]: (a["defense_percent"], a["protections"] + a["utility"])
                         for a in armor_plan.ROWS}}
 TAGS = {tag for _, tags in ARMOR.values() for tag in tags}
 REQUESTS = TAGS | armor_plan.PREVENT | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
@@ -31,7 +31,7 @@ PROFILES = {
     "方天画戟": "同熊四击未见真方天画戟的火伤。留意末段击飞和封招，想用原超杀先换回原武器",
     "青釭剑": "短普攻试第一轮，想用百鸟朝凤先换回原武器",
     "倚天剑": "两位马超均实测四段站 A，能用空中百鸟朝凤和兽咬",
-    "玄铁鸳鸯简": "见眩晕让队友贴近接手，先试三段，不把倒地当作还可追击",
+    "玄铁鸳鸯简": "起手一次 A 可连续命中两次，先看落点再接。两位马超保留五组方向 B",
     "祝融神火弓": "火箭清一线。保护任务目标时先避开射线，另留近身解围的武器",
     "猛虎劈山弓": "爆炸箭打聚集目标。队友控场收将时先停射，避免提前击杀",
     "天火双煞": "普通黄忠射箭实见两次伤害。猛黄忠能保留独劈华山，射箭另测命中",
@@ -104,7 +104,7 @@ def weapon_profile(hero, weapon):
         "青釭剑": ("两次" if hero == "马超" else "三次") + "普通 A 收尾，236B 要先跳",
         "五火神焰扇": "单按 A 可打两次，易击飞，子龙朱雀期间改用下前 A",
         "巫羽": "普通孔明贴曹操打一次实扣 21，追加三次 A 没多扣。先试一击",
-        "玄铁鸳鸯简": "攻略段数有出入，先试两次 A，见眩晕再追",
+        "玄铁鸳鸯简": "普通马超单按 A 两击实扣 36，锦马超单按扣 28、两次扣 44。236B 要先跳",
         "盘龙三节棍": "墙角四次 A 实测八击。长槊保留更多 B 招",
     }
     if who % 9 == 3 and key in wd.CHALLENGE[3]:
@@ -115,7 +115,8 @@ def weapon_profile(hero, weapon):
         note = "同一只熊四次 A 都能打中，近身飞天未起手"
     else:
         note = tips.get(weapon)
-    return dict(name=weapon, id=code, factor64=value, effect=effect, blocked_b=unavailable, normal_a=note)
+    return dict(name=weapon, id=code, factor64=value, power_percent=wd.power_percent(value),
+                effect=effect, blocked_b=unavailable, normal_a=note)
 
 
 def move_risk(hero, item, needs):
@@ -142,7 +143,8 @@ def weapon_text(profile):
     blocked = profile["blocked_b"]
     b = ("五招待测" if blocked is None else
          "、".join(blocked) + " 未扣气" if blocked else "五组方向 B 均能耗气起手")
-    parts = [profile["name"], f'因子 {profile["factor64"]}/64', profile["effect"], b]
+    parts = [profile["name"], wd.power_text(profile["factor64"]),
+             f'因子 {profile["factor64"]}/64', profile["effect"], b]
     if profile["normal_a"]:
         parts.append(profile["normal_a"])
     return "，".join(parts)

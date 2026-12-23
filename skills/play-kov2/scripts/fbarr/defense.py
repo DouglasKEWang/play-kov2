@@ -78,6 +78,7 @@ def tags(mask, extra):
 def armor_row(item, factor, mask, extra):
     name, _, _, _, special = CATALOG[item]
     return dict(name=name, id=f"0x02{item:02X}", factor64=factor,
+                defense_percent=(64 - factor) * 100 // 64,
                 resist_bits=mask, extra_bits=extra, protections=tags(mask, extra),
                 utility=special)
 

@@ -118,6 +118,18 @@ def bag(g, seat):
     return [item["id"] for item in p["item_candidates"]]
 
 
+def pickup_power(g, key):
+    """Before changing weapons, match every POWER label with both bags as a multiset."""
+    state = read_ram(g.ram())
+    found = [int(item["id"], 16) - 0x200 for p in state["players"].values()
+             for item in p["item_candidates"] if item["id"] in wd.IDS.values()]
+    expected = sorted(wd.power_percent(wd.CATALOG[k][1]) for k in found)
+    seen = sorted(row["percent"] for row in state["gear_labels"] if row["kind"] == "POWER")
+    require(key in found and expected == seen, f"F{g.frame} 两席拾取 POWER {seen}，预计 {expected}")
+    return dict(frame=g.frame, power_percent=wd.power_percent(wd.CATALOG[key][1]),
+                all_power_labels=seen)
+
+
 def single(g, key, base):
     x, y = PICK[key]
     g.step(abs(y), "up" if y < 0 else "down")
@@ -125,8 +137,10 @@ def single(g, key, base):
         g.step(abs(x), "left" if x < 0 else "right")
     play(g, ((4,), (4, "a"), (29,)))
     require(item_id(key) in bag(g, 1), "拾取 " + item_id(key))
+    label = pickup_power(g, key)
     play(g, ((4, "c"), (18,), (4, "right"), (8,), (4, "c"), (12,), (4, "d"), (34,)))
     require(item_id(base) in bag(g, 1) and item_id(key) not in bag(g, 1), "换下初始武器")
+    return label
 
 
 def pair_blades(g, key):
@@ -137,11 +151,13 @@ def pair_blades(g, key):
     for (a, b), rows in groupby(zip(p1, p2)):
         g.step(sum(1 for _ in rows), a, b)
     play(g, ((4, "a", "a"), (26,)))
+    label = pickup_power(g, key) if key not in (0x3D, 0x40) else None
     play(g, ((4, "c", "c"), (21,), (11, "right", "right"), (8,), (4, "c", "c"), (21,)))
     if key not in (0x3D, 0x40):
         require(item_id(key) in bag(g, 2 if key == 0x41 else 1), "关羽、张飞拾取武器")
         g.step(4, "d", "d")
     until(g, 4511)
+    return label
 
 
 def pair_sages(g, key, *, baseline=False):
@@ -152,6 +168,9 @@ def pair_sages(g, key, *, baseline=False):
         shift = 38 if key == 0x53 else 24
         play(g, ((17, "up", "up"), (3, "right", "up"), (shift, "right", "right"),
                  (4, "", "right"), (4, "a", "right"), (41-shift, "", "right"), (4,), (4, "", "a")))
+    # 吴钩先入袋。等到 F4410 时盘龙三节棍还在显示，吴钩的浮字已消失。
+    until(g, 4398)
+    label = pickup_power(g, key) if key not in (0x48, 0x51, 0x54) else None
     until(g, 4410)
     play(g, ((4, "c", "c"), (14,), (12, "right", "right"), (4,), (4, "c", "c"), (14,)))
     if baseline:
@@ -161,6 +180,7 @@ def pair_sages(g, key, *, baseline=False):
         require(item_id(key) in bag(g, 1 if key in (0x52, 0x53) else 2), "拾取刀、扇或棍")
         g.step(4, "d", "d")
     until(g, 4511)
+    return label
 
 
 def gear(g, hero, key, *, baseline=False):
@@ -168,16 +188,17 @@ def gear(g, hero, key, *, baseline=False):
     family = hero % 9
     base = wd.CHALLENGE[family][0]
     if family in CURSOR:
-        if key != base:
-            single(g, key, base)
+        label = single(g, key, base) if key != base else None
     elif family in (0, 1):
-        pair_blades(g, key)
+        label = pair_blades(g, key)
     else:
-        pair_sages(g, key, baseline=baseline)
+        label = pair_sages(g, key, baseline=baseline)
     items = bag(g, seat_of(hero))
     require((item_id(base) in items) == (key != base) and item_id(key) not in items,
             f"{CHARACTERS[hero]} 换装 {item_id(key)}")
     g.save(2)
+    return label
+
 
 def sample_b(g, hero, key):
     seat = seat_of(hero)
@@ -376,9 +397,11 @@ def compare(g, hero=None):
     for who in range(18) if hero is None else (hero,):
         select(g, who)
         for key in wd.CHALLENGE[who % 9]:
-            gear(g, who, key)
+            label = gear(g, who, key)
             row = dict(hero=CHARACTERS[who], seat=seat_of(who), id=item_id(key),
                        weapon=wd.CATALOG[key][0], b_after=sample_b(g, who, key))
+            if label:
+                row["pickup"] = label
             if who in WALL or who in BLADES:
                 row["a"] = wall(g, who, key)
             if who in ARROW:
