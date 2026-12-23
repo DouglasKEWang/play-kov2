@@ -7,11 +7,13 @@ if __package__:
     from . import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
     from . import finale, cart, carry, north, cheng
     from . import right
+    from . import cao
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
     import finale, cart, carry, north, cheng
     import right
+    import cao
     from test_niujin import expand
 
 zh = continuation.zh
@@ -22,6 +24,7 @@ def variants(mod):
 
 
 CASES = (
+    (cao, 0x6d15a221, "ba92fc675e3f4d5456914c452bd30a4a6efd13931f4d2dfa5eacb902ebe890f1"),
     (right, 0x6a782f1b, "5cb111e539ea0796ae0197dd475a889c772c6ef6a36846bcc90f274325b6ae46"),
     (finale, 0xadd05adb, "ce698e189f64bb37495b3cb6ac4bc10f334d3a28027947852885ee6985d0cce3"),
     (cart, 0x60ebd325, "459c5ab77fc2a3b24c040de32ad878a6e9b9cafcf11aa570e2f187a437fdea1c"),
@@ -258,6 +261,43 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(right.CHECKS[right.END].fields["team_score"], 175_544_800)
         self.assertEqual(right.CHECKS[right.END].fields["hp"], (84, 79))
         self.assertEqual(right.TRIALS[118015]["zhao"][2][118347].fields["score"][1], 20_930_700)
+
+    def test_cao_approach_from_the_boundary_and_early_guard(self):
+        g = Clock(cao, 0x6d15a221)
+        def stop_at_entry(game, record):
+            self.assertEqual(record["branch"], "hold")
+            raise RuntimeError("early")
+        with self.assertRaisesRegex(RuntimeError, "early"):
+            cao.resume(g, compare=True, checkpoint=stop_at_entry)
+        self.assertIsNone(g.active)
+        self.assertEqual((g.frame, g.moves), (cao.START, []))
+        self.assertEqual(cao.CHECKS[122869].fields["hp"], (102, 104))
+        for key, p2 in (("hold", 90), ("early", 88)):
+            self.assertEqual(cao.TRIALS[cao.START][key][2][122869].fields["hp"], (102, p2))
+
+    def test_cao_partial_chain_and_late_loan(self):
+        mark = lambda f: cao.CHECKS[f].fields
+        rows = expand(cao.read_inputs())
+        self.assertEqual(mark(126564)["hits"], (2, 3))
+        self.assertEqual(mark(126685)["hits"], (11,))
+        self.assertEqual(mark(126685)["second_hp"], 390)
+        for name, kept, hp in (("one", 0, 451), ("two", 1, 441)):
+            moves, _, points = cao.TRIALS[126564][name]
+            self.assertEqual(points[126685].fields["second_hp"], hp)
+            main = rows[126564-cao.START:126685-cao.START]
+            self.assertEqual([v[kept] for v in main], [v[kept] for v in expand(moves)])
+            self.assertFalse(any(v[1-kept] for v in expand(moves)))
+        self.assertEqual((mark(129992)["second_hp"], mark(129993)["second_hp"]), (1, 0))
+        for name in ("dun", "he", "niu", "cheng", "xu", "caoren"):
+            self.assertEqual(mark(131021)[name][0]+1, mark(131022)[name][0])
+        no_loan = cao.TRIALS[130086]["split"][2][131022].fields
+        self.assertEqual((no_loan["xu"], no_loan["caoren"]), ((0, 1), (0, 0)))
+        trial = expand(cao.TRIALS[131233]["skip"][0])
+        main = rows[131233-cao.START:131322-cao.START]
+        self.assertEqual([(a[0]^b[0], a[1]^b[1]) for a, b in zip(trial, main) if a != b], [(64, 0)]*4)
+        self.assertEqual(mark(cao.END)["team_score"], 213_352_400)
+        self.assertEqual(mark(cao.END)["box"], (1, 0))
+        self.assertEqual(mark(cao.END)["chapter"], 6)
 
 
 if __name__ == "__main__":

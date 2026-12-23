@@ -797,6 +797,7 @@ class Snapshot(unittest.TestCase):
             (0x587525, 48, 19, 6, "food", None),
             (0x5E031C, 32, 11, 7, "inventory", "0x023A"),
             (0x5E037D, 32, 14, 7, "inventory", "0x0223"),
+            (0x5E039D, 32, 14, 6, "inventory", "0x0224"),
             (0x5E0052, 32, 10, 7, "inventory", "0x022C"),
             (0x5874E2, 48, 21, 6, "meat_skewer", None),
             (0x587A49, 64, 16, 7, "score", None),
@@ -1309,6 +1310,22 @@ class Snapshot(unittest.TestCase):
         s = read_ram(self.data)
         self.assertEqual([(x["item_id"], x["kind"]) for x in s["drops"]],
                          [(None, "seal_refill"), ("0x0212", "inventory"), ("0x0279", "equipment")])
+
+    def test_blue_cart_book_needs_the_selected_palette(self):
+        for palette, expected in ((6, True), (7, False)):
+            self.setUp()
+            self.player()
+            self.word(0x114CA, 0x0100)
+            self.data[0x11534] = 2
+            self.data[0x114D0] = 1
+            self.number(0x114D4, 0x02310000)
+            self.number(0x114D8, 0x02240100)
+            self.draw(0x1153C, 183, 78, 32, 16, 7, 0x563726)
+            self.draw(0x11546, 234, 77, 32, 18, palette, 0x56484E)
+            slots = read_ram(self.data)["players"][1]["panel_slots"]
+            self.assertEqual(bool(slots), expected)
+            if expected:
+                self.assertEqual(slots[-1], dict(slot=2, direction=6, selected=True, count=1, id="0x0224"))
 
     def test_tomb_depleted_xu_vs_refilled_and_selected(self):
         self.player()

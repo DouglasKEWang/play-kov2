@@ -287,6 +287,15 @@ class AllyTests(unittest.TestCase):
         self.assertEqual(len(plan["pick"]["loans"]), 2)
         self.assertEqual(max(v["potential"] for v in plan["options"] if not v["loans"]), 4)
 
+    def test_cheng_yu_and_spent_cao_ren_after_huarong(self):
+        stock = ["1:夏侯惇:2", "1:张郃:0", "1:牛金:2", "1:程昱:0", "2:徐晃:1", "2:曹仁:0"]
+        r = self.plan([], seals=stock, tablets=1, space=["1:2", "2:3"])
+        options = r["allies"]["refill"]["options"]
+        best = next(x for x in options if len(x["loans"]) == 2 and x["potential"] == 6)
+        self.assertIn((1, "程昱", 0, 1), best["gains"])
+        self.assertIn((1, "徐晃", 1, 2), best["gains"])
+        self.assertIn((1, "曹仁", 0, 1), best["gains"])
+
     def test_two_tablets_no_guess_at_unseen_counts(self):
         r = self.plan([], seals=["1:徐晃:2", "1:许褚:1", "2:牛金:3"], tablets=2)
         p = r["allies"]["refill"]

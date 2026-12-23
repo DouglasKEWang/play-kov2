@@ -72,7 +72,7 @@ def score_plan(seats, values):
 
 # Keys are observed *starting* counts. Missing entries do not imply a cap.
 REFILL_SEEN = {"曹仁": {0, 1}, "夏侯惇": {0, 1, 2}, "张郃": {0, 1, 2},
-               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}}
+               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0}}
 # Only seals actually passed to another seat. A grey seal still needs a slot.
 LOAN_SEEN = {"曹仁": {0, 1}, "徐晃": {0, 1}}
 

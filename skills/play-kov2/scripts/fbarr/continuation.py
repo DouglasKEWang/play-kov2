@@ -12,8 +12,8 @@ def run(g, start, crc, rows, checks, guide, trials, preview, every, checkpoint):
     zh._check_options(every)
     if (g.frame != start or g.region != 0 or g.fps != 60 or zh.crc32(g.screen()) != crc):
         raise ValueError(f"需要大陆 204 双打本路线的第 {start} 帧，请核对上一步的选择")
-    if not set(trials).issubset(checks):
-        raise ValueError("对照起点应为主线检查点")
+    if set(trials).difference(checks, {start}):
+        raise ValueError("对照起点应为已校验的入口或主线检查点")
     events = []
 
     def capture(game, record):
@@ -21,12 +21,16 @@ def run(g, start, crc, rows, checks, guide, trials, preview, every, checkpoint):
         if checkpoint:
             checkpoint(game, record.copy())
 
-    def reached(game, record):
-        capture(game, record)
+    def compare_at(game):
         for key, (moves, label, points) in trials.get(game.frame, {}).items():
             nj._trial(game, moves, points, key, ((max(points), "对照 · " + label),),
                       preview, every, capture)
 
+    def reached(game, record):
+        capture(game, record)
+        compare_at(game)
+
+    compare_at(g)
     nj.mh._advance(g, rows, checks, guide, max(checks), nj._observe,
                    preview, every, reached)
     return events

@@ -114,6 +114,7 @@ BAG_DROPS = {
     (5, 0x5E0265, 48, 19): "0x0279",
     (7, 0x5E031C, 32, 11): "0x023A",
     (7, 0x5E037D, 32, 14): "0x0223",
+    (6, 0x5E039D, 32, 14): "0x0224",
     (6, 0x5E03DD, 32, 14): "0x0226",
     (5, 0x5E03FD, 32, 14): "0x0227",
     (6, 0x5E041D, 32, 14): "0x0228",
@@ -275,6 +276,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
         elif panel == "items" and chosen and shape == 0x56411E:
             # Ice fan and Wu Yu share the same shape in three different views.
             code = {4: "0x024D", 8: "0x0261"}.get(pal)
+        elif panel == "items" and chosen and shape == 0x56484E:
+            code = "0x0224" if pal == 6 else None
         elif panel == "items" and chosen and shape == 0x563C46:
             code = "0x022E" if pal == 6 else None
         elif panel == "armor" and chosen:
