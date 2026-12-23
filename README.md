@@ -2,53 +2,74 @@
 
 给能操作桌面的 AI 一份可执行的街机攻略。主线采用中国版 204、N 一般任务，支持分配 1～4P 的控制权、检查按键冲突、选隐藏武将、练连段和规划武器路线。附原版 Rev 100 / 106 的独立说明。
 
+## 实战进度
+
+**2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。已核对奖励入账。
+
+**最近验证**　公开回放新增[木牛补给与双人机关](skills/play-kov2/scripts/fbarr/GROTTO.md)、[仙鹤指路与木人](skills/play-kov2/scripts/fbarr/SANCTUM.md)，新增 74 处核对。已从开机连续复演到第 174,410 帧，累计核对 455 处。
+
+**接下来**　发布古墓吕布的两种选择和终战回放，复核击杀后仍可能掉命的反例。随后整理再战金牌、真吕布和吴线结算。
+
+| 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
+|---|---|---:|---|
+| **魏线主线 · 北彝陵** | 收服吕布，孙权与曹操已击败 | **294,545,400** | [古墓吕布登场](skills/play-kov2/scripts/fbarr/SANCTUM.md) |
+| 魏线 · 江陵道 | 绕开古墓吕布，拾再战金牌，真吕布已击败 | 283,980,900 | [第五章曹操战后](skills/play-kov2/scripts/fbarr/CAO.md) |
+| 魏线 · 普通结局 | 孙权与曹操已击败 | 134,085,300 | [第六章结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
+| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [吕蒙战后](skills/play-kov2/scripts/fbarr/LUMENG.md) |
+| 吴线 · 南郡正门 | 孙权已击败，进入第六章 | 69,729,300（入场） | [孙权战 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md) |
+| 魏线 · 徐晃 214 连 | 已招降徐晃，停在第五章分路 | 380,540,500（分路） | [收将和换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md) |
+
+最后两行记录的是中途分数。主线走[徐晃 113 连](skills/play-kov2/scripts/fbarr/CORNER.md)，[214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)是另一次尝试。各行独立计分，互斥路线的装备和降将不能合并。公开回放由按键和检查点组成，实战需要自行准备游戏、BIOS 和本机程序。
+
+[开始使用](#开始使用) · [路线图](#路线图) · [分段回放](#分段回放) · [提交记录](https://github.com/DouglasKEWang/play-kov2/commits/main/)
+
+## 开始使用
+
 **[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [Boss 属性与实血](skills/play-kov2/references/elements.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [神龙古水七处来源](skills/play-kov2/references/water.md)
 
 **[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。做题不需要游戏、模拟器或额外的实测目录。实战环境就绪后，还能[让模型 API 在第一屏打几招](skills/play-kov2/references/api.md#让模型在本机打一小段)，每段都能与导出的按键核对。
 
 **[让 Codex、Claude Code、Antigravity 或 GitHub Copilot CLI 直接玩](skills/play-kov2/references/local-agents.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/play.py doctor`。可在本机新开 2～4 人练习，读局面、同时发各席按键、导出记录并从开机核对。实战用玩家自己准备的游戏和本机构建，无需额外模型密钥。
 
-## 实战进度
+## 路线图
 
-**普通魏线已从开机复演到第六章结算，双人合计 134,085,300 分。** 徐晃战已实测 [214 连](skills/play-kov2/scripts/fbarr/RELAY214.md)，队分 378,995,000，[收徐晃并换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md)后达到 380,540,500。高分通关练习从另一条 113 连收将路线继续。吴线第五章的正门和城后都已打过，孙权战目前验证到首轮补伤。
-
-本图只标中国版 204 N 的实测进度。绿色表示已完成图中目标，橙色表示只验证到写明的步骤，灰色表示待验证。不同分支取自同一开局的多次回放，不能把互斥路线的战利品算到同一局。
+颜色表示实机进度。绿色已打到结算或已完成该节点的目标，橙色停在注明的位置。公开回放的范围以上表最后一列为准。
 
 ```mermaid
 flowchart TD
-    A["一至三章 · 孔明与血赵云<br/>夏侯惇、曹仁、救阿斗、收张郃"] --> B{"第四章 · 选船"}
-    B -->|魏船| C["取七星灯、收牛金"]
-    B -->|吴船| D["过甘宁、取赤峰剑"]
-    C --> E{"第五章 · 赤壁徐晃"}
-    E -->|抢时间| F["收徐晃、江陵道<br/>华容道过曹操"]
-    E -->|挑战高连| T["牛金与血赵云 214 连<br/>收徐晃、分路 380,540,500 分"]
-    E -->|冲分收将| G["八阵图接牛金 113 连<br/>血赵云接力、收徐晃"]
-    G -->|北彝陵| H["许褚归降<br/>一张军令状补六将"]
-    G -->|江陵道| I["救黄盖、取巫羽<br/>过曹操，入场 2.13 亿"]
-    H --> U["挡刀得巫羽、过曹操<br/>一张牌补七将，入场 2.16 亿"]
-    U --> V["孟优离象、八阵图接许褚<br/>七枚令共十五次、两人接甲"]
-    V --> W["火焰洞 · 取木牛<br/>两人靠车各补一格气"]
-    W --> X["沙摩柯 · 八阵图点 A<br/>许褚坐压接开山，9 连"]
-    X --> R{"高分第六章 · 古墓分流"}
-    I --> R
-    R -->|入密室| S["木牛补给、双人机关、两次仙鹤<br/>已到古墓吕布，待同步终战"]
-    R -->|绕开密室| J["待测 · 再战金牌与真吕布"]
-    F --> K["第六章 · 孟优、油江<br/>古墓左慈、三熊"]
-    K --> L["已通关 · 普通终战<br/>曹操、孙权归零并结算"]
-    D --> M{"第五章 · 南郡"}
-    M -->|正门| N["过周泰、取天罡劈水扇"]
-    M -->|城后| O["过吕蒙、分令和神龙古水"]
-    N --> P["已测孙权首轮 14 连<br/>待核击破和结算"]
-    O --> Q["待核城后至孙权结算"]
+    A["第一至三章 · 普通孔明与血赵云<br/>收夏侯惇、曹仁，救阿斗，收张郃"] --> B{"第四章选船"}
+    B -->|魏船| C["取七星灯，收牛金"]
+    B -->|吴船| D["过甘宁，取赤峰剑"]
+    C --> E{"第五章徐晃战"}
+    E -->|普通路线| F["收徐晃，过江陵道与华容道"]
+    E -->|挑战连段| T["徐晃 214 连，收将<br/>停在第五章分路"]
+    E -->|冲分收将| G["徐晃 113 连，收将"]
+    G -->|北彝陵| H["收许褚、救程昱<br/>得巫羽，军令状补七将"]
+    G -->|江陵道| I["救黄盖，取巫羽，过曹操"]
+    H --> U["第六章 · 孟优、火焰洞、沙摩柯"]
+    U --> V["双人机关、仙鹤指路、四木人"]
+    V --> R{"古墓吕布战后"}
+    R -->|选 A 对照| W["方天画戟<br/>核对两把画戟后停止"]
+    R -->|选 B 主线| S["血赵云收服吕布，过三熊"]
+    S --> X["击败孙权与曹操<br/>294,545,400 分"]
+    I --> J["跳过古墓吕布，拾再战金牌<br/>击败真吕布，283,980,900 分"]
+    F --> K["第六章 · 孟优、油江、左慈、三熊"]
+    K --> L["击败孙权与曹操<br/>134,085,300 分"]
+    D --> M{"第五章南郡"}
+    M -->|正门| N["过周泰，取天罡劈水扇"]
+    M -->|城后| O["过吕蒙，分配降将和神龙古水"]
+    N --> P["击败孙权，停在第六章入口<br/>69,729,300 分"]
+    O --> Q["过黄盖与孙权，进入第六章"]
+    Q --> Y["击败孙权与曹操<br/>132,834,300 分"]
     classDef done fill:#DCFCE7,stroke:#15803D,color:#123B26
     classDef partial fill:#FEF3C7,stroke:#B45309,color:#633409
-    classDef pending fill:#F1F5F9,stroke:#64748B,color:#27364A
     classDef fork fill:#DBEAFE,stroke:#2563EB,color:#123467
-    class A,C,D,F,G,H,I,K,L,N,O,T,U,V,W,X done
+    class A,C,D,F,G,H,I,J,K,L,N,O,Q,S,U,V,X,Y done
     class B,E,M,R fork
-    class P,S partial
-    class J,Q pending
+    class P,T,W partial
 ```
+
+## 分段回放
 
 | 想看哪条线 | 可直接复演的片段 |
 |---|---|
@@ -59,7 +80,7 @@ flowchart TD
 
 按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
 
-## 如何开始
+## 游戏准备与多人分工
 
 1. 取得本仓库后，保留 [skills/play-kov2](skills/play-kov2) 的完整目录。支持 Skill 的工具可把这个文件夹放进自己的技能目录。Computer Use、Skydive 或 Gemini 等桌面工具也可以直接读其中的 `SKILL.md` 和相对链接。
 2. **游戏、ROM、BIOS 和模拟器由读者自行准备。** 本仓库只提供攻略、控制前端源码、测试和按键记录。请使用自己有权使用的本地文件。需要了解开源模拟器时可查 [FBA-RR 的 GitHub 仓库](https://github.com/TASEmulators/fbarr) 或 [MAME 的 GitHub 仓库](https://github.com/mamedev/mame)。
