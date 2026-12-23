@@ -236,6 +236,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         # Known, already equipped drops do not improve that seat again.
         new_options = [item for item in personal if any(
             hero in OWNER[item] and current[s]["weapon"] != item and "保武" not in current[s]["needs"]
+            and not equipment.move_risk(current[s]["player"], item, current[s]["needs"])
             for s, hero in zip(seats, bases))]
         unequipped = {hero for s, hero in zip(seats, bases)
                       if current[s]["weapon"] in ("初始", "长剑", "长枪", "未知")
@@ -322,8 +323,8 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         else:
             def prefer(i):
                 row = current[seats[i]]
-                keep = "保武" in row["needs"] or (item in equipment.HALBERDS and
-                           bool({"连段", "子龙朱雀"}.intersection(row["needs"])))
+                keep = ("保武" in row["needs"] or bool(equipment.move_risk(team[i], item, row["needs"]))
+                        or (item in equipment.HALBERDS and "连段" in row["needs"]))
                 return (row["weapon"] == item, keep, "破障" not in row["needs"] if item in equipment.HALBERDS else False,
                         team[i] == "血赵云", row["weapon"] not in {"初始", "长剑", "长枪", "未知"}, bases[i] == "赵云", i)
             seat = seats[min(possible, key=prefer)]
@@ -438,7 +439,7 @@ def main():
     parser.add_argument("--threat", choices=tuple(armor_plan.THREATS), help="下一段实际威胁，如火、爆、木化")
     parser.add_argument("--hp", nargs="+", default=[], help="各席实血，如 1:42 2:85。不确定时全部省略")
     parser.add_argument("--ground", nargs="+", default=[], help="已出现的装备，每件报一次，含重名掉落")
-    parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:子龙朱雀 3:跳跃 4:保甲")
+    parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:子龙朱雀 3:兽咬 4:保留五招。可按面右方向指定 3:46B")
     parser.add_argument("--want", nargs="+", default=[], help="按优先级从高到低列出武器和支线目标")
     parser.add_argument("--lost", nargs="+", default=[], help="已无法补救的缺失条件")
     parser.add_argument("--white", choices=WHITE, help="已选白河分支")

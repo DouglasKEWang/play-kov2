@@ -3,6 +3,8 @@ from functools import lru_cache
 from unicodedata import normalize as nf
 
 import armor_plan
+from fbarr import weapon_data as wd
+from fbarr.kov2_state import CHARACTERS
 
 # 与实测系数保持同一来源。沿用旧输出的整数百分数显示，不直接当成扣血值。
 ARMOR = {"无甲": (0, ()), **{a["name"]: ((64-a["factor64"])*100//64, a["protections"] + a["utility"])
@@ -32,7 +34,7 @@ PROFILES = {
     "玄铁鸳鸯简": "见眩晕让队友贴近接手，先试三段，不把倒地当作还可追击",
     "祝融神火弓": "火箭清一线。保护任务目标时先避开射线，另留近身解围的武器",
     "猛虎劈山弓": "爆炸箭打聚集目标。队友控场收将时先停射，避免提前击杀",
-    "天火双煞": "先单射试火、电效果，换弓后重查原来的近身招",
+    "天火双煞": "普通黄忠射箭实见两次伤害。猛黄忠能保留独劈华山，射箭另测命中",
     "毒龙铁胎弓": "远处试毒箭，队友需要最后一击时提早停射",
     "五火神焰扇": "五火神焰扇普攻易打飞。血赵云的子龙朱雀仍在命中时，用下前 A 补，向左 214A，向右 236A",
     "天罡劈水扇": "天罡劈水扇可控场。孙权战子龙朱雀仍在打时，见 2 HIT 再按 A 补",
@@ -42,7 +44,7 @@ PROFILES = {
     "飞天虎爪": "先试短连段，要用蜂鸣等超杀时保留原武器",
     "巫刀": "先试短连段。已有巫刀时可把限时箱留给缺装备的队友",
     "吴钩": "近身试刀，保住关键控制。龟房同队孔明要天罡劈水扇时先协商开箱次序",
-    "盘龙三节棍": "普攻可延长至九段，先让队友护背。要用超杀时保留原武器",
+    "盘龙三节棍": "实测对同一程昱四次 A 八击。先让队友护背，留长槊以便换回",
 }
 ARMOR_USE = {
     "太平道袍": "毒区由穿袍者在前接敌，仍要留好路线需要的薤叶芸香",
@@ -64,6 +66,86 @@ ARMOR_USE = {
     "蚩尤战甲": "对付木化和混乱，过火洞要另找防火装",
     "蛮王藤甲": "防冰雷但不防火，迎黄盖火攻先找张鲁战袍或锁子甲。没有防火甲就躲开火线",
 }
+
+
+# 面右记法。也接受指定方向，给没有列出中文招名的招式留入口。
+NAMED_MOVES = {
+    "八阵图": ("82", ("孔明",)), "落雷术": ("46", ("孔明",)),
+    "日月双华": ("236", ("血赵云",)), "猛龙出闸": ("46", ("血赵云",)),
+    "子龙朱雀": ("28", ("血赵云",)), "长枪阵": ("82", ("血赵云",)),
+    "火弓阵": ("41236", ("血赵云", "黄忠", "猛黄忠")),
+    "百鸟朝凤": ("236", ("马超", "锦马超")), "兽咬": ("46", ("马超", "锦马超")),
+    "独劈华山": ("236", ("猛黄忠",)), "火牛撼地": ("28", ("张飞",)),
+    "蜂鸣": ("46", ("貂蝉", "伪貂蝉")), "云里翻": ("28", ("貂蝉", "伪貂蝉")),
+    "蝉蜕": ("82", ("貂蝉", "伪貂蝉")), "蝶舞": ("41236", ("伪貂蝉",)),
+    "一刺定江山": ("236", ("孙权",)), "天灯阵": ("28", ("孙权",)),
+    "霸王咆哮": ("28", ("霸孙权",)),
+}
+DIRECTIONS = {m + "B" for m in wd.MOVES}
+REQUESTS.update(set(NAMED_MOVES) | DIRECTIONS | {"保留五招"})
+
+
+def weapon_profile(hero, weapon):
+    """已报手持或候选武器。HUD 编号和战斗编号不同。None 表示未核对，空列表表示五招均耗气。"""
+    if weapon == UNGRADED:
+        return None
+    who = CHARACTERS.index(hero)
+    if weapon == "初始":
+        weapon = wd.BASE[CHARACTERS[who % 9]]
+    code = wd.IDS[weapon]
+    key = int(code[-2:], 16)
+    _, value, effect = wd.CATALOG[key]
+    blocked = wd.blocked(who, key)
+    if blocked is None:
+        unavailable = None
+    else:
+        unavailable = [m + "B" for m in blocked]
+    tips = {
+        "青釭剑": ("两次" if hero == "马超" else "三次") + "普通 A 收尾，236B 要先跳",
+        "五火神焰扇": "单按 A 可打两次，易击飞，子龙朱雀期间改用下前 A",
+        "巫羽": "资料记为单击收尾。先试一击",
+        "玄铁鸳鸯简": "攻略段数有出入，先试两次 A，见眩晕再追",
+        "盘龙三节棍": "墙角四次 A 实测八击。长槊保留更多 B 招",
+    }
+    if who % 9 == 3 and blocked is not None:
+        note = "同位近身四次 A 实扣 " + ("41" if hero == "黄忠" else "36") + "。箭伤另算"
+    elif who % 9 == 6:
+        note = "贴墙四次 A 实测五击"
+    elif who == 11 and weapon in HALBERDS:
+        note = "同一只熊四次 A 都能打中，近身飞天未起手"
+    else:
+        note = tips.get(weapon)
+    return dict(name=weapon, id=code, factor64=value, effect=effect, blocked_b=unavailable, normal_a=note)
+
+
+def move_risk(hero, item, needs):
+    """请求的方向招是否会受影响。未试过的组合保留原武器。"""
+    wanted = {NAMED_MOVES[t][0] + "B" for t in needs if t in NAMED_MOVES}
+    wanted |= DIRECTIONS if "保留五招" in needs else DIRECTIONS.intersection(needs)
+    if not wanted:
+        return ""
+    profile = weapon_profile(hero, item)
+    if profile is None:
+        return "手持未确认"
+    limits = profile["blocked_b"]
+    if limits is None:
+        return "这组武将与武器还没有五招对照"
+    conflicts = [m for m in limits if m in wanted]
+    if conflicts:
+        return "、".join(conflicts) + " 对照未扣气"
+    return ""
+
+
+def weapon_text(profile):
+    if not profile:
+        return ""
+    blocked = profile["blocked_b"]
+    b = ("五招待测" if blocked is None else
+         "、".join(blocked) + " 未扣气" if blocked else "五组方向 B 均能耗气起手")
+    parts = [profile["name"], f'因子 {profile["factor64"]}/64', profile["effect"], b]
+    if profile["normal_a"]:
+        parts.append(profile["normal_a"])
+    return "，".join(parts)
 
 
 def _seat(row, n, seats):
@@ -107,6 +189,8 @@ def inventory(names, seats, bases, owners, normal, gear, needs, ground, *, ranke
             raise ValueError(f"{s}P 使用子龙朱雀需要血赵云。普通赵云的下上 B 是狂风术")
         if tag == "八阵图" and names[s] != "孔明":
             raise ValueError(f"{s}P 使用八阵图需要普通孔明")
+        if tag in NAMED_MOVES and names[s] not in NAMED_MOVES[tag][1]:
+            raise ValueError(f"{s}P {names[s]} 与已核对的 {tag} 武将不符，其他招请按面右输入方向 B")
         targets[s].add(tag)
     floor = [item(x) for x in ground]
     for x in floor:
@@ -223,8 +307,8 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if held == item or (item in HALBERDS and halberd_seat is not None and seat != halberd_seat):
             return None
         initial = held == "初始" or held in BASE_WEAPONS
-        combo = bool(needs[seat] & {"连段", "子龙朱雀", "八阵图"})
-        breaks = item in SKILL_LIMITS and combo
+        risk = move_risk(names[seat], item, needs[seat])
+        breaks = (item in SKILL_LIMITS and "连段" in needs[seat]) or bool(risk)
         if item in HALBERDS and names[seat] == "血赵云" and "破障" not in needs[seat]:
             breaks = True
         equip = "保武" not in needs[seat] and not breaks
@@ -270,7 +354,12 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if not known:
             action = "先查空格，再" + action
         reason = PROFILES.get(item, "先看主力招式与当前武器的差别")
-        moves.append(dict(item=item, seat=seat, action=action, reason=reason))
+        profile = weapon_profile(names[seat], item)
+        risk = move_risk(names[seat], item, needs[seat])
+        if risk:
+            reason = risk + "。保住指定招式，等确认后再换。" + reason
+        moves.append(dict(item=item, seat=seat, action=action, reason=reason,
+                          weapon_profile=profile, move_warning=risk))
     return moves
 
 
@@ -324,11 +413,15 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
         missing = sorted((wants[s] & TAGS) - set(ARMOR[final[s]][1])) if armor_ready else []
         if missing:
             warnings.append(f'{s}P 此轮未满足 ' + '、'.join(missing))
-        if old in SKILL_LIMITS and wants[s] & {"连段", "子龙朱雀", "八阵图"}:
-            warnings.append(f"{s}P 当前 {old} 可能封招，核实背包有原武器再换回。")
+        risk = move_risk(names[s], old, wants[s])
+        if risk:
+            warnings.append(f"{s}P 当前 {old}，{risk}。先查背包，保留能用所需招式的武器。")
+        elif old in SKILL_LIMITS and "连段" in wants[s]:
+            warnings.append(f"{s}P 要保连段，先试 {old} 的击飞和收尾，确认备用武器在包里。")
         roster.append(dict(seat=s, player=names[s], weapon=old, armor=armor, free_slots=vacancies[s],
                            defense=ARMOR.get(armor, (None,))[0], needs=need,
                            weapon_use=PROFILES.get(old), armor_use=ARMOR_USE.get(armor),
+                           weapon_profile=weapon_profile(names[s], old), move_warning=risk,
                            planned_armor_use=ARMOR_USE.get(final[s]),
                            planned_armor=final[s], planned_defense=ARMOR.get(final[s], (None,))[0]))
     if profile:
@@ -370,6 +463,8 @@ def describe(plan):
         if row["armor"] != row["planned_armor"]:
             line += "　拟换 " + show(row["planned_armor"])
         out.append(line)
+        if row.get("weapon_profile"):
+            out.append("  武器　" + weapon_text(row["weapon_profile"]))
         if row["weapon_use"]:
             out.append("  手持　" + row["weapon_use"])
         if row["armor_use"]:
@@ -393,5 +488,7 @@ def describe(plan):
     for m in plan["weapon_moves"]:
         seat = f'{m["seat"]}P' if m["seat"] else "全员"
         out.append(f'{m["item"]}　{seat} {m["action"]}。{m["reason"]}')
+        if m.get("weapon_profile"):
+            out.append("  换上后　" + weapon_text(m["weapon_profile"]))
     out.extend(plan["warnings"])
     return out

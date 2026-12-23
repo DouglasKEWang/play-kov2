@@ -51,6 +51,61 @@ class Equipment(unittest.TestCase):
         self.assertIn("保留手中武器", bow["action"])
         self.assertIn("爆炸箭", bow["reason"])
 
+    def test_weapon_factors_and_effects_respect_hero(self):
+        all_weapons = set(team.OWNER) | set(equipment.BASE_WEAPONS)
+        self.assertEqual(all_weapons, set(equipment.wd.IDS))
+        for hero, family in team.BASE.items():
+            first = equipment.weapon_profile(hero, "初始")
+            self.assertEqual(first["name"], equipment.wd.BASE[family])
+            self.assertEqual((first["factor64"], first["blocked_b"]), (64, []))
+            for item, allowed in team.OWNER.items():
+                if family in allowed:
+                    profile = equipment.weapon_profile(hero, item)
+                    self.assertEqual(profile["id"], equipment.wd.IDS[item])
+        self.assertEqual(equipment.weapon_profile("猛黄忠", "猛虎劈山弓")["blocked_b"], ["236B"])
+        self.assertEqual(equipment.weapon_profile("黄忠", "猛虎劈山弓")["blocked_b"], [])
+        self.assertIsNone(equipment.weapon_profile("猛黄忠", "毒龙铁胎弓")["blocked_b"])
+        self.assertIsNone(equipment.weapon_profile("马超", "未知"))
+
+    def test_named_move_and_direction_have_equal_priority(self):
+        for name in ("兽咬", "46B", "百鸟朝凤", "保留五招"):
+            r = team.recommend(["马超"], gear=["1:初始:无甲"], needs=["1:" + name],
+                               ground=["青釭剑", "倚天剑"], space=["1:1"])
+            chosen = next(x for x in r["equipment"]["weapon_moves"] if x["seat"])
+            self.assertEqual(chosen["item"], "倚天剑")
+            self.assertEqual(chosen["weapon_profile"]["factor64"], 80)
+        r = team.recommend(["锦马超"], gear=["1:青釭剑:无甲"], needs=["1:兽咬"])
+        self.assertIn("46B", r["equipment"]["roster"][0]["move_warning"])
+        self.assertIn("三次普通 A", team.human(r))
+        self.assertEqual(equipment.move_risk("锦马超", "青釭剑", {"28B"}), "")
+        with self.assertRaisesRegex(ValueError, "独劈华山"):
+            team.recommend(["黄忠"], needs=["1:独劈华山"])
+
+    def test_share_with_hero_who_can_still_act(self):
+        r = team.recommend(["猛黄忠", "黄忠"], gear=["1:初始:无甲", "2:初始:无甲"],
+                           ground=["猛虎劈山弓"], needs=["1:独劈华山", "2:236B"])
+        bow, = r["equipment"]["weapon_moves"]
+        self.assertEqual(bow["seat"], 2)
+        self.assertEqual(bow["move_warning"], "")
+        for hero, required, expected in (("孙权", "天灯阵", ""), ("霸孙权", "霸王咆哮", "28B")):
+            r = team.recommend([hero], gear=["1:初始:无甲"], ground=["盘龙三节棍"], needs=["1:"+required])
+            stick, = r["equipment"]["weapon_moves"]
+            self.assertEqual(stick["move_warning"].split(" ")[0], expected)
+        self.assertIn("待测", equipment.weapon_text(equipment.weapon_profile("马超", "玄铁鸳鸯简")))
+
+    def test_blood_zhao_switching_and_forced_reservation(self):
+        for w in ("真方天画戟", "方天画戟"):
+            profile = equipment.weapon_profile("血赵云", w)
+            self.assertEqual(profile["blocked_b"], ["236B", "46B", "28B"])
+            self.assertEqual(equipment.move_risk("血赵云", w, {"火弓阵", "长枪阵"}), "")
+            for tag in ("猛龙出闸", "日月双华", "子龙朱雀"):
+                r = team.recommend(["血赵云"], gear=["1:红缨梨花枪:无甲"],
+                                   ground=[w], needs=["1:破障", "1:" + tag])
+                step, = r["equipment"]["weapon_moves"]
+                self.assertIn("备用", step["action"])
+                self.assertTrue(step["move_warning"])
+            self.assertIsNone(equipment.weapon_profile("莽张飞", w)["blocked_b"])
+
     def test_armor_count(self):
         self.assertEqual(len(equipment.ARMOR) - 1, 18)
 

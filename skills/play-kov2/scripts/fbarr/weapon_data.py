@@ -38,6 +38,35 @@ SIZE = 2 * len(CATALOG)
 IDS = {name: f"0x02{key:02X}" for key, (name, _, _) in CATALOG.items()}
 
 
+# C 武将对战中的真实拾取。下表的键是 HUD 武将编号，隐藏变体比普通武将大 9。
+CHALLENGE = {
+    0: (0x3D, 0x3E, 0x59), 1: (0x40, 0x41), 2: (0x42, 0x43),
+    3: (0x44, 0x46, 0x47, 0x5D), 4: (0x48, 0x49, 0x4A),
+    5: (0x48, 0x4C, 0x4D), 6: (0x4E, 0x4F, 0x50),
+    7: (0x51, 0x52, 0x53), 8: (0x54, 0x55),
+}
+MOVES = ("236", "46", "28", "82", "41236")
+
+
+def blocked(hero, key):
+    """五组方向 B，返回实测未耗气的组。未做全组对照则返回 None。"""
+    if type(hero) is not int or not 0 <= hero < 18:
+        raise ValueError("需要普通或隐藏武将编号 0～17")
+    if hero == 11 and key in (0x3F, 0x5C):
+        return MOVES[:3]  # N 一般任务，血赵云。不同武将另测。
+    if key not in CHALLENGE[hero % 9]:
+        return None
+    if key == 0x4A:
+        return MOVES[:2]  # 两位马超的第一组要先跳
+    if hero == 12 and key in (0x46, 0x47):
+        return ("236",)
+    if key == 0x50:
+        return MOVES[1:] if hero == 15 else MOVES[1:4]
+    if key == 0x55:
+        return MOVES[:3] if hero == 17 else MOVES[:2]
+    return ()
+
+
 def decode(raw):
     """Reject misaligned keys and different revisions. Return only the numbers actually read."""
     if len(raw) != SIZE:
