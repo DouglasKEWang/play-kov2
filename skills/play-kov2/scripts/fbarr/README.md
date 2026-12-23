@@ -68,6 +68,7 @@ python -B duo.py "$roms"
 |---|---|
 | [江夏的古水](JIANGXIA.md)，席位可换 2、3、4 | `python -B jiangxia.py --roms "$roms" --players 3` |
 | [左角 113 连与奖命](CORNER.md) | `python -B corner.py "$roms" --compare` |
+| [牛金与血赵云十轮接到 214 连](RELAY214.md) | `python -B relay214.py "$roms" --compare` |
 | [刷分后收徐晃](RECRUIT.md) | `python -B recruit.py "$roms" --compare` |
 | [北彝陵收许褚、一牌补六将](NORTH.md) | `python -B north.py "$roms" --compare` |
 | [北彝陵右室点火撞车、分甲与四箱](RIGHT.md) | `python -B right.py "$roms" --compare` |
@@ -107,4 +108,4 @@ def compare_actions(roms):
 
 核心来自 v007 原始源码。只注册 `kov2p` 与 PGM BIOS，使用 Musashi 和非汇编 CPU 核心。前端关闭可选的 Lua、金手指、IPS 和高分记录，不打开图形或声音设备。宿主适配文件为旧版 ARM7 页表分配与本机指针宽度相称的空间，并满足未调用的汇编 Lua 回调声明。它们不改上游文件、游戏数据或驱动逻辑。
 
-这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人多个分支、魏船与吴船、徐晃战 113 连、朱雀插招、招降和常规路线终战。每条记录只覆盖对应分支。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。
+这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人多个分支、魏船与吴船、徐晃战 113 连和 214 连、朱雀插招、招降和常规路线终战。每条记录只覆盖对应分支。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。

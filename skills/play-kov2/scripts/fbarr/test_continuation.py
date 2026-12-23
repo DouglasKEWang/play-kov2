@@ -8,12 +8,14 @@ if __package__:
     from . import finale, cart, carry, north, cheng
     from . import right
     from . import cao
+    from . import relay214
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
     import finale, cart, carry, north, cheng
     import right
     import cao
+    import relay214
     from test_niujin import expand
 
 zh = continuation.zh
@@ -24,6 +26,7 @@ def variants(mod):
 
 
 CASES = (
+    (relay214, 0xf4fd8b3a, "c1f5d7dfe1066f02d060767e74779f90a21a11595e42ecea9f4011a7c0da4c20"),
     (cao, 0x6d15a221, "ba92fc675e3f4d5456914c452bd30a4a6efd13931f4d2dfa5eacb902ebe890f1"),
     (right, 0x6a782f1b, "5cb111e539ea0796ae0197dd475a889c772c6ef6a36846bcc90f274325b6ae46"),
     (finale, 0xadd05adb, "ce698e189f64bb37495b3cb6ac4bc10f334d3a28027947852885ee6985d0cce3"),
@@ -298,6 +301,44 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(mark(cao.END)["team_score"], 213_352_400)
         self.assertEqual(mark(cao.END)["box"], (1, 0))
         self.assertEqual(mark(cao.END)["chapter"], 6)
+
+    def test_corner_shared_prefix_stops_before_three_neutral_frames(self):
+        corner = relay214.corner
+        cutoff = corner.LIFT - corner.START
+        self.assertEqual(cutoff, 2616)
+        self.assertEqual((relay214.START, relay214.END), (96527, 96960))
+        # The new replay must never send the last 94 frames of the old one.
+        with patch.object(relay214.nj, "enter_chibi") as opening, patch.object(
+                continuation, "run", return_value=[]) as segment:
+            relay214.enter(object())
+            opening.assert_called_once()
+            args = segment.call_args.args
+            self.assertEqual(expand(args[3]), expand(corner.read_inputs())[:cutoff])
+            self.assertEqual(max(args[4]), corner.LIFT)
+        self.assertEqual(relay214.CHECKS[96960].fields["score"], (342_696_100, 36_298_900))
+        self.assertEqual(relay214.CHECKS[96960].fields["hits"], (214,))
+        self.assertEqual(relay214.CHECKS[96960].fields["hp"], (68, 55))
+        self.assertEqual(relay214.CHECKS[96960].fields["lives"], (3, 2))
+
+    def test_relay214_order_and_two_frame_window(self):
+        mod = relay214
+        stream = expand(mod.read_inputs())
+        self.assertEqual(stream[:3], [(0, 0)] * 3)
+        for f in (96530, 96604, 96673, 96743, 96813, 96883):
+            self.assertEqual([p for p, _ in stream[f-mod.START:f-mod.START+10]], [8]*3 + [24]*3 + [80]*4)
+        for f in (96530, 96668, 96808):
+            self.assertEqual([q for _, q in stream[f-mod.START:f-mod.START+8]], [8]*4 + [68]*4)
+        for f in (96604, 96746, 96884):
+            self.assertEqual([q for _, q in stream[f-mod.START:f-mod.START+4]], [80]*4)
+        self.assertEqual([q for _, q in stream[96785-mod.START:96790-mod.START]], [4]*5)
+        early, _, points = mod.TRIALS[96743]["early"]
+        delta = [(f, x ^ p, y ^ q) for f, ((x, y), (p, q)) in
+                 enumerate(zip(stream[96743-mod.START:], expand(early)), 96743) if (x, y) != (p, q)]
+        self.assertEqual(delta, [(i, 0, 80) for i in (96744, 96745, 96748, 96749)])
+        self.assertEqual(points[96885].crc, points[96960].crc)
+        self.assertNotEqual(mod.CHECKS[96885].crc, mod.CHECKS[96960].crc)
+        self.assertEqual(points[96960].fields["hits"], (185, 193))
+        self.assertEqual(mod.CHECKS[96922].fields["hits"], (196, 203))
 
 
 if __name__ == "__main__":
