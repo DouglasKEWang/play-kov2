@@ -44,6 +44,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) |
 | 回看救老人、取枪、阿斗、井内四箱和真方天画戟 | [长坂](scripts/fbarr/LONGBAN.md) · [张郃](scripts/fbarr/ZHANGHE.md) · [孟获和赛马](scripts/fbarr/MENGHUO.md) |
 | 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) · [魏船双门、四箱与出舱](scripts/fbarr/WEI.md) · [古墓吕布的两种选择](scripts/fbarr/LUBU.md) · [收吕布后的终战](scripts/fbarr/TWIN.md) |
+| 吴线城后第六章，验证换装、分气、刷分和拾取 | [血赵云换武器](scripts/fbarr/WUMOUNT.md) · [青龙神器和军令状](scripts/fbarr/WUCRANE.md) · [玄武神器与双首领结算](scripts/fbarr/WUEND.md) |
 | 分隐藏武器、遇到互斥密室或有人要指定装备 | [按武将查武器](references/weapons.md) · [阵容规划器](scripts/team.py) |
 | 当前标题为 Rev 100 或 106 | [原版战斗](references/classic-combat.md) · [原版路线](references/classic-routes.md) · [原版选将](references/hidden.md#classic) |
 

@@ -18,6 +18,7 @@ if __package__:
     from . import lubu, den, twin
     from . import medal, duel
     from . import sunrise, windcoat, wuhall
+    from . import wumount, wucrane, wuend
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -34,6 +35,7 @@ else:
     import lubu, den, twin
     import medal, duel
     import sunrise, windcoat, wuhall
+    import wumount, wucrane, wuend
     from test_niujin import expand
 
 zh = continuation.zh
@@ -44,6 +46,9 @@ def variants(mod):
 
 
 CASES = (
+    (wumount, 0xc767d4c4, "9cdcac3e443ead9595b76fe3064f8fd793dfd0e4654788817e8269d32c27b6cd"),
+    (wucrane, 0xcc3ea591, "09bde2ffa91a0d145a50e0378f79baab3341fb67d73a3b190cf31125ecb902c8"),
+    (wuend, 0xede8e6d1, "be872723c0c0e53ef111f9c9c9776bbeecb6fbe63bf2076ca9a5cb298fd1e9ad"),
     (sunrise, 0x1f40abce, "a7fee340a33be5230de6edd8d3cbc28138e75ff3e145ed90d03edb059b680be6"),
     (windcoat, 0xc8253a9b, "0df73da49006321501c8594221272f0126459956123f59a57f447a4e5c049333"),
     (wuhall, 0x2e7b3742, "786b8eeebae5fbc54a31b25936e2a8186799eeb1a358f13723235419e01a7705"),
@@ -788,6 +793,92 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(p(139469)["caoren"], (0, 1))
         self.assertEqual(p(wuhall.END)["armor"], ("0x026D", "0x027A"))
         self.assertEqual(p(wuhall.END)["team_score"], 74016400)
+
+    def test_mengyou_weapon_pairs_and_armor(self):
+        pairs = wumount.TRIALS[144909]
+        for key in ("28b", "46b", "28a", "214a"):
+            spear, halberd = (pairs[name + key] for name in ("pear", "halberd"))
+            a, b = (expand(v[0]) for v in (spear, halberd))
+            self.assertEqual(b, [(u, v | 512 if 144958 <= f < 144962 else v)
+                                 for f, (u, v) in enumerate(a, 144909)])
+            for trial in (spear, halberd):
+                at = trial[2][145054].fields
+                self.assertEqual((at["pos2"], at["gauge"]), ((423, 157), (0, 1)))
+                result = trial[2][145078].fields
+                self.assertEqual((result["hp"], result["boss"]), ((104, 103), 704))
+                cost = int(trial is spear and key.endswith("b"))
+                self.assertEqual(result["gauge"], (0, 1 - cost))
+        main = wumount.CHECKS
+        self.assertEqual(len(main[150665].fields["spent1"]), 3)
+        self.assertEqual([main[150690].fields[k] for k in ("dun", "he", "caoren")], [(1, 0)] * 3)
+        both = wumount.TRIALS[150776]["vine"][2][150963].fields
+        self.assertEqual((both["armor"], both["armor_drop"]), (("0x026F", "0x027A"), "0x026D"))
+        self.assertEqual(main[150963].fields["armor"], ("0x026D", "0x027A"))
+        self.assertEqual(both["caoren"], main[150963].fields["caoren"])
+        self.assertEqual(main[156190].fields["water"], (1, 0))
+        self.assertEqual(wumount.TRIALS[156154]["miss"][2][156283].fields["water"], (0, 0))
+
+    def test_crane_coop_recharge_and_expiry(self):
+        p = lambda f: wucrane.CHECKS[f].fields
+        self.assertEqual(p(158298)["hp"], (104, 112))
+        self.assertEqual(wucrane.TRIALS[158140]["upper"][2][158298].fields["hp"], (104, 103))
+        self.assertEqual(p(159731)["team_score"] - p(159593)["team_score"], 65600)
+        self.assertEqual(p(159919)["gauge"], (5, 0))
+        self.assertEqual(p(161590)["gauge"], (5, 5))
+        idle = wucrane.TRIALS[161707]["idle"][2]
+        for marks, last in ((idle, 162512), (wucrane.CHECKS, 162648)):
+            self.assertEqual(marks[last].fields["gauge"], (5, 5))
+            self.assertEqual(marks[last+1].fields["gauge"], (0, 0))
+        for k in ("dun", "he", "caoren"):
+            self.assertEqual((p(162942)[k], p(162966)[k]), ((1, 0), (2, 0)))
+        keep = wucrane.TRIALS[162679]["own"][2][163010].fields
+        self.assertEqual((keep["caoren"], p(163203)["caoren"]), ((0, 1), (0, 2)))
+        self.assertEqual(p(164992)["medallion"], 0)
+        self.assertNotIn("boss", p(166455))
+        self.assertEqual((p(166475)["boss_name"], p(166475)["second_name"]), ("孙权", "曹操"))
+
+    def test_wu_final_changes_only_the_described_buttons(self):
+        main = expand(wuend.read_inputs())
+        for start, name, masks, count in (
+                (167629, "keepbook", (0, 512), 4),
+                (169353, "keep", (0, 512), 4),
+                (171988, "nogold", (0, 512), 35),
+                (172160, "nofire", (512, 0), 8),
+                (172633, "noherb", (512, 0), 8),
+                (173126, "nosword", (64, 0), 8),
+                (173126, "nospear", (0, 64), 24),
+                (173686, "noloot", (64, 64), 40)):
+            alt = expand(wuend.TRIALS[start][name][0])
+            base = main[start - wuend.START:start - wuend.START + len(alt)]
+            self.assertEqual(sum(a != b for a, b in zip(base, alt)), count, name)
+            self.assertEqual(alt, [(a & ~masks[0], b & ~masks[1]) for a, b in base], name)
+        trials = wuend.TRIALS[167629]
+        with_book, without = (expand(trials[k][0]) for k in ("bookidle", "idle"))
+        self.assertEqual(with_book[-707:], [(0, 0)] * 707)
+        self.assertEqual(without, [(a, b & ~512 if 167680 <= f < 167684 else b)
+                                   for f, (a, b) in enumerate(with_book, 167629)])
+        for k in ("bookidle", "idle"):
+            self.assertEqual(trials[k][2][168391].fields["hp"], (20, 40))
+
+    def test_wu_final_score_and_upper_bar(self):
+        p = lambda f: wuend.CHECKS[f].fields
+        held = wuend.TRIALS[169353]["keep"][2][169594].fields
+        for k in ("hp", "boss", "second_hp", "hits"):
+            self.assertEqual(held[k], p(169594)[k])
+        a, b = p(169353)["score"]
+        self.assertEqual(held["score"], (a + 19200, b))
+        self.assertEqual(p(169594)["score"], (a + 38400, b))
+        self.assertEqual((p(171619)["boss"], p(171619)["second_hp"]), (0, 340))
+        self.assertEqual((p(171988)["boss"], p(171988)["second_name"]), (None, "曹操"))
+        self.assertEqual(p(172327)["second_hp"], 191)
+        for start, key, value in ((171988, "nogold", 328), (172160, "nofire", 208)):
+            self.assertEqual(wuend.TRIALS[start][key][2][172327].fields["second_hp"], value)
+        self.assertEqual(p(173497)["second_hp"], 0)
+        self.assertEqual(p(173923)["team_score"] - p(173497)["team_score"], 503000)
+        skip = wuend.TRIALS[173686]["noloot"][2]
+        self.assertEqual(skip[wuend.END].crc, wuend.CHECKS[wuend.END].crc)
+        self.assertEqual(p(175551)["team_score"] - skip[175551].fields["team_score"], 503000)
+        self.assertEqual(sum(p(175551)["score"]), 132834300)
 
 
 if __name__ == "__main__":

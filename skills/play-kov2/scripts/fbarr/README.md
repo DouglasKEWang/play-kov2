@@ -98,6 +98,9 @@ python -B elements.py "$roms" --compare
 | [南郡城后吕蒙、借还和补气](LUMENG.md) | `python -B lumeng.py "$roms" --compare` |
 | [长廊冲撞取风神袍与步速](WINDCOAT.md) | `python -B windcoat.py "$roms" --compare` |
 | [城后黄盖、孙权、神龙古水和两次借曹仁](WUHALL.md) | `python -B wuhall.py "$roms" --compare` |
+| [孟优、换武器、军令状与油江](WUMOUNT.md) | `python -B wumount.py "$roms" --compare` |
+| [古墓、青龙神器与三熊](WUCRANE.md) | `python -B wucrane.py "$roms" --compare` |
+| [城后孙权、曹操、玄武神器与结算](WUEND.md) | `python -B wuend.py "$roms" --compare` |
 
 ## 让 AI 接手
 

@@ -91,7 +91,7 @@ N 多人连段 | 1P孔明 2P血赵云 3P黄忠 4P关羽
 
 ## 五乙 · 吴蜀争霸，南郡
 
-普通孔明与血赵云实测两路。正门走[天罡劈水扇与孙权](../scripts/fbarr/SUNRISE.md)。城后走[长廊取风神袍](../scripts/fbarr/WINDCOAT.md)和[神龙古水打黄盖](../scripts/fbarr/WUHALL.md)。两条路线的装备分别记录。
+普通孔明与血赵云实测两路。正门走[天罡劈水扇与孙权](../scripts/fbarr/SUNRISE.md)。城后走[长廊取风神袍](../scripts/fbarr/WINDCOAT.md)和[神龙古水打黄盖](../scripts/fbarr/WUHALL.md)。两条路线的装备分别记录。城后第六章接[孟优与油江](../scripts/fbarr/WUMOUNT.md)、[左慈与三熊](../scripts/fbarr/WUCRANE.md)、[双首领与结算](../scripts/fbarr/WUEND.md)。
 
 **正门路线**　想拿马超双简、黄忠毒弓、孔明天罡劈水扇或庞统吴钩就选正面攻城。先打周泰，由个人分达五千万的玩家收尾，检查周泰和玄铁鸳鸯简。打完看到桥上跳跃的弓兵别清掉，让黄忠冲撞拿毒龙铁胎弓。
 

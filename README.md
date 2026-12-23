@@ -6,16 +6,18 @@
 
 **2026-12-23 · 主线已通关，双人合计 294,545,400 分。** 中国版 204，N 一般任务。1P 普通孔明 211,232,900 分，2P 血赵云 83,312,500 分。第六章进入古墓，选 B 收服吕布，再击败孙权与曹操。战利品拾取完毕时剩 1、17 血，命数仍是 3、2。[开机至结算](skills/play-kov2/scripts/fbarr/TWIN.md)共 195,438 帧，主线核对 561 处。
 
-**最近验证**　新增[十八件护甲、十八名武将的取舍](skills/play-kov2/references/armor.md)。已核对 21 种攻击来源，完成 [C 模式 36 组换甲](skills/play-kov2/scripts/fbarr/ARMOR.md)和[火攻、爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
+**最近验证**　[吴线城后第六章](skills/play-kov2/scripts/fbarr/WUMOUNT.md)已从入口接到[双首领结算](skills/play-kov2/scripts/fbarr/WUEND.md)，两人同场击败孙权、曹操，合计 132,834,300 分。血赵云开玄武神器，普通孔明的同一段 8 连击由 19,200 分变为 38,400 分。两组首领掉血相同。
 
-**接下来**　补齐吴线城后第六章回放，核对武器选择、玄武神器加分和双首领结算。
+**护甲研究**　[十八件护甲与十八名武将的取舍](skills/play-kov2/references/armor.md)包含 [C 模式 36 组换甲](skills/play-kov2/scripts/fbarr/ARMOR.md)和[火攻、爆炸的 64 次命中](skills/play-kov2/scripts/fbarr/FIRE-ARMOR.md)。普通孔明挨黄盖同一记火攻，蛮王藤甲掉 19 血，锁子甲掉 8，张鲁战袍掉 7。
+
+**接下来**　在[武器篇](skills/play-kov2/references/weapons.md)补齐武器属性、普通攻击段数、招式限制和多人取舍。
 
 | 路线 | 实机进度 | 双人合计 | 仓库中可复演到 |
 |---|---|---:|---|
 | **魏线主线 · 北彝陵** | 收服吕布，孙权与曹操已击败 | **294,545,400** | [终战与结算](skills/play-kov2/scripts/fbarr/TWIN.md) |
 | 魏线 · 江陵道 | 绕开古墓吕布，拾再战金牌，真吕布已击败 | 283,980,900 | [真吕布与结算](skills/play-kov2/scripts/fbarr/DUEL.md) |
 | 魏线 · 普通结局 | 孙权与曹操已击败 | 134,085,300 | [第六章结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
-| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [城后第六章入口](skills/play-kov2/scripts/fbarr/WUHALL.md) |
+| 吴线 · 南郡城后 | 过吕蒙、黄盖、孙权，第六章双首领已击败 | 132,834,300 | [城后终战和结算](skills/play-kov2/scripts/fbarr/WUEND.md) |
 | 吴线 · 南郡正门 | 孙权已击败，进入第六章 | 69,729,300（入场） | [正门第六章入口](skills/play-kov2/scripts/fbarr/SUNRISE.md) |
 | 魏线 · 徐晃 214 连 | 已招降徐晃，停在第五章分路 | 380,540,500（分路） | [收将和换回红缨梨花枪](skills/play-kov2/scripts/fbarr/WIN214.md) |
 
@@ -80,6 +82,7 @@ flowchart TD
 | 江陵道 · 真吕布 | [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) → [曹操与六令](skills/play-kov2/scripts/fbarr/CAO.md) → [两次借将](skills/play-kov2/scripts/fbarr/MEDAL.md) → [再战金牌与真吕布](skills/play-kov2/scripts/fbarr/DUEL.md) |
 | 吴线 · 正门 | [取赤峰剑](skills/play-kov2/scripts/fbarr/WU.md) → [正门取天罡劈水扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md) → [撤离与换甲](skills/play-kov2/scripts/fbarr/SUNRISE.md)。另练[子龙朱雀接大鹏展翅 14 连](skills/play-kov2/scripts/fbarr/PHOENIX.md) |
 | 吴线 · 城后 | [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) → [冲撞取风神袍](skills/play-kov2/scripts/fbarr/WINDCOAT.md) → [黄盖与孙权](skills/play-kov2/scripts/fbarr/WUHALL.md) |
+| 吴线 · 城后第六章 | [孟优与油江](skills/play-kov2/scripts/fbarr/WUMOUNT.md) → [左慈与三熊](skills/play-kov2/scripts/fbarr/WUCRANE.md) → [孙权、曹操与八件奖励](skills/play-kov2/scripts/fbarr/WUEND.md) |
 | 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [神龙古水七处来源与实测范围](skills/play-kov2/references/water.md) |
 
 按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
