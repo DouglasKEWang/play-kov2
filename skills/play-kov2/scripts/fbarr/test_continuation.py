@@ -6,10 +6,12 @@ from unittest.mock import patch
 if __package__:
     from . import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
     from . import finale, cart, carry, north, cheng
+    from . import right
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
     import finale, cart, carry, north, cheng
+    import right
     from test_niujin import expand
 
 zh = continuation.zh
@@ -20,6 +22,7 @@ def variants(mod):
 
 
 CASES = (
+    (right, 0x6a782f1b, "5cb111e539ea0796ae0197dd475a889c772c6ef6a36846bcc90f274325b6ae46"),
     (finale, 0xadd05adb, "ce698e189f64bb37495b3cb6ac4bc10f334d3a28027947852885ee6985d0cce3"),
     (cart, 0x60ebd325, "459c5ab77fc2a3b24c040de32ad878a6e9b9cafcf11aa570e2f187a437fdea1c"),
     (carry, 0x430cbd58, "b3709329541c0def10e67a2b54625afca26ae41d8e18a66b04bed9dc63d068ba"),
@@ -235,6 +238,26 @@ class LessonTest(unittest.TestCase):
         self.assertEqual([i for i in range(len(a)) if a[i] != b[i]], list(range(44, 48)))
         for key, amount in (("fire", 1034), ("dark", 1035)):
             self.assertEqual(trial[key][2][122840].fields["second_hp"], amount)
+
+    def test_right_chamber_requires_fire_then_dash_and_protects_both_armors(self):
+        main = expand(right.read_inputs())
+        for key, offset, seat, mask in (("cancel", 115387, 0, 512), ("dry", 115918, 1, 512),
+                                        ("coast", 116060, 1, 64), ("walk", 116046, 1, 32)):
+            start = 115387 if key == "cancel" else 115918
+            trial = expand(right.TRIALS[start][key][0])
+            original = main[start-right.START:start-right.START+len(trial)]
+            delta = [(start+i, a[0] ^ b[0], a[1] ^ b[1]) for i, (a, b) in enumerate(zip(original, trial)) if a != b]
+            self.assertEqual(delta, [(i, 0 if seat else mask, mask if seat else 0)
+                                     for i in range(offset, offset+4)])
+        self.assertEqual(right.CHECKS[115481].fields["form1"], "许褚")
+        self.assertFalse(right.CHECKS[115481].fields["ready_chu"])
+        self.assertEqual(right.CHECKS[116434].fields["armor_drop"], "0x0275")
+        move = right.TRIALS[116621]["move"][2][116720].fields
+        self.assertEqual(move["armor"], ("0x026B", "0x0275"))
+        self.assertEqual(right.CHECKS[116720].fields["armor"], move["armor"][::-1])
+        self.assertEqual(right.CHECKS[right.END].fields["team_score"], 175_544_800)
+        self.assertEqual(right.CHECKS[right.END].fields["hp"], (84, 79))
+        self.assertEqual(right.TRIALS[118015]["zhao"][2][118347].fields["score"][1], 20_930_700)
 
 
 if __name__ == "__main__":

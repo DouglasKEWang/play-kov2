@@ -198,7 +198,8 @@ def _summary(state):
                        ("chu", "0x0232"), ("red", "0x0262"), ("fan", "0x024C"),
                        ("ice", "0x024D"), ("tiger", "0x0213"),
                        ("wuyu", "0x0261"), ("cheng", "0x022E"),
-                       ("blue", "0x0212"), ("turtle", "0x0215"), ("dun", "0x0230"), ("he", "0x0233")):
+                       ("blue", "0x0212"), ("bomb", "0x022B"), ("box", "0x0224"),
+                       ("turtle", "0x0215"), ("dun", "0x0230"), ("he", "0x0233")):
         info[name] = tuple(sum(it["count"] for it in player["item_candidates"] if it["id"] == code)
                            for player in (p, q))
         info["ground_"+name] = sum(d["item_id"] == code and d["kind"] != "spent_seal"
