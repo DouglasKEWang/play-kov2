@@ -112,13 +112,22 @@ def handle(g, log, req):
         return {"closed": True} if op == "close" else log
     if op == "look" and set(req) <= {"op", "picture"}:
         return game.observe(g)
-    if op == "step" and {"at", "moves"} <= req.keys() <= {"op", "at", "moves", "picture"}:
+    if op == "sample" and set(req) == {"op"}:
+        issue = game.opening_issue(g, log["players"])
+        if issue:
+            raise ValueError(issue)
+        if len(log["moves"]) >= game.MAX_MOVES:
+            raise ValueError("已到操作段数上限")
+        return game.prompt_state(game.observe(g))
+    local = op == "step" and {"at", "moves"} <= req.keys() <= {"op", "at", "moves", "picture"}
+    if local or (op == "assist" and set(req) == {"op", "at", "moves"}):
         if len(log["moves"]) >= game.MAX_MOVES:
             raise ValueError("已到操作段数上限，请导出并关闭本局")
-        out = game.apply(g, log["players"], req["at"], req["moves"])
+        action = game.apply if local else game.remote_move
+        out = action(g, log["players"], req["at"], req["moves"])
         game.remember(log, req["moves"], out)
         return out
-    raise ValueError("当前会话仅接受 look、step、record、close")
+    raise ValueError("不支持这条本机练习命令")
 
 
 def _picture(g, d):
@@ -192,7 +201,7 @@ def _host(args):
                     try:
                         req = _read(path, 8192)
                         reply = handle(g, log, req)
-                        if window and req.get("op") == "step":
+                        if window and req.get("op") in ("step", "assist"):
                             window.show(g)
                         if req.get("picture"):
                             reply["picture"] = _picture(g, d)

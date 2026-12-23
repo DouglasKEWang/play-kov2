@@ -108,6 +108,50 @@ def observe(g, board=None):
     return out
 
 
+def opening_issue(g, players):
+    """Stop model-controlled practice before menus, pickups or a change of scene."""
+    if not coach.OPEN[players] <= g.frame < coach.OPEN[players] + coach.LIMIT:
+        return "已超出第一屏练习范围"
+    board = read_ram(g.ram(), sprites=True)
+    reason = coach.stop_reason(board, players)
+    if reason:
+        return reason
+    if board.get("choice_marks") or board.get("position_suspended"):
+        return "正在选择或角色位置不明确"
+    if board.get("drops"):
+        return "有掉落物，需要先分配"
+    if any(v.get("form_hint") for v in board["players"].values()):
+        return "角色形态有变化"
+    if not any(not v.get("is_boss") and 0 <= v["center_x"] < 448 and 85 <= v["lane_y"] < 224
+               for v in board["enemies"]):
+        return "画面内没有可确认的杂兵"
+    return ""
+
+
+def prompt_state(state):
+    """Allow only the combat measurements needed for this exercise."""
+    return {"frame": state["frame"],
+            "pads": {k: {name: p[name] for name in ("name", "x", "y", "facing_hint", "hp", "gauge", "score")}
+                     for k, p in state["players"].items()},
+            "foes": [[p["x"], p["y"]] for p in state["enemies"]
+                     if not p.get("boss") and 0 <= p["x"] < 448 and 85 <= p["y"] < 224]}
+
+
+def remote_move(g, players, at, moves):
+    reason = opening_issue(g, players)
+    if reason:
+        raise ValueError(reason)
+    duration = 1 + sum(n for n, _ in timeline(moves, players, remote=True))
+    if g.frame + duration > coach.OPEN[players] + coach.LIMIT:
+        raise ValueError("本次输入会超出第一屏练习范围")
+    state = apply(g, players, at, moves, remote=True)
+    state["stop"] = opening_issue(g, players)
+    if any(v.get("hp", 0) < 0 or v.get("lives", 0) < 0 or v.get("inventory_changed")
+           for v in state["delta"].values()):
+        state["stop"] = "队员受伤或背包变化，先复盘"
+    return state
+
+
 def delta(before, after):
     result = {}
     for seat, p in after["players"].items():

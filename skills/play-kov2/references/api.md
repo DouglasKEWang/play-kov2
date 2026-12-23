@@ -2,7 +2,7 @@
 
 [返回 Skill](../SKILL.md) · [测试入口](../scripts/api_test.py) · [本地配装与物资](equipment.md)
 
-有 Python 3.10 或更新版本和整个 `play-kov2` 技能目录就能预览。目录中应同时有 `SKILL.md`、`scripts`、`references` 和 `assets`。运行下面的命令前，先在这个目录打开终端。无需克隆仓库、安装 Python 依赖、启动模拟器或准备游戏。
+有 Python 3.10 或更新版本和整个 `play-kov2` 技能目录就能预览。目录中应同时有 `SKILL.md`、`scripts`、`references` 和 `assets`。运行下面的命令前，先在这个目录打开终端。仅做决策题时，无需克隆仓库、安装 Python 依赖、启动模拟器或准备游戏。
 
 ## 本地助手也能作答
 
@@ -65,6 +65,42 @@ python -B scripts/api_test.py --provider gemini --model "$model" --case fan --se
 $model = Read-Host '输入本机服务中的模型编号'
 python -B scripts/api_test.py --provider local --endpoint http://127.0.0.1:8000/v1/chat/completions --model "$model" --send
 ```
+
+## 让模型在本机打一小段
+
+[终端实战指南](local-agents.md)的 `doctor` 显示 `ready` 才能做这一步。先让本机新开练习，再让模型决定每席的动作。需要玩家自己的运行环境。使用编程助手自己读攻略、发按键，直接用 `play.py` 即可。下面是调用外部模型时才用的独立入口。
+
+在技能目录开同一个 PowerShell 终端。想看图时给 `open` 加 `--watch`。以下三条不联系模型。第三条能看到拟提交的全部用户提示词。
+
+```powershell
+$game = python -B -X utf8 scripts/play.py open --players 2 | ConvertFrom-Json
+python -B scripts/api_play.py $game.session
+python -B scripts/api_play.py $game.session --show-prompt
+```
+
+**加 `--send` 会请求模型并将合规动作传给该练习，可能产生费用。** 先只做一次，核对 `executed`、`delta` 和新局面。`--at` 必须是刚读到的帧。其他提供商沿用上面的 `--provider`、`--model` 和相应配置。
+
+```powershell
+python -B scripts/api_play.py $game.session --at $game.frame --send
+$now = python -B -X utf8 scripts/play.py look $game.session | ConvertFrom-Json
+$now.players | ConvertTo-Json -Depth 5
+```
+
+- 2～4 席都归模型。每次只发攻略摘录、动作规则、当前帧、每席姓名、位置、朝向提示、血量、气格、分数和场内敌人坐标。会话号、游戏画面、本机路径、内存和前几轮聊天都不加入提示词。模型只能返回当前帧号和逐席按键，不能发命令或选择设备。
+- 默认一次请求。确实要连续练习时，以新 `--at $now.frame` 发起，`--rounds 3` 表示**最多再请求三次**，每次都重新读取场面。单次命令最多 10 次，每次默认最多生成 256 个 token。请求即使没得到可执行动作也可能计费。不要把预览的字符数当作 token 数。
+- 只开放第一章首屏前 1,200 帧。一次每席最多 24 帧，另有 1 帧统一松手。仅方向、攻击、跳跃和横向格挡。模型不能用道具、投币、按开始键、发组合按钮或写内存。动作开始前再核对帧号和场景。每段结束检查掉血、背包、掉落、选项、转场、席位变化或看不到敌人等情况，再决定是否请求下一段。段内仍可能受伤。
+- 过期、回复有多余字段、连接超时或游戏拒绝动作都会停下。先 `look` 核对，尤其别在超时后重复发送。助手可用 `play.py` 在本机接着玩。最后导出和关闭，已有记录不会覆盖。
+
+```powershell
+$record = Join-Path $env:TEMP ("kov2-" + $game.session + ".json")
+python -B scripts/play.py export $game.session "$record"
+if ($LASTEXITCODE -eq 0) {
+    python -B scripts/play.py close $game.session
+    python -B scripts/play.py verify "$record"
+}
+```
+
+本机回环测试用预设的三人动作回答请求。从 F5924 连续三段到 F5976，校验值 `637cfe95`，冷启动复演三段一致。第四次回复含 `D`，整段拒绝，仍在 F5976。这里可复核的是程序行为，模型表现需要另测。
 
 ## 开发者复核
 

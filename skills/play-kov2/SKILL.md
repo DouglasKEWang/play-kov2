@@ -51,7 +51,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 ## 跨模型使用
 
-只有模型 API 时，在本目录运行 `python -B scripts/api_test.py` 离线预览，`--show-prompt` 查看完整内容。经用户同意后加 `--send` 做一次 12 题对比。支持 DeepSeek Flash、OpenAI、Gemini、Claude 和自选兼容服务。模型密钥留在本机。见[逐题取用攻略和本地评分](references/api.md)。
+只有模型 API 时，在本目录运行 `python -B scripts/api_test.py` 离线预览，`--show-prompt` 查看完整内容。经用户同意后加 `--send` 做一次 12 题对比。支持 DeepSeek Flash、OpenAI、Gemini、Claude 和自选兼容服务。模型密钥留在本机。见[逐题取用攻略和本地评分](references/api.md)。已开独立练习且用户明确要用模型 API 实战时，先用 `python -B scripts/api_play.py 会话号 --show-prompt` 预览。[首屏实战](references/api.md#让模型在本机打一小段)需要另行指定 `--at` 和 `--send`，默认只请求一次。
 
 把整个文件夹交给能读本地文件的模型。可以给它这条指令。
 

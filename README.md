@@ -4,7 +4,7 @@
 
 **[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [Boss 属性与实血](skills/play-kov2/references/elements.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [神龙古水七处来源](skills/play-kov2/references/water.md)
 
-**[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。不需要游戏、模拟器或额外的实测目录。
+**[用其他模型做 12 道实战决策题](skills/play-kov2/references/api.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/api_test.py`。默认只预览。加 `--send` 才用 DeepSeek Flash 发送一次请求，也可切换服务商。做题不需要游戏、模拟器或额外的实测目录。实战环境就绪后，还能[让模型 API 在第一屏打几招](skills/play-kov2/references/api.md#让模型在本机打一小段)，每段都能与导出的按键核对。
 
 **[让 Codex、Claude Code、Antigravity 或 GitHub Copilot CLI 直接玩](skills/play-kov2/references/local-agents.md)**　从仓库根目录运行 `python -B skills/play-kov2/scripts/play.py doctor`。可在本机新开 2～4 人练习，读局面、同时发各席按键、导出记录并从开机核对。实战用玩家自己准备的游戏和本机构建，无需额外模型密钥。
 
