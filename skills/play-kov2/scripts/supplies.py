@@ -9,12 +9,14 @@ from unicodedata import normalize
 
 WATER, FIRE, HERB, SMOKE, PEARL = "古水", "燃烧弹", "芸香", "烟雾弹", "金珠"
 ALIASES = {
-    "古龙水": WATER, "神龙古水": WATER, "神农古水": WATER, "神龍古水": WATER, "神農古水": WATER,
+    "古龙水": WATER, "古龍水": WATER, "神龙古水": WATER, "神农古水": WATER, "神龍古水": WATER, "神農古水": WATER,
     "火焰弹": FIRE, "火弹": FIRE, "燃燒彈": FIRE, "火焰彈": FIRE, "火彈": FIRE,
     "薤叶芸香": HERB, "菲叶芸香": HERB, "解毒草": HERB, "薤葉芸香": HERB,
+    "玄武神器": "玄武",
     "煙霧彈": SMOKE, "毒气桶": SMOKE,
 }
-ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL)
+TURTLE = "玄武"
+ITEMS = (WATER, FIRE, HERB, SMOKE, PEARL, TURTLE)
 TRUE_HALBERD, SPEAR = "真·方天画戟", "红缨梨花枪"
 BLADE, BOW = "凤翔烈阳刀", "天火双煞弓"
 FAN, ICE = "五火神焰扇", "天罡劈水扇"
@@ -52,8 +54,25 @@ def _state(values, target):
     return "unknown" if None in values else "short"
 
 
+def _gauges(seats, values):
+    """Player:full bars[:bars to budget]. Partial meters never count as a bar."""
+    result = {}
+    for value in values:
+        fields = normalize("NFKC", value).split(":") if isinstance(value, str) else []
+        if len(fields) == 2:
+            fields.append("1")
+        if (len(fields) != 3 or fields[0] not in {str(s) for s in seats}
+                or fields[1] not in tuple("012345") or fields[2] not in tuple("12345")):
+            raise ValueError("气量应为 席位:整格[:计划用几格]，例如 2:0 或 2:1:2")
+        seat, full, target = map(int, fields)
+        if seat in result:
+            raise ValueError(f"{seat}P 的气量只能报一次")
+        result[seat] = full, target
+    return result
+
+
 class _Plan:
-    def __init__(self, team, seats, goals, lost, selections, offers, stock, fire_target):
+    def __init__(self, team, seats, goals, lost, selections, offers, stock, fire_target, gauges, water_given):
         if not 1 <= len(team) == len(seats) <= 4 or len(set(seats)) != len(seats):
             raise ValueError("队伍和席位应当一一对应")
         if any(type(s) is not int or not 1 <= s <= 4 for s in seats):
@@ -70,6 +89,9 @@ class _Plan:
         self.actions, self.warnings, self.reserves = [], [], []
         self.water_holder = None
         self.fire_plan = None
+        self.gauges = _gauges(seats, gauges)
+        self.water_given = water_given
+        self.keep_water = False
 
     def amount(self, seat, item):
         return self.count.get((seat, item))
@@ -92,7 +114,10 @@ class _Plan:
                                   status=status, purpose=purpose))
 
     def water(self):
+        if self.water_given:
+            return
         need = self.offers & self.goals & {TRUE_HALBERD, "张郃"}
+        self.keep_water = bool(need)
         if WATER in self.lost:
             if self.goals & {TRUE_HALBERD, "张郃"}:
                 self.reserve(3, None, WATER, 1, "lost", "救起张郃")
@@ -103,7 +128,12 @@ class _Plan:
         full = [s for s, n in amounts.items() if n and n > 1]
         empty = [s for s, n in amounts.items() if n == 0]
         maybe = [s for s, n in amounts.items() if n is None]
-        holder = self.water_holder = (single or full or empty or maybe)[0]
+        # Keep a single bottle with a seat that does not currently need the refill.
+        def short(s):
+            full_bars, target = self.gauges.get(s, (0, 0))
+            return full_bars < target
+
+        holder = self.water_holder = min(single or full or empty or maybe, key=short)
         second = next((s for s in empty + maybe if s != holder), None)
         if full:
             self.warnings.append("、".join(f"{s}P" for s in full) +
@@ -135,6 +165,55 @@ class _Plan:
             if status == "short" and not full:
                 self.warnings.append("所报古水均为零。先核实补给，仍无水就放弃张郃复战。")
             self.add(3, holder, WATER, (source if not (single or full) else "") + delivery)
+
+    def refills(self):
+        result = []
+        for s in self.seats:
+            if s not in self.gauges:
+                continue
+            full, target = self.gauges[s]
+            count = self.amount(s, WATER)
+            keep = int(self.keep_water and self.water_holder == s)
+            if full >= target:
+                decision, text = "save", "本轮气够，留水。"
+            elif WATER in self.lost or count == 0:
+                decision, text = "empty", "本席无水，改普攻、道具或让有气的队友接。"
+            elif count is None:
+                decision, text = "check", "先开盘查本席古水数量，别直接按 D。"
+            elif count <= keep:
+                decision, text = "reserve", "此瓶留给张郃，先换人接招。"
+            else:
+                decision = "drink"
+                text = "找空隙选神龙古水，确认收盘后点一次 D，核对五格气和余量。"
+                if keep:
+                    text += "张郃还要一瓶，确认仅剩一瓶才可交水。"
+            result.append(dict(seat=s, full=full, target=target, count=count, reserve=keep,
+                               decision=decision, action=text))
+        return result
+
+    def water_sources(self):
+        """Keep conditional sources separate from present inventory. No speculative pickups."""
+        points = []
+
+        def add(chapter, source, condition, observed=False):
+            points.append(dict(chapter=chapter, source=source, condition=condition, observed=observed))
+
+        if not self.water_given:
+            add(1, "夏侯惇", "天亮前首次跑撞命中后捡。", True)
+            if self.route["fork"] == "rescue":
+                add(3, "井下第二漂箱", "先让已有古水的人离开。", True)
+            elif len(self.seats) >= 3:
+                add(3, "江夏司马懿", "三人实测第二波末尾才见水，双人未见。四人按攻略，另看背包。", len(self.seats) == 3)
+        fifth = self.route["fifth"]
+        if fifth == "wagon":
+            add(5, "江陵道张辽", "护黄盖上马车，击败张辽后分辨古水和旁边的芸香。", True)
+        elif fifth == "gourd":
+            add(5, "葫芦口夏侯渊", "击败后查两枚铁莲花右上方，核实入袋。招降结果另核。", True)
+        elif fifth == "back":
+            add(5, "下水道吕蒙", "城后双打实测，古水在水兵策、烟雾弹左下。先让队友处理上方两件。", True)
+        if self.route.get("sixth") != "cave":
+            add(6, "油江竹筏尽头", "孟优后下桥。双打实测靠岸左边拿铲胖兵掉水，右边掉烟雾弹。看图标再捡。", True)
+        return points
 
     def fire(self):
         """首关 D 可分席。火刀先保一整组，再另找点火弹，两者不可复用。"""
@@ -267,24 +346,55 @@ class _Plan:
         if scholar and self.offers & {BLADE, BOW} and FIRE not in self.lost:
             self.add(2, scholar, "流马", "新野连 A 点火，上屋顶入库。龙嘴左二右一，开后右三左二右一。军师用后查投掷物余量。")
 
-    def build(self):
+    def corner(self):
+        """N-mode scoring setup. The active Niu Jin player cannot use D again."""
+        kong, zhao = self.first("孔明"), self.first("血赵云")
+        if kong is None or zhao is None:
+            return
+        self.add(5, kong, "牛金", "孔明有一格气和可用令再开八阵。近身召牛金打中，退回中间朝左吸，第三轮前微上。")
+        if TURTLE in self.lost:
+            self.warnings.append("玄武已错过，先让牛金单独打，赵云守落点。不要照抄有玄武的整段时间。")
+            return
+        other = [zhao] + [s for s in self.seats if s not in (zhao, kong)]
+        carriers = [s for s in other if self.amount(s, TURTLE)]
+        owner = carriers[0] if carriers else zhao
+        status = _state([self.amount(s, TURTLE) for s in other], 1)
+        if not carriers and self.amount(kong, TURTLE):
+            self.warnings.append(f"玄武在 {kong}P 孔明手中。变身中按 D 会退场，先查空格和能否交给 {owner}P，接到再用。")
+            status = "short"
+        self.reserve(5, owner, TURTLE, 1, status, "赤壁八阵牛金接力")
+        if status != "ready":
+            self.add(3, owner, TURTLE, "若孟获战地上有玄武，留一格给不换牛金的队友。取到才按有货走。")
+        if status == "short":
+            self.warnings.append("接应席缺玄武，未补齐时先避开主攻线，等落点再接。")
+            return
+        self.add(5, owner, TURTLE, "确认有一枚。牛金入场打中后，选玄武、关盘、按 D，再让牛金开始吸。")
+        self.add(5, zhao, "接力", "同线面向左墙，左+A、A、A。第五轮吸之前用下上 A，分够就转速杀。")
+        if len(self.seats) > 2:
+            self.warnings.append("连击数字和出招时机只核过双打。其他人先挡兵，避免把首领击飞出屏。")
+
+    def build(self, *, corner=False):
         self.water()
         self.fire()
         self.herb()
         self.support()
+        if corner:
+            self.corner()
         inventory = [dict(seat=s, item=i, count=self.count[s, i])
                      for s in self.seats for i in ITEMS if (s, i) in self.count]
         return dict(actions=sorted(self.actions, key=lambda x: x["chapter"]),
                     warnings=self.warnings, inventory=inventory, fire_target=self.fire_target,
-                    fire_plan=self.fire_plan,
+                    fire_plan=self.fire_plan, refills=self.refills(), water_given=self.water_given,
+                    water_sources=[] if WATER in self.lost else self.water_sources(),
                     reserves=sorted(self.reserves, key=lambda x: x["chapter"]), sends_input=False)
 
 
-def plan_supplies(team, seats, goals, lost, selections, offers, stock=(), fire_target=4):
+def plan_supplies(team, seats, goals, lost, selections, offers, stock=(), fire_target=4, *, gauges=(), water_given=False,
+                  corner=False):
     """输入须与 team.py 同一份路线匹配。输出不自动扣数，也不假定已拾取。
 
     inventory 只列已报告数量。reserves 是按用途预留的预算，未知为 unknown，
     已报数量不足或尚未分成指定整组为 short，已知满足为 ready，已失条件为 lost。
     seat 为实际席位号。None 表示合计预算或届时在现场补给。
     """
-    return _Plan(team, seats, goals, lost, selections, offers, stock, fire_target).build()
+    return _Plan(team, seats, goals, lost, selections, offers, stock, fire_target, gauges, water_given).build(corner=corner)

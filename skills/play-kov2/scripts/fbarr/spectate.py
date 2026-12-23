@@ -27,7 +27,10 @@ GOLD, BLUE = "#ffd173", "#7ccfff"
 SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, None)
 ITEMS = {replay.FIRE: "火焰弹", replay.WATER: "神龙古水",
          replay.RECRUIT: "夏侯惇", replay.HORSE: "流马", replay.SMOKE: "烟雾弹",
-         replay.HERB: "薤叶芸香", replay.SEAL: "曹仁将军印", "0x022A": "金珠"}
+         replay.HERB: "薤叶芸香", replay.SEAL: "曹仁将军印", "0x022A": "金珠",
+         "0x0231": "徐晃令", "0x0232": "许褚令", "0x0233": "张郃令", "0x0234": "牛金令", "0x0223": "水兵策",
+         "0x0262": "赤峰", "0x0212": "青龙神器", "0x024C": "火扇", "0x0248": "长剑",
+         "0x024D": "冰扇", "0x0213": "白虎神器", "0x0279": "金丝战袍", "0x026C": "蚩尤战甲"}
 KEY_NAMES = ("投币", "开始", "↑", "↓", "←", "→", "A", "B", "C", "D")
 COMMON = ((1, "冷启动"), (1856, "隐藏武将"), (2330, "马超处按六次"),
           (4479, "第一章"), (replay.FORK, "格挡对照"), (replay.DASH, "冲撞掉水"))
@@ -100,7 +103,10 @@ def _bag(player):
     if "item_candidates" not in player:
         return "—"
     items = []
-    for item in player["item_candidates"]:
+    contents = player["item_candidates"]
+    if player.get("spent_seals"):
+        contents = sorted(contents + player["spent_seals"], key=lambda it: it["slot"])
+    for item in contents:
         code = item["id"]
         name = ITEMS.get(code, code.removeprefix("0x"))
         prefix = "▸" if player.get("hud_item_id") == code else ""

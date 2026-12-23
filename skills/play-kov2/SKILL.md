@@ -19,10 +19,12 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 全队比较穿戴、接甲、保武器、背包腾格 | [十八件防具与装备实例](references/equipment.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
-| 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) |
+| 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) · [降将接力](references/combos-allies.md) |
+| 找古龙水、气不够、给张郃交水、连战留气 | [神龙古水七处来源](references/water.md) · [自饮对照](scripts/fbarr/ZHANGHE.md) |
+| 在刷分、速杀、保命和后续招降之间取舍 | [十四种降将和特殊令分档](references/allies.md) · [牛金招降和保灯对照](scripts/fbarr/NIUJIN.md) · [赤壁 43 连和 47 连](scripts/fbarr/CHIBI.md) · [实收徐晃与朱雀中途补伤害](scripts/fbarr/XUHUANG.md) |
 | 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙末段、落点 A 与八阵接朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) |
 | 回看救老人、取枪、阿斗、井内四箱和真戟 | [长坂](scripts/fbarr/LONGBAN.md) · [张郃](scripts/fbarr/ZHANGHE.md) · [孟获和赛马](scripts/fbarr/MENGHUO.md) |
-| 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) |
+| 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) · [魏船双门、四箱与出舱](scripts/fbarr/WEI.md) |
 | 分隐藏武器、遇到互斥密室或有人要指定装备 | [按武将查武器](references/weapons.md) · [阵容规划器](scripts/team.py) |
 | 当前标题为 Rev 100 或 106 | [原版战斗](references/classic-combat.md) · [原版路线](references/classic-routes.md) · [原版选将](references/hidden.md#classic) |
 
@@ -70,5 +72,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 ## 孔明、血赵云速记
 
 1. 误出道具盘就重新对脸。来招未变红且能挡时前+C，等后摇再撞，立即回防。变红、背击、投技或没看清就换线。火弹留给夏侯惇，古水只由一人先收。白河闸前孔明 `236A` 配赵云 `28A`，等曹仁到场再完成破闸。
-2. 高分优先对首领接力。猛龙末段可用落雷或到落点点 A。限时改成八阵图浮空、孔明点一次 A 留在屏内、赵云 `28B` 子龙朱雀。先判断能否继续浮空，别在杂兵身上硬等长连。
-3. 长坂救老人、草垛进屋保右下枪箱。**2P 先跳井，1P 再拿阿斗**。下井先右口再最左口，闸内上箱是反刃甲，下面三箱依次火扇、古水、吴子兵法。两瓶水分给不同席位。张郃只交一瓶。**B+C 一次会把两瓶全抛出**。误叠时，缺气者可先用 D 喝一瓶，确认余一瓶再交。保留枪，真戟先进备用格。见[逐步双打记录](references/duo-204.md)。
+2. 高分优先对首领接力。猛龙末段可用落雷或到落点点 A。限时改成八阵图浮空、孔明点一次 A 留在屏内、赵云 `28B` 子龙朱雀。**朱雀还在打时**，火扇孔明朝目标 `236A` 补伤害，别抢早打飞。冰扇、赤峰可试贴身单 A。先判断能否继续浮空，别在杂兵身上硬等长连。
+3. 长坂救老人、草垛进屋保右下枪箱。**2P 先跳井，1P 再拿阿斗**。下井先右口再最左口，闸内上箱是反刃甲，下面三箱依次火扇、古水、吴子兵法。两瓶水分给不同席位。张郃只交一瓶。**B+C 一次会把两瓶全抛出**。误叠时，缺气者可先用 D 喝一瓶，确认余一瓶再交。张郃收过水后，缺气就查余水，D 自饮补到五格。松开后再核自动选中的物品。保留枪，真戟先进备用格。见[逐步双打记录](references/duo-204.md)。
+4. 魏船追击选 A，起火且短倒计时出现时，从桅杆左下铁环的右侧朝左蹲 A。带罩灯不算，孔明打裸烛 1、3、5，清场后血赵云在第 4 支左侧向右分两跳出枪。看烛台倾倒和洞口。地下室先叠金珠，留格取密本和朱雀。打完蛇从左侧箭头往上自动出室，别耗尽倒计时。见[本局按键和对照](scripts/fbarr/WEI.md)。
+5. 曹线冲真吕布优先收牛金，限时战先让曹仁、张郃轮换抢速度。确认背包余次，零次也占格。孔明留牛金给可浮空的厚血目标，赵云留格给徐晃。要收许褚，牛金后先保证孔明、血赵云各有一格打徐晃，收将后留一次徐晃，要收夏侯渊留一次夏侯惇。剧情多人看**全队合计一亿**的参考线，个人分门槛另记。避开古墓普通吕布，末区找再战金牌。见[降将分档](references/allies.md)和[得分账](references/scoring.md)。

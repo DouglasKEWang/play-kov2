@@ -56,6 +56,10 @@ python -B duo.py "$roms"
 | [救少主和井内四箱](LONGBAN.md) | `python -B longban.py "$roms" --compare-well both` |
 | [真戟、换装与收张郃](ZHANGHE.md) | `python -B zhanghe.py "$roms" --swap --recruit` |
 | [孟获、双人赛马与第四章](MENGHUO.md) | `python -B menghuo.py "$roms"` |
+| [魏船双门、两次跳打、分装和出舱](WEI.md) | `python -B wei.py "$roms" --compare-candles` |
+| [收牛金、保七星灯与赤壁开场用令对照](NIUJIN.md) | `python -B niujin.py "$roms" --compare` |
+| [赤壁八阵换牛金，血赵云接 47 连](CHIBI.md) | `python -B chibi.py "$roms" --compare` |
+| [抢收徐晃，朱雀期间火扇补伤害](XUHUANG.md) | `python -B xuhuang.py "$roms" --compare` |
 
 ## 让 AI 接手
 
@@ -87,4 +91,4 @@ def compare_actions(roms):
 
 核心来自 v007 原始源码。只注册 `kov2p` 与 PGM BIOS，使用 Musashi 和非汇编 CPU 核心。前端关闭可选的 Lua、金手指、IPS 和高分记录，不打开图形或声音设备。宿主适配文件为旧版 ARM7 页表分配与本机指针宽度相称的空间，并满足未调用的汇编 Lua 回调声明。它们不改上游文件、游戏数据或驱动逻辑。
 
-这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人前三章的多个分支和第四章开场。后续仍要分段核对。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。
+这是旧版模拟器。原驱动自身带有兼容性警告，旧版 68K 宿主代码在 64 位编译时也有指针转换警告。已核对十八将开局、三人和四人输入、双人前三章的多个分支、第四章魏船地下室、收牛金、第五章徐晃首战的 47 连、朱雀插招和招降。后续仍要分段核对。发生进程退出、画面差异或动作异常时保留最后确认的输入序列，停止自动推进。

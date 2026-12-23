@@ -8,10 +8,10 @@ import tempfile
 import unittest
 
 if __package__:
-    from .kov2_state import (compare_frames, main, read_hit_labels, read_hud, read_ram,
+    from .kov2_state import (compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                              read_screen_hits, read_visual_cues)
 else:
-    from kov2_state import (compare_frames, main, read_hit_labels, read_hud, read_ram,
+    from kov2_state import (compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                             read_screen_hits, read_visual_cues)
 
 
@@ -144,6 +144,31 @@ class Snapshot(unittest.TestCase):
             self.number(0x14016,end)
             self.assertIsNone(read_ram(self.data)["players"][1]["hp_pixels"])
 
+    def test_verify_item_before_use_including_expired_ally_slot(self):
+        self.player()
+        self.data[0x11534] = 3
+        self.number(0x114D4, 0x021F0100)
+        self.number(0x114D8, 0x02330000)
+        self.number(0x114DC, 0x02340100)
+        self.data[0x114D0] = 2
+        self.draw(0x115DA, 185, 8, 32, 16, 6, 0x5628CE)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EE6)
+        state = read_ram(self.data)
+        p = state["players"][1]
+        self.assertEqual((p["inventory_slot_count"], len(p["item_candidates"])), (3, 2))
+        self.assertTrue(item_ready(state, 1, "0x0234"))
+        self.assertTrue(item_ready(state, 1, "0x0234", 1))
+        for seat, code, qty in ((1, "0x021F", 1), (1, "0x0234", 2), (True, "0x0234", 1),
+                                (2, "0x0234", 1), (1, "0x0234", True), (1, "0x0233", 0)):
+            self.assertFalse(item_ready(state, seat, code, qty))
+        self.assertFalse(item_ready(dict(state, pause_combat=True), 1, "0x0234"))
+        self.data[0x114CA] = 1  # menu opening, glyphs not yet visible
+        self.assertFalse(item_ready(read_ram(self.data), 1, "0x0234"))
+        self.data[0x114CA] = 0
+        self.data[0x11534] = 9
+        self.assertIsNone(read_ram(self.data)["players"][1]["inventory_slot_count"])
+        self.assertFalse(item_ready(read_ram(self.data), 1, "0x0234"))
+
     def test_selected_fire_and_water(self):
         for n, (kind, palette, icon, digit, count) in enumerate((
             (0x022B, 5, 0x5629A6, 0x564EF2, 2),
@@ -271,6 +296,92 @@ class Snapshot(unittest.TestCase):
         self.number(0xDB86, 0x3874C0)
         self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
 
+    def test_cheng_yu_needs_body_tag_selected_spent_seal_and_badge(self):
+        start = self.cur
+        self.draw(0x1574E, 91, 130, 96, 83, 0, 0x23B9E2, 211)
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x022E0000)
+        self.number(0xDB86, 0x38B6C0)
+        self.draw(0x115DA, 186, 8, 32, 16, 7, 0x5636BA)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EDA)
+        state = read_ram(self.data)
+        p = state["players"][1]
+        self.assertEqual(p["form_hint"], "程昱")
+        self.assertEqual(p["spent_seals"], [dict(id="0x022E", slot=1, count=0)])
+        self.assertFalse(item_ready(state, 1, "0x022E"))
+        for idx in (0x13DD6, 0x114D0, 0x114D5, 0x114D6, 0xDB89, 0x115DB):
+            self.data[idx] ^= 1
+            self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+            self.data[idx] ^= 1
+
+        # Keep the body in the render queue, but swap to a different form.
+        self.data[0x1574E + 5] = self.data[start + 5] = 0x24
+        self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+
+    def test_niu_jin_ally_requires_kongming_body_tag_and_spent_seal(self):
+        self.draw(0x1574E, 93, 102, 144, 87, 0, 0x29E28F, 184)
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.data[0x11534], self.data[0x114D0] = 8, 7
+        self.number(0x114F0, 0x02340000)
+        self.number(0xDB86, 0x38B7C0)
+        self.draw(0x115DA, 186, 8, 32, 16, 7, 0x563792)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EDA)
+        state = read_ram(self.data)
+        p = state["players"][1]
+        self.assertEqual((p["character_name"], p["form_hint"]), ("孔明", "牛金"))
+        self.assertIsNone(state["boss"])
+        self.assertFalse(item_ready(state, 1, "0x0234"))
+        for idx in (0x13DD6, 0x114D0, 0x114F1, 0x114F2, 0xDB89):
+            self.data[idx] ^= 1
+            self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+            self.data[idx] ^= 1
+
+    def test_active_general_can_have_charges_left(self):
+        for code, badge, count, digit, shape, tag, name in (
+                (0x0232, 0x562886, 1, 0x564EE6, 0x2D8D4C, 0x38B800, "许褚"),
+                (0x0233, 0x5628AA, 2, 0x564EF2, 0x2E0123, 0x38B840, "张郃"),
+                (0x0234, 0x5628CE, 2, 0x564EF2, 0x2A0123, 0x38B7C0, "牛金"),
+                (0x0230, 0x56283E, 1, 0x564EE6, 0x280123, 0x38B780, "夏侯惇")):
+            with self.subTest(name=name):
+                self.setUp()
+                self.draw(0x1574E, 154, 94, 144, 87, 0, shape, 180)
+                self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+                self.data[0x11534] = 1
+                self.number(0x114D4, (code << 16) | (count << 8))
+                self.number(0xDB86, tag)
+                self.draw(0x115DA, 186, 8, 32, 16, 6, badge)
+                self.draw(0x115E4, 188, 0, 16, 8, 5, digit)
+                s = read_ram(self.data)
+                p = s["players"][1]
+                self.assertEqual((p["form_hint"], p["hud_item_count"]), (name, count))
+                self.assertEqual(p["spent_seals"], [])
+                self.assertFalse(item_ready(s, 1, f"0x{code:04X}"))
+                for pos in (0x114D6, 0x13DD6, 0xDB89, 0x114D0):
+                    self.data[pos] ^= 1
+                    self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+                    self.data[pos] ^= 1
+                self.number(0xDB86, 0x3874C0)
+                self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+
+    def test_two_player_xu_huang_spent_seal_and_active_form(self):
+        self.draw(0x157B2, 101, 90, 144, 88, 1, 0x390ABC, 174)
+        self.data[0x141DA:0x141DD] = bytes((2, 1, 11))
+        self.data[0x11662], self.data[0x115FE] = 1, 0
+        self.number(0x11602, 0x02310000)
+        self.number(0xDBA6, 0x38B9C0)
+        self.draw(0x11708, 426, 8, 32, 16, 7, 0x563726)
+        self.draw(0x11712, 428, 0, 16, 8, 5, 0x564EDA)
+        state = read_ram(self.data)
+        p = state["players"][2]
+        self.assertEqual((p["character_id"], p["form_hint"]), (11, "徐晃"))
+        self.assertEqual(p["spent_seals"], [dict(slot=1, id="0x0231", count=0)])
+        self.assertFalse(item_ready(state, 2, "0x0231"))
+        for pos in (0x141DC, 0x115FE, 0x11603, 0x11604, 0xDBA9):
+            self.data[pos] ^= 1
+            self.assertIsNone(read_ram(self.data)["players"][2]["form_hint"])
+            self.data[pos] ^= 1
+
     def test_zhang_he_seventh_slot_is_top_left(self):
         self.player()
         self.word(0x114CA, 0x0100)
@@ -288,6 +399,64 @@ class Snapshot(unittest.TestCase):
         p = read_ram(self.data)["players"][1]
         self.assertEqual((p["hud_item_id"], p["selected_slot"]), ("0x0233", 7))
         self.assertEqual(p["panel_slots"][6]["direction"], 7)
+
+    def test_six_slot_xu_huang_belongs_to_blood_zhao_yun(self):
+        self.player(2)
+        offset = 0x12E
+        self.word(0x114CA+offset, 0x0100)
+        self.data[0x11534+offset], self.data[0x114D0+offset] = 6, 5
+        slots = ((0x022B, 151, 103, 5, 0x5629A6), (0x0226, 179, 103, 6, 0x563312),
+                 (0x025C, 179, 125, 4, 0x562A5A), (0x0215, 123, 125, 8, 0x562E6E),
+                 (0x0214, 123, 103, 7, 0x562E4A), (0x0231, 146, 146, 6, 0x563CBE))
+        for i, (item, x, y, pal, shape) in enumerate(slots):
+            self.number(0x114D4+offset+4*i, (item << 16) | 256)
+            self.draw(0x1153C+offset+10*i, x, y, 32, 18 if i == 5 else 16, pal, shape, 175)
+        s = read_ram(self.data)
+        self.assertEqual(s["players"][2]["panel_slots"][-1],
+                         dict(id="0x0231", slot=6, count=1, direction=2, selected=True))
+        self.assertFalse(item_ready(s, 2, "0x0231"))
+        # This position was up-left in another, eight-slot menu. Reject an unrelated icon.
+        self.number(0x114D4+offset+5*4, 0x02340100)
+        self.assertFalse(read_ram(self.data)["players"][2]["panel_slots"])
+
+    def test_niu_jin_in_eighth_slot_with_exhausted_zhang_he(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534], self.data[0x114D0] = 8, 7
+        slots = ((0x022C, 245, 99, 7, 0x5629CA), (0x0230, 273, 99, 6, 0x56283E),
+                 (0x022A, 273, 121, 7, 0x562982), (0x021F, 273, 143, 8, 0x562FD6),
+                 (0x0233, 245, 143, 7, 0x56376E), (0x022D, 217, 143, 7, 0x5629EE),
+                 (0x0228, 217, 121, 6, 0x56335A), (0x0234, 212, 98, 6, 0x563D36))
+        for i, (item, x, y, pal, shape) in enumerate(slots):
+            self.number(0x114D4+4*i, (item << 16) | (0 if i == 4 else 256))
+            self.draw(0x1153C+10*i, x, y, 32, 18 if i == 7 else 16, pal, shape, 175)
+        s = read_ram(self.data)
+        p = s["players"][1]
+        self.assertEqual(len(p["item_candidates"]), 7)
+        self.assertEqual(p["spent_seals"], [dict(id="0x0233", slot=5, count=0)])
+        self.assertEqual(p["panel_slots"][4], dict(id="0x0233", slot=5, count=0, direction=2, selected=False))
+        self.assertEqual(p["panel_slots"][7], dict(id="0x0234", slot=8, count=1, direction=7, selected=True))
+        self.assertFalse(item_ready(s, 1, "0x0233"))
+        for raw in (0x02330100, 0x02330001, 0x023A0000, 0x02340000, 0x00000000):
+            self.number(0x114E4, raw)
+            self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+
+    def test_selected_zero_use_cao_ren_is_only_a_menu_entry(self):
+        self.player(2)
+        offset = 0x12E
+        self.word(0x114CA+offset, 0x0100)
+        self.data[0x11534+offset] = 6
+        slots = ((0x023A, 293, 121, 7, 0x5647AE), (0x0218, 326, 122, 6, 0x562EDA),
+                 (0x0226, 326, 144, 6, 0x563312), (0x025C, 270, 144, 4, 0x562A5A),
+                 (0x0215, 270, 122, 8, 0x562E6E), (0x0214, 298, 166, 7, 0x562E4A))
+        for i, (item, x, y, pal, shape) in enumerate(slots):
+            self.number(0x114D4+offset+4*i, (item << 16) | (256 if i else 0))
+            self.draw(0x1153C+offset+10*i, x, y, 32, 16 if i else 18, pal, shape, 175)
+        s = read_ram(self.data)
+        p = s["players"][2]
+        self.assertEqual(p["panel_slots"][0], dict(id="0x023A", slot=1, count=0, direction=8, selected=True))
+        self.assertIsNone(p["selected_slot"])
+        self.assertFalse(item_ready(s, 2, "0x023A"))
 
     def test_menu_direction_requires_complete_layout(self):
         self.player()
@@ -351,6 +520,13 @@ class Snapshot(unittest.TestCase):
         self.assertFalse(p["equipment_candidates"])
         self.assertEqual(p["open_panel"], "items")
 
+    def test_right_cave_robe_is_not_a_spare_weapon(self):
+        self.draw(0x17560, 125, 81, 48, 19, 7, 0x5E02DF, 99)
+        self.draw(0x1756A, 165, 81, 48, 19, 5, 0x5E02DF, 99)
+        self.draw(0x17574, 205, 81, 48, 15, 7, 0x5E02DF, 99)
+        actual = read_ram(self.data)["drops"]
+        self.assertEqual([(x["item_id"], x["kind"]) for x in actual], [("0x0275", "equipment")])
+
     def test_matching_armor_herb_and_horse_drops(self):
         self.draw(0x175E2, 134, 195, 48, 14, 7, 0x5E00A9, 229)
         self.draw(0x175F6, 46, 153, 32, 30, 7, 0x5E04C5, 195)
@@ -379,6 +555,8 @@ class Snapshot(unittest.TestCase):
         self.draw(0x17C80, 48, 105, 16, 15, 4, 0x6898E8, 30072)
         self.draw(0x17C8A, 64, 105, 16, 15, 4, 0x6898E8, 30072)
         self.assertEqual(read_ram(self.data)["choice_marks"], {"A": 2, "B": 0})
+        self.draw(0x17C94, 80, 105, 16, 15, 4, 0x6898E8, 30072)
+        self.assertEqual(read_ram(self.data)["choice_marks"], {"A": 3, "B": 0})
 
     def test_both_surrender_votes_visible(self):
         self.boss(1)
@@ -392,6 +570,13 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(s["prompt"], "surrender")
         self.assertEqual(s["choice_marks"], {"A": 0, "B": 2})
         self.assertTrue(s["pause_combat"])
+
+        self.draw(0x17CBC, 80, 105, 16, 15, 4, 0x6898E8, 30072)
+        self.assertEqual(read_ram(self.data)["choice_marks"], {"A": 1, "B": 2})
+        self.draw(0x17CC6, 96, 105, 16, 15, 4, 0x6898E8, 30072)
+        self.assertEqual(read_ram(self.data)["choice_marks"], {"A": 2, "B": 2})
+        self.draw(0x17CD0, 112, 105, 16, 15, 4, 0x6898E8, 30072)
+        self.assertEqual(read_ram(self.data)["choice_marks"], {"A": 2, "B": 2})
 
     def test_hits_require_complete_matching_labels(self):
         self.assertEqual(read_ram(self.data)["hit_labels"], [])
@@ -434,6 +619,29 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(state["hit_lanes"], [{"world_y": 180, "seat_candidate": 1}] * 4)
         self.word(0xF974, 371)
         self.assertIsNone(read_ram(self.data)["hit_lanes"][0]["world_y"])
+
+    def test_three_digit_hit_labels_and_depth(self):
+        self.player(1)
+        for i, value in enumerate((100, 107, 113)):
+            x, pos, depth = 60 + 110*i, 0x17560 + i*40, 362 + value
+            for j, digit in enumerate(reversed(str(value))):
+                self.draw(pos+j*10, x+24-12*j, 64, 16, 11, 8, 0x567D72 + 15*int(digit), depth)
+            self.draw(pos+30, x+36, 66, 32, 9, 8, 0x567E08, depth)
+        s = read_ram(self.data)
+        self.assertEqual(s["hit_labels"], [{"xy": [60+110*i, 64], "value": v}
+                                           for i, v in enumerate((100, 107, 113))])
+        self.assertEqual(s["hit_lanes"], [{"world_y": 180, "seat_candidate": 1}] * 3)
+        self.word(0xF974, 461)
+        self.assertIsNone(read_ram(self.data)["hit_lanes"][0]["world_y"])
+
+    def test_reject_partial_or_leading_zero_in_triple(self):
+        for i, (left, mid, high) in enumerate(((60, 72, 0), (61, 72, 1), (60, 71, 1))):
+            pos = 0x17560 + i*40
+            self.draw(pos, 84, 64, 16, 11, 8, 0x567D9F)
+            self.draw(pos+10, mid, 64, 16, 11, 8, 0x567D72)
+            self.draw(pos+20, left, 64, 16, 11, 8, 0x567D72 + 15*high)
+            self.draw(pos+30, 96, 66, 32, 9, 8, 0x567E08)
+        self.assertFalse(read_hit_labels(self.data))
 
     def test_incomplete_pair_not_counted_as_a_single_digit(self):
         for i, (x, tens) in enumerate(((60, 0), (61, 2), (60, 10), (60, 1))):
@@ -580,6 +788,13 @@ class Snapshot(unittest.TestCase):
     def test_river_loot_types_and_food_or_score_no_inventory(self):
         fixtures = (
             (0x5E00D7, 48, 15, 7, "equipment", "0x026B"),
+            (0x5E0108, 48, 14, 7, "equipment", "0x026C"),
+            (0x5E019B, 48, 15, 7, "equipment", "0x026F"),
+            (0x5879A6, 48, 13, 7, "score", None),
+            (0x5879A6, 48, 13, 31, "score", None),
+            (0x587562, 48, 33, 6, "food", None),
+            (0x587691, 48, 29, 31, "food", None),
+            (0x587525, 48, 19, 6, "food", None),
             (0x5E031C, 32, 11, 7, "inventory", "0x023A"),
             (0x5E037D, 32, 14, 7, "inventory", "0x0223"),
             (0x5E0052, 32, 10, 7, "inventory", "0x022C"),
@@ -592,7 +807,9 @@ class Snapshot(unittest.TestCase):
         drops = read_ram(self.data)["drops"]
         self.assertEqual([(v["kind"], v["item_id"]) for v in drops],
                          [row[-2:] for row in fixtures])
-        self.assertEqual(drops[4]["observed_heal_pixels"], 20)
+        self.assertEqual([v["observed_score"] for v in drops[3:5]], [5000, 5000])
+        self.assertEqual([v["observed_heal_pixels"] for v in drops[5:8]], [38, 38, 38])
+        self.assertEqual(drops[-3]["observed_heal_pixels"], 20)
         self.assertEqual([v["observed_score"] for v in drops[-2:]], [30000, 60000])
 
     def test_scoreboard_keeps_players_but_pauses_combat(self):
@@ -992,6 +1209,127 @@ class Snapshot(unittest.TestCase):
         self.data[0x13DD6] = 4
         self.assertIsNone(equipped())
 
+    def test_wuyu_and_ice_share_a_shape_but_not_a_palette(self):
+        self.player()
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x02610100)
+        self.draw(0x1153C, 270, 162, 32, 18, 8, 0x56411E)
+        self.draw(0x115DA, 186, 8, 32, 16, 8, 0x562C52)
+        self.draw(0x115E4, 186, 0, 16, 8, 5, 0x564EE6)
+        self.draw(0x17592, 274, 201, 48, 19, 8, 0x5E08E6, 214)
+        self.draw(0x1759C, 170, 180, 48, 19, 4, 0x5E08E6, 194)
+        self.draw(0x175A6, 245, 182, 48, 19, 5, 0x5E08E6, 196)
+        self.number(0xDB86, 0x3874C0)
+        self.number(0xDB8A, 0xA00000)
+        self.number(0xDB8E, 0x00020200)
+        s = read_ram(self.data)
+        p = s["players"][1]
+        self.assertEqual(p["hud_item_id"], "0x0261")
+        self.assertEqual(p["panel_slots"][0]["id"], "0x0261")
+        self.assertEqual(p["weapon_id_hint"], "0x024C")
+        self.assertCountEqual([(x["item_id"], x["kind"]) for x in s["drops"]],
+                              [("0x0261", "weapon"), ("0x024D", "weapon")])
+        self.number(0x114D4, 0x024D0100)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+        self.number(0xDB86, 0x387540)
+        self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
+        self.number(0x114D4, 0x024C0100)
+        self.assertEqual(read_ram(self.data)["players"][1]["weapon_id_hint"], "0x0261")
+        self.number(0xDB8E, 0x00020201)
+        self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
+
+    def test_cheng_seal_has_its_own_drop_and_highlight(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x022E0100)
+        self.draw(0x1153C, 63, 118, 32, 18, 6, 0x563C46)
+        self.draw(0x115DA, 186, 8, 32, 16, 6, 0x5627F6)
+        self.draw(0x115E4, 186, 0, 16, 8, 5, 0x564EE6)
+        self.draw(0x17592, 133, 194, 32, 16, 6, 0x5627F6, 207)
+        state = read_ram(self.data)
+        self.assertEqual(state["players"][1]["panel_slots"][0]["id"], "0x022E")
+        self.assertEqual(state["players"][1]["hud_item_id"], "0x022E")
+        self.assertEqual(state["drops"][0]["item_id"], "0x022E")
+        self.assertFalse(item_ready(state, 1, "0x022E"))
+        self.number(0x114D4, 0x02300100)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+
+    def test_four_slot_layout_includes_the_spent_seal(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 4
+        icons = ((0x023A0000, 216, 67, 7, 0x5647AE), (0x02260100, 221, 112, 6, 0x563312),
+                 (0x025C0100, 193, 90, 4, 0x562A5A), (0x02140100, 249, 90, 7, 0x562E4A))
+        for i, (raw, x, y, palette, shape) in enumerate(icons):
+            self.number(0x114D4+4*i, raw)
+            self.draw(0x1153C+10*i, x, y, 32, 16 if i else 18, palette, shape, 175)
+        state = read_ram(self.data)
+        slots = state["players"][1]["panel_slots"]
+        self.assertEqual([s["direction"] for s in slots], [8, 2, 4, 6])
+        self.assertEqual((slots[0]["selected"], slots[0]["count"]), (True, 0))
+        self.assertFalse(item_ready(state, 1, "0x023A"))
+        self.number(0x114D4, 0x02310000)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+
+    def test_red_sword_shares_icon_but_not_palette_or_weapon_id(self):
+        self.player()
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x02620100)
+        self.draw(0x1153C, 279, 90, 32, 18, 5, 0x564056)
+        self.draw(0x115DA, 184, 8, 32, 16, 5, 0x562B9E)
+        self.draw(0x115E4, 186, 0, 16, 8, 5, 0x564EE6)
+        self.draw(0x17592, 182, 136, 80, 16, 5, 0x5E05C3, 200)
+        self.number(0xDB86, 0x3874C0)
+        self.number(0xDB8A, 0xA00000)
+        self.number(0xDB8E, 0x00020200)
+        s = read_ram(self.data)
+        p = s["players"][1]
+        self.assertEqual(p["hud_item_id"], "0x0262")
+        self.assertEqual(p["panel_slots"][0]["id"], "0x0262")
+        self.assertEqual(p["weapon_id_hint"], "0x024C")
+        self.assertEqual((s["drops"][0]["kind"], s["drops"][0]["item_id"]), ("weapon", "0x0262"))
+        self.number(0x114D4, 0x02480100)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+        self.word(0x114CA, 0)
+        self.number(0xDB86, 0x387500)
+        self.assertIsNone(read_ram(self.data)["players"][1]["weapon_id_hint"])
+        self.number(0x114D4, 0x024C0100)
+        self.assertEqual(read_ram(self.data)["players"][1]["weapon_id_hint"], "0x0262")
+
+    def test_refill_and_dragon_artifact_are_different_drops(self):
+        self.player()
+        self.draw(0x17560, 122, 140, 32, 35, 8, 0x5DFF97, 186)
+        self.draw(0x1756A, 210, 154, 32, 17, 6, 0x5E19E9, 198)
+        self.draw(0x17574, 37, 143, 48, 19, 5, 0x5E0265, 172)
+        s = read_ram(self.data)
+        self.assertEqual([(x["item_id"], x["kind"]) for x in s["drops"]],
+                         [(None, "seal_refill"), ("0x0212", "inventory"), ("0x0279", "equipment")])
+
+    def test_tomb_depleted_xu_vs_refilled_and_selected(self):
+        self.player()
+        self.draw(0x17560, 189, 139, 32, 16, 7, 0x563726, 158, flip=1)
+        self.draw(0x1756A, 254, 142, 32, 16, 6, 0x562862, 161)
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 2
+        self.data[0x114D0] = 1
+        self.number(0x114D4, 0x02240100)
+        self.number(0x114D8, 0x02310000)
+        self.draw(0x1153C, 183, 78, 32, 16, 6, 0x5632CA)
+        self.draw(0x11546, 234, 77, 32, 18, 7, 0x564D26)
+        s = read_ram(self.data)
+        self.assertEqual([(v["item_id"], v["kind"]) for v in s["drops"]],
+                         [("0x0231", "spent_seal"), ("0x0231", "inventory")])
+        self.assertEqual(s["players"][1]["panel_slots"][-1],
+                         dict(slot=2, direction=6, selected=True, count=0, id="0x0231"))
+        self.assertFalse(item_ready(s, 1, "0x0231"))
+        self.number(0x114D8, 0x02310100)
+        self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+
     def test_book_sword_and_equipped_fan_after_discard(self):
         for j, item, selected, icon, x in ((0, 0x0248, 0x564056, 0x562B9E, 184),
                                            (1, 0x0226, 0x56489E, 0x563312, 426)):
@@ -1062,6 +1400,14 @@ class Snapshot(unittest.TestCase):
         for raw, cap, expected in ((31, 31, 30), (11, 31, 10), (1, 31, 0),
                                    (0, 31, 0), (99, 100, 98), (33, 31, None), (1, 2, None)):
             self.word(0x13B16, raw*256 + cap)
+            self.assertEqual(read_ram(self.data)["timer_hint"], expected)
+
+    def test_only_oil_river_has_the_extra_countdown(self):
+        self.player()
+        for stage, ticks, expected in ((0x0406, 51, 50), (0x0406, 52, None),
+                                       (0x0006, 20, None), (0x0405, 51, None)):
+            self.word(0x13AD0, stage)
+            self.word(0x13B16, ticks*256 + 51)
             self.assertEqual(read_ram(self.data)["timer_hint"], expected)
 
     def test_third_chapter_title_and_dialogue(self):
@@ -1265,6 +1611,19 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(s["transition"], "chapter_end")
         self.assertIsNone(s["timer_hint"])
 
+    def test_fourth_chapter_walk_off_and_fifth_chapter_start(self):
+        self.player()
+        self.word(0x13DC8, 7)
+        self.word(0x13AD0, 0x0F04)
+        self.assertFalse(read_ram(self.data)["pause_combat"])
+        self.word(0x13AD0, 4)
+        self.assertEqual(read_ram(self.data)["transition"], "chapter_end")
+        self.word(0x13AD0, 5)
+        self.word(0x13DC8, 0)
+        result = read_ram(self.data)
+        self.assertEqual(result["chapter"], 5)
+        self.assertFalse(result["pause_combat"])
+
     def test_zero_hidden_and_wrong_chapter(self):
         self.boss(0)
         self.assertEqual(read_ram(self.data)["boss"]["hp_pixels"],0)
@@ -1274,6 +1633,215 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(read_ram(self.data)["boss"]["hp_pixels"],352)
         self.word(0x13AD0,2)
         self.assertIsNone(read_ram(self.data)["boss"])
+
+    def test_niu_jin_overlay_and_second_actor(self):
+        self.draw(0x16E1C, 54, 77, 144, 83, 12, 0x29E7AF, 197)
+        self.draw(0x16E80, 115, 90, 144, 86, 13, 0x2A5A77, 210)
+        self.word(0x13AD0, 0x0F04)
+        self.word(0x13DC8, 5)
+        self.data[0x1712B] = 0x2B
+        self.boss()
+        previous = None
+        for layer, hp in ((3, 1056), (3, 963), (3, 705), (2, 704), (2, 611), (1, 352), (1, 0)):
+            with self.subTest(layer=layer, hp=hp):
+                self.word(0x1124C, 0x0300 + layer)
+                self.word(0x1124E, hp)
+                width = hp - (layer - 1) * 352
+                origin = 0x905A2C if layer == 2 else 0x90592C
+                self.number(0x11088, origin + width // 8 * 4)
+                self.data[0x11084] = width % 8
+                now = read_ram(self.data)
+                self.assertEqual(now["boss"], {"hp_pixels": hp, "hp_width": 1056, "slot": 2, "name": "牛金"})
+                self.assertEqual([a["is_boss"] for a in now["enemies"]], [False, True])
+                if previous:
+                    delta = hp - previous["boss"]["hp_pixels"]
+                    self.assertEqual(compare_frames(previous, now)["boss_hp_delta"], delta)
+                previous = now
+                self.word(0x13DC8, 6)
+        for pos, value in ((0x11084, 7), (0x1712B, 0x30), (0x13DC9, 4), (0x13AD0, 16), (0x1124C, 2)):
+            old = self.data[pos]
+            self.data[pos] = value
+            self.assertIsNone(read_ram(self.data)["boss"])
+            self.data[pos] = old
+
+    def test_xu_huang_last_hit_during_chibi_section_change(self):
+        self.draw(0x16E1C, 126, 104, 128, 83, 12, 0x39183A, 183)
+        self.word(0x13AD0, 5)
+        self.word(0x13DC8, 2)
+        self.data[0x17121], self.data[0x13B16] = 0x3B, 59
+        self.boss(4)
+        self.word(0x1124C, 0x0301)
+        self.assertEqual(read_ram(self.data)["boss"]["hp_pixels"], 4)
+        self.word(0x1124E, 0)
+        self.data[0x11084] = 0
+        self.assertEqual(read_ram(self.data)["boss"]["hp_pixels"], 0)
+        self.data[0x17100] = 0
+        self.assertIsNone(read_ram(self.data)["boss"])
+
+    def test_xu_huang_first_encounter_requires_body_shadow_and_chapter(self):
+        self.draw(0x16E1C, 126, 104, 128, 83, 12, 0x39183A, 183)
+        self.word(0x13AD0, 5)
+        self.word(0x13DC8, 0)
+        self.data[0x17121] = 0x3B
+        self.boss()
+        for group, layer, hp in ((0x38, 3, 1056), (0x39, 3, 958), (0x3A, 2, 643)):
+            self.data[0x16E21] = self.data[5] = group
+            self.word(0x1124C, 0x0300 + layer)
+            self.word(0x1124E, hp)
+            width = hp - (layer-1)*352
+            self.number(0x11088, (0x905A2C if layer == 2 else 0x90592C) + width // 8 * 4)
+            self.data[0x11084] = width % 8
+            s = read_ram(self.data)
+            self.assertEqual(s["boss"], dict(name="徐晃", slot=1, hp_pixels=hp, hp_width=1056))
+            self.assertTrue(s["enemies"][0]["is_boss"])
+            self.word(0x13DC8, 1)
+        for pos, bad in ((0x16E21, 0x29), (0x17121, 0x2B), (0x13DC9, 2), (0x13AD0, 1), (0x11084, 99)):
+            old = self.data[pos]
+            self.data[pos] = bad
+            self.assertIsNone(read_ram(self.data)["boss"])
+            self.data[pos] = old
+
+    def test_huarong_separate_bars_and_retired_panel(self):
+        self.draw(0x16E1C, 91, 102, 80, 54, 12, 0x231234, 173)
+        self.draw(0x16E80, 177, 96, 112, 80, 13, 0x1F1ABC, 179)
+        self.word(0x13AD0, 0x0405)
+        self.word(0x13DC8, 9)
+        self.data[0x17121] = 0x24
+        self.data[0x1712B] = 0x21
+        self.boss(0)
+        self.word(0x1124C, 0x0201)
+        self.assertEqual(read_ram(self.data)["boss"]["name"], "程昱")
+        self.data[0x17100] = 2
+        self.data[0x11250] = 2
+        for section, layer, hp in ((9, 3, 1056), (10, 3, 718), (11, 2, 514), (12, 1, 0)):
+            self.word(0x13DC8, section)
+            self.word(0x1141A, 0x0300+layer)
+            self.word(0x1141C, hp)
+            width = hp - (layer-1)*352
+            self.number(0x11256, (0x90582C if layer == 2 else 0x90572C) + width // 8 * 4)
+            self.data[0x11252] = width % 8
+            s = read_ram(self.data)
+            if section == 9:
+                self.assertEqual(s["boss"]["hp_pixels"], 0)
+            else:
+                self.assertIsNone(s["boss"])
+            self.assertEqual(s["second_boss"], dict(name="曹操", hp_width=1056, hp_pixels=hp, slot=2))
+            self.data[0x11082] = 0
+            self.data[0x17100] = 1
+        for pos, bad in ((0x13AD0, 3), (0x13DC9, 13), (0x16E85, 0x51),
+                         (0x1712B, 0x43), (0x17100, 2), (0x11252, 9)):
+            old = self.data[pos]
+            self.data[pos] = bad
+            self.assertIsNone(read_ram(self.data)["second_boss"])
+            self.data[pos] = old
+
+    def test_sun_quan_with_two_blue_layers_in_wu(self):
+        self.draw(0x16E1C, 181, 106, 96, 77, 12, 0x1A157D, 182)
+        self.word(0x13AD0, 0x0307)
+        self.word(0x13DC8, 7)
+        self.data[0x17121] = 0x1E
+        self.boss()
+        for layer, hp in ((4, 1408), (4, 1074), (3, 983), (2, 600), (1, 24)):
+            self.word(0x1124C, 0x0400 + layer)
+            self.word(0x1124E, hp)
+            width = hp - (layer-1)*352
+            base = 0x905A2C if layer in (2, 4) else 0x90592C
+            self.number(0x11088, base + width // 8 * 4)
+            self.data[0x11084] = width % 8
+            self.assertEqual(read_ram(self.data)["boss"],
+                             dict(name="孙权", slot=1, hp_pixels=hp, hp_width=1408))
+            self.word(0x13DC8, 8)
+        for pos, bad in ((0x13AD0, 0), (0x13DC9, 3), (0x17121, 0x36),
+                         (0x16E21, 0x38), (0x11084, 99), (0x1124C, 3)):
+            old = self.data[pos]
+            self.data[pos] = bad
+            self.assertIsNone(read_ram(self.data)["boss"])
+            self.data[pos] = old
+
+    def test_two_rows_gan_ning_lu_meng_meng_you_and_xiahou_yuan(self):
+        self.draw(0x16E1C, 122, 111, 144, 73, 12, 0x321234, 198)
+        self.draw(0x16E80, 163, 101, 160, 80, 13, 0x291234, 205)
+        self.boss(299)
+        self.word(0x1124C, 0x0201)
+        for flag, section, body, shadow, name in (
+                (0x0904, 5, 0x32, 0x34, "甘宁"), (0x0904, 6, 0x34, 0x34, "甘宁"),
+                (0x0507, 4, 0x37, 0x38, "吕蒙"), (0x0507, 5, 0x38, 0x38, "吕蒙"),
+                (0x0006, 1, 0x3E, 0x42, "孟优"), (0x0006, 2, 0x40, 0x43, "孟优"),
+                (0x0006, 1, 0x41, 0x43, "孟优"), (0x0006, 2, 0x3F, 0x42, "孟优"),
+                (0x0805, 7, 0x26, 0x28, "夏侯渊"), (0x0805, 9, 0x27, 0x28, "夏侯渊")):
+            self.word(0x13AD0, flag)
+            self.word(0x13DC8, section)
+            self.data[0x16E21] = self.data[5] = body
+            self.data[0x17121] = shadow
+            s = read_ram(self.data)
+            self.assertEqual(s["boss"], dict(name=name, slot=1, hp_pixels=299, hp_width=704))
+            self.assertFalse(s["enemies"][1]["is_boss"])
+            self.data[0x17121] = 0x29
+            self.assertIsNone(read_ram(self.data)["boss"])
+
+    def test_tomb_zuo_ci_needs_second_actor_and_both_bar_checks(self):
+        self.player()
+        self.word(0x13AD0, 0x0206)
+        self.word(0x13DC8, 6)
+        self.boss(287)
+        self.word(0x1124C, 0x0201)
+        self.draw(0x16E1C, 136, 120, 80, 65, 12, 0x212345, 160)
+        self.draw(0x16E80, 252, 40, 176, 88, 13, 0x44E302, 178)
+        self.data[0x1712B] = 0x45
+        s = read_ram(self.data)
+        self.assertEqual(s["boss"], dict(name="左慈", slot=2, hp_pixels=287, hp_width=704))
+        self.assertEqual([v["is_boss"] for v in s["enemies"]], [False, True])
+        self.word(0x13DC8, 7)
+        self.word(0x1124C, 0x0202)
+        self.word(0x1124E, 639)
+        self.number(0x11088, 0x905A2C + 4*(287//8))
+        self.assertEqual(read_ram(self.data)["boss"]["hp_pixels"], 639)
+        for off in (0x11084, 0x1712B, 0x16E85, 0x13AD0, 0x13DC9):
+            self.data[off] ^= 4
+            self.assertIsNone(read_ram(self.data)["boss"])
+            self.data[off] ^= 4
+
+    def test_last_hall_keeps_sun_and_cao_separate(self):
+        self.player()
+        self.word(0x13AD0, 0x0806)
+        self.word(0x13DC8, 9)
+        self.boss(255)
+        self.word(0x1124C, 0x0201)
+        self.data[0x17100] = self.data[0x11250] = 2
+        self.word(0x1141A, 0x0202)
+        self.word(0x1141C, 588)
+        self.data[0x11252] = 4
+        self.number(0x11256, 0x90582C + 116)
+        self.draw(0x16E80, 29, 60, 128, 82, 13, 0x1B1234, 155)
+        self.draw(0x16EE4, 239, 85, 144, 96, 14, 0x1F4567, 181)
+        self.data[0x1712B], self.data[0x17135] = 0x1E, 0x21
+        s = read_ram(self.data)
+        self.assertEqual(s["boss"], dict(name="孙权", slot=2, hp_pixels=255, hp_width=704))
+        self.assertEqual(s["second_boss"], dict(name="曹操", slot=3, hp_pixels=588, hp_width=704))
+        for off, key in ((0x1712B, "boss"), (0x16E85, "boss"), (0x11084, "boss"),
+                         (0x17135, "second_boss"), (0x16EE9, "second_boss"), (0x11252, "second_boss")):
+            self.data[off] ^= 8
+            self.assertIsNone(read_ram(self.data)[key])
+            self.data[off] ^= 8
+        self.word(0x13DC8, 10)
+        self.word(0x1141A, 0x0201)
+        self.word(0x1141C, 0)
+        self.data[0x11252] = 0
+        self.number(0x11256, 0x90572C)
+        self.assertEqual(read_ram(self.data)["second_boss"]["hp_pixels"], 0)
+        self.word(0x13DC8, 11)
+        self.data[0x17100], self.data[0x11250] = 1, 0
+        self.assertEqual(read_ram(self.data)["boss"]["name"], "孙权")
+        self.assertIsNone(read_ram(self.data)["second_boss"])
+        for section in (8, 12):
+            self.word(0x13DC8, section)
+            self.assertIsNone(read_ram(self.data)["boss"])
+
+    def test_final_box_reward_requires_visible_shape(self):
+        self.player()
+        self.draw(0x17560, 283, 194, 32, 14, 7, 0x587AD1, 205)
+        item = read_ram(self.data)["drops"][0]
+        self.assertEqual((item["kind"], item["observed_score"]), ("score", 300000))
 
     def test_four_player_first_boss_has_one_and_a_half_rows(self):
         for seat in range(1, 5):
@@ -1411,6 +1979,22 @@ class Pixels(unittest.TestCase):
         self.strip(x-12, y, 2, 0)
         self.assertFalse(read_screen_hits(self.image))
 
+    def test_visible_three_digits_with_a_middle_zero(self):
+        x, y = 100, 50
+        for j, width in enumerate((6, 2, 2, 4, 4, 4, 3, 2, 3, 2, 6)):
+            for col in (x, x-12):
+                self.strip(col, y+j, width, 0xFFFFFF)
+        self.strip(x+12, y+2, 6, 0xFFFFFF)
+        self.strip(x+24, y+2, 6, 0xFFFFFF)
+        for j, width in enumerate((6, 6, 10, 5, 5, 9, 6, 8)):
+            self.strip(x+12, y+j+3, width, 0xFFFFFF)
+        self.assertFalse(read_screen_hits(self.image))
+        for j, width in enumerate((3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)):
+            self.strip(x-24, y+j, width, 0xFFFFFF)
+        self.assertEqual(read_screen_hits(self.image), [{"xy": [76, y], "value": 100}])
+        self.strip(x-24, y, 2, 0)
+        self.assertFalse(read_screen_hits(self.image))
+
     def test_visible_23_with_an_overlapping_light_edge(self):
         # The extra pixels touch the tens column and the edge of the letters.
         x, y = 100, 70
@@ -1466,6 +2050,39 @@ class Pixels(unittest.TestCase):
         self.strip(90, 213, 1, 0)
         self.assertIsNone(read_hud(self.image)["boss"])
 
+    def test_blue_boss_overlay_needs_two_full_red_rows_underneath(self):
+        def draw(n):
+            for y in (202, 210):
+                self.strip(85, y, 360, 0xFFE700)
+                self.strip(85, y + 4, 360, 0xBD7310)
+                self.strip(89, y + 1, 352, 0xEF0000)
+                self.strip(89, y + 3, 352, 0x9C0000)
+            self.strip(89, 203, n, 0x8C8CFF)
+            self.strip(89, 205, n, 0x6339AD)
+
+        for n in (0, 1, 96, 259, 352):
+            draw(n)
+            self.assertEqual(read_hud(self.image)["boss"],
+                             {"hp_pixels": 704 + n, "hp_width": 1056 if n else 704})
+        for x, y in ((101, 205), (213, 203), (431, 213), (102, 214)):
+            draw(96)
+            self.strip(x, y, 1, 0)
+            self.assertIsNone(read_hud(self.image)["boss"])
+
+    def test_cave_blue_overlay_uses_dimmer_palette(self):
+        for n in (352, 330, 26, 0):
+            for y in (202, 210):
+                self.strip(85, y, 360, 0xF7DE00)
+                self.strip(85, y + 4, 360, 0xB56B08)
+                self.strip(89, y + 1, 352, 0xE70000)
+                self.strip(89, y + 3, 352, 0x940000)
+            self.strip(89, 203, n, 0x8484F7)
+            self.strip(89, 205, n, 0x5A31A5)
+            self.assertEqual(read_hud(self.image)["boss"],
+                             {"hp_pixels": 704 + n, "hp_width": 1056 if n else 704})
+        self.strip(89, 203, 5, 0x8484F7)
+        self.assertIsNone(read_hud(self.image)["boss"])
+
     def test_upper_red_panel_is_independent_of_the_two_lower_rows(self):
         for y, length in ((186, 341), (202, 30), (210, 0)):
             self.strip(85, y, 360, 0xFFE700)
@@ -1491,6 +2108,26 @@ class Pixels(unittest.TestCase):
         self.assertEqual(hud["boss"], {"hp_pixels": 401, "hp_width": 528})
         self.assertIsNone(hud["second_boss"])
         self.strip(260, 170, 1, 0)
+        self.assertIsNone(read_hud(self.image)["boss"])
+
+    def test_four_layers_and_upper_panel(self):
+        for y in (186, 194, 202, 210):
+            self.strip(85, y, 360, 0xFFE700)
+            self.strip(85, y+4, 360, 0xBD7310)
+            self.strip(89, y+1, 352, 0xEF0000)
+            self.strip(89, y+3, 352, 0x9C0000)
+        for y, n in ((187, 67), (203, 352), (211, 18)):
+            self.strip(89, y, n, 0x8C8CFF)
+            self.strip(89, y+2, n, 0x6339AD)
+        hud = read_hud(self.image)
+        self.assertEqual(hud["boss"], {"hp_pixels": 1074, "hp_width": 1408})
+        self.assertEqual(hud["second_boss"], {"hp_pixels": 771, "hp_width": 1056})
+        self.strip(440, 203, 1, 0xEF0000)
+        self.strip(440, 205, 1, 0x9C0000)
+        self.assertIsNone(read_hud(self.image)["boss"])
+        self.strip(89, 203, 352, 0x8C8CFF)
+        self.strip(89, 205, 352, 0x6339AD)
+        self.strip(109, 213, 1, 0)
         self.assertIsNone(read_hud(self.image)["boss"])
 
     def test_red_bar_needs_borders(self):

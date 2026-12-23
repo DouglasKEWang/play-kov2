@@ -1,0 +1,241 @@
+"""Two-seat continuation checks. Runs with the Python standard library alone."""
+from hashlib import sha256
+import unittest
+from unittest.mock import patch
+
+if __package__:
+    from . import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
+    from . import finale, cart, carry, north, cheng
+    from .test_niujin import expand
+else:
+    import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
+    import finale, cart, carry, north, cheng
+    from test_niujin import expand
+
+zh = continuation.zh
+
+
+def variants(mod):
+    return mod.trials(mod.read_inputs()) if hasattr(mod, "trials") else mod.TRIALS
+
+
+CASES = (
+    (finale, 0xadd05adb, "ce698e189f64bb37495b3cb6ac4bc10f334d3a28027947852885ee6985d0cce3"),
+    (cart, 0x60ebd325, "459c5ab77fc2a3b24c040de32ad878a6e9b9cafcf11aa570e2f187a437fdea1c"),
+    (carry, 0x430cbd58, "b3709329541c0def10e67a2b54625afca26ae41d8e18a66b04bed9dc63d068ba"),
+    (north, 0x32f3210f, "f824146ec4961155156778429a69d057877e7786873e8302c47449c2e7adc605"),
+    (cheng, 0x5fb864de, "231d9c14e3657569ca7cd221a36beca961d2fbfae0ff2577a9986fcec88cfad3"),
+    (recruit, 0x430cbd58, "d4609d29c69dbf2af29daa38ac44e4e6d257f6ca75cee1b19fbfe5c06f691b2a"),
+    (rescue, 0x32f3210f, "15fe5394bea37afafbed690c91c4d9dc97c5bf9f52a20d5d43fb22bf03add939"),
+    (lumeng, 0x8f4e3984, "80c2783da4a0c534c2c2f0c8dcec8cc91d4602e103d340a949a62a9a5313ec4a"),
+    (huarong, 0xae544490, "7bf19986fc370fae244f0495820772abf343c35102173f7ee1ee776ba40c4c72"),
+    (mengyou, 0x99360622, "ca09f95bf7a85bf66451e92517b088bbc96115b663dbe3bba9c9d428606ad26e"),
+    (raft, 0x4d1c05c9, "de361569d1d874613eca25ae6b710c93354f6ca49ec24fe4ddbdb45780fe8578"),
+    (tomb, 0x4c15cecc, "951090eabd77ca39b4288fb3d166a51d6e67660718e90bdce44fa1336fbffc5e"),
+)
+
+
+class Clock:
+    region, fps = 0, 60
+
+    def __init__(self, mod, crc):
+        self.mod, self.crc, self.frame = mod, crc, mod.START
+        self.moves, self.arms, self.active = [], {}, None
+
+    def step(self, n, a, b):
+        if n <= 0 or (a | b) & 3:
+            raise AssertionError((self.frame, n, a, b))
+        self.frame += n
+        out = self.moves if self.active is None else self.active[2]
+        out.extend([(a, b)] * n)
+
+    def save(self, slot):
+        if slot != 28 or self.active:
+            raise AssertionError("Nested comparison")
+        arms = self.arms.setdefault(self.frame, [])
+        _, _, points = list(variants(self.mod)[self.frame].values())[len(arms)]
+        self.active = self.frame, points, []
+        arms.append(self.active[2])
+
+    def load(self, slot):
+        if slot != 28 or not self.active:
+            raise AssertionError("Unexpected restore")
+        self.frame, self.active = self.active[0], None
+
+    def screen(self):
+        if self.frame == self.mod.START:
+            return self.crc
+        return (self.active[1] if self.active else self.mod.CHECKS)[self.frame].crc
+
+
+class LessonTest(unittest.TestCase):
+    def setUp(self):
+        for obj, name, value in ((zh, "crc32", lambda v: v), (zh.replay, "read_ram", None)):
+            p = patch.object(obj, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_input_integrity(self):
+        for mod, _, digest in CASES:
+            with self.subTest(lesson=mod.__name__):
+                stream = mod.LOG.read_bytes().replace(b"\r\n", b"\n")
+                self.assertEqual(sha256(stream).hexdigest(), digest)
+                self.assertEqual(len(expand(mod.read_inputs())), mod.END - mod.START)
+                self.assertEqual((mod.CUES[0][0], mod.CUES[-1][0]), (mod.START, mod.END))
+                self.assertEqual(sorted(mod.CUES), list(mod.CUES))
+                self.assertEqual(mod.GUIDE[-1][0], mod.END)
+                self.assertEqual(sorted(mod.GUIDE), list(mod.GUIDE))
+                self.assertEqual(max(mod.CHECKS), mod.END)
+
+    def test_arms_keep_main_controller_frames(self):
+        for mod, crc, _ in CASES:
+            with self.subTest(lesson=mod.__name__):
+                g, called = Clock(mod, crc), []
+                def visit(game, record):
+                    called.append((game.frame, record["branch"]))
+                    record.clear()
+                data = mod.resume(g, checkpoint=visit, compare=True)
+                self.assertEqual(called, [(r["frame"], r["branch"]) for r in data])
+                self.assertEqual([f for f, label in called if label == "main"], sorted(mod.CHECKS))
+                self.assertEqual(g.frame, mod.END)
+                self.assertIsNone(g.active)
+                self.assertEqual(g.moves, expand(mod.read_inputs()))
+                self.assertEqual(g.arms, {f: [expand(v[0]) for v in arms.values()]
+                                          for f, arms in variants(mod).items()})
+                for f, arms in variants(mod).items():
+                    for name, (moves, _, points) in arms.items():
+                        self.assertEqual(len(expand(moves)), max(points) - f, name)
+                normal = Clock(mod, crc)
+                records = mod.resume(normal)
+                self.assertEqual([r["frame"] for r in records], sorted(mod.CHECKS))
+                self.assertEqual(normal.moves, g.moves)
+                self.assertFalse(normal.arms)
+
+    def test_wrong_entry_rejected_before_input(self):
+        for mod, crc, _ in CASES:
+            for attr, bad in (("frame", mod.START+1), ("crc", crc ^ 1), ("region", 1), ("fps", 50)):
+                g = Clock(mod, crc)
+                setattr(g, attr, bad)
+                with self.assertRaises(ValueError):
+                    mod.resume(g)
+                self.assertFalse(g.moves)
+        with self.assertRaises(ValueError):
+            raft.resume(Clock(raft, 0x4d1c05c9), every=0)
+
+    def test_exception_restores_trial_fork(self):
+        g = Clock(raft, 0x4d1c05c9)
+        def interrupt(game, record):
+            if record["branch"] == "bank":
+                raise RuntimeError("abort")
+        with self.assertRaisesRegex(RuntimeError, "abort"):
+            raft.resume(g, checkpoint=interrupt, compare=True)
+        self.assertIsNone(g.active)
+        self.assertEqual(g.frame, 148916)
+        self.assertEqual(g.moves, expand(raft.read_inputs())[:g.frame - raft.START])
+
+    def test_loans_and_refill_are_not_summons(self):
+        point = lambda f: tomb.CHECKS[f].fields
+        self.assertTrue(point(155731)["can_drink1"])
+        self.assertEqual(point(155743)["gauge"], (5, 0))
+        self.assertEqual(point(158597)["spent_xu"], 1)
+        self.assertEqual(point(158661)["used"][0], 8)
+        self.assertEqual(point(158711)["exhausted1"], ((8, "0x0231"),))
+        for name in ("dun", "he", "niu", "xu"):
+            self.assertEqual(point(158816)[name][0], point(158783)[name][0]+1)
+        self.assertEqual(point(158893)["spent_xu"], 0)
+        self.assertEqual(point(158975)["xu"], (0, 0))
+        self.assertEqual(point(159020)["xu"], (0, 1))
+
+    def test_recruit_keeps_book_and_does_not_need_a_direction(self):
+        branches = variants(recruit)
+        self.assertEqual(sum(map(len, branches.values())), 8)
+        end = recruit.CHECKS[recruit.END]
+        spared = branches[97405]["book"][2][recruit.END]
+        self.assertEqual(end.crc, spared.crc)
+        self.assertEqual(spared.fields["team_score"], end.fields["team_score"])
+        self.assertEqual((spared.fields["book"], end.fields["book"]), ((0, 2), (0, 1)))
+        self.assertEqual(branches[99732]["plain"][2][recruit.END].crc, end.crc)
+        for label in ("skip", "delay"):
+            self.assertEqual(branches[99732][label][2][99744].fields["boss"], 4)
+            self.assertEqual(branches[99732][label][2][99950].fields["ground_xu"], 0)
+        self.assertEqual(branches[97904]["spear"][2][98239].fields["boss"], 479)
+        self.assertEqual(recruit.CHECKS[98239].fields["boss"], 354)
+        with self.assertRaises(ValueError):
+            recruit.trials([(recruit.END - recruit.START, 0, 0)])
+
+    def test_rescue_common_wait_and_failure(self):
+        group = rescue.TRIALS[102034]
+        self.assertEqual({v[2][102083].crc for v in group.values()}, {group["wait"][2][102083].crc})
+        for key, (trial, _, points) in group.items():
+            self.assertEqual(expand(trial)[:49], [(0, 0)]*49)
+            self.assertEqual(points[102218].fields["prompt"], "dialogue" if key == "reverse" else None)
+        self.assertEqual(expand(group["reverse"][0])[49:53], [(0, 80)]*4)
+        self.assertEqual(expand(group["away"][0])[49:65], [(0, 16)]*12 + [(0, 80)]*4)
+        self.assertEqual(rescue.CHECKS[103519].fields["timer"], 10)
+        self.assertEqual(rescue.CHECKS[rescue.END].fields["xu"], (0, 1))
+
+    def test_end_of_both_bosses_precedes_score_bonus(self):
+        p = lambda f: finale.CHECKS[f].fields
+        self.assertEqual(p(165669)["hp"], (65, 41))
+        self.assertEqual(finale.TRIALS[165353]["still"][2][165669].fields["hp"], (36, 21))
+        self.assertEqual(finale.TRIALS[165353]["face"][2][165669].fields["hp"], (29, 20))
+        self.assertEqual(p(169843)["hp"], (39, 41))
+        self.assertEqual(sum(p(171921)["score"]), 134085300)
+        self.assertGreater(sum(p(171921)["score"]), sum(p(170315)["score"]))
+
+    def test_cart_allocation_preserves_total_uses(self):
+        def count(point):
+            return sum(sum(point.fields[key]) for key in ("dun", "he", "niu", "xu", "caoren"))
+        self.assertEqual(count(cart.CHECKS[111547]), 7)
+        for f, name, total in [(111266, "cao", 9), (111266, "xu", 9), (111266, "both", 11),
+                               (111362, "second", 5), (111453, "split", 6)]:
+            checks = cart.TRIALS[f][name][2]
+            self.assertEqual(count(checks[max(checks)]), total)
+        self.assertEqual(count(carry.CHECKS[111572]), 11)
+        end = carry.CHECKS[carry.END]
+        self.assertEqual(count(end), 11)
+        self.assertEqual(end.fields["xu"], (0, 3))
+        self.assertEqual(end.fields["caoren"], (0, 2))
+        self.assertEqual(end.fields["water"], (0, 1))
+        self.assertEqual(end.fields["book"], (1, 2))
+        same_prefix = expand(recruit.read_inputs()+rescue.read_inputs()+cart.read_inputs())
+        spared = expand(carry.read_inputs())[:carry.LOAN-carry.START]
+        self.assertEqual([i+carry.START for i, (a, b) in enumerate(zip(same_prefix, spared)) if a != b],
+                         list(range(97405, 97409)))
+
+    def test_north_last_hit_crouch_and_loan(self):
+        for origin, name, success in [(112733, "kong_last", 0), (112784, "xu_a", 1),
+                                      (112784, "zhao_last", 0), (113005, "near", 1), (113005, "short", 0),
+                                      (113141, "stand", 0), (113141, "far", 0), (113141, "jump", 0),
+                                      (113141, "one", 1), (113141, "tap", 1)]:
+            points = north.TRIALS[origin][name][2]
+            self.assertEqual(points[max(points)].fields["ground_chu"], success)
+        self.assertEqual(north.CHECKS[112819].fields["form2"], "徐晃")
+        for check, expected in ((north.CHECKS[114374], 7),
+                                (north.TRIALS[113959]["four"][2][114006], 5)):
+            self.assertEqual(sum(sum(check.fields[k]) for k in ("dun", "niu", "he", "chu", "xu", "caoren")),
+                             expected)
+        self.assertEqual(north.CHECKS[114173].fields["panel_sel2"], 8)
+        self.assertEqual(north.CHECKS[114826].fields["caoren"], (0, 1))
+        self.assertEqual(north.CHECKS[114826].fields["xu"], (0, 1))
+
+    def test_cheng_guards_and_equipped_weapon(self):
+        self.assertEqual(cheng.CHECKS[122151].fields["prompt"], "dialogue")
+        self.assertEqual(cheng.CHECKS[122396].fields["ground_cheng"], 1)
+        for name, (_, _, checks) in cheng.TRIALS[121929].items():
+            self.assertIsNone(checks[122151].fields["prompt"])
+            self.assertEqual(checks[max(checks)].fields["ground_wuyu"], 0)
+            expected = {"guard2": (68, 104), "plain2": (68, 103)}.get(name, (67, 104))
+            self.assertEqual(checks[122151].fields["hp"], expected)
+        self.assertEqual(cheng.CHECKS[122489].fields["weapon1"], "0x024C")
+        self.assertEqual(cheng.CHECKS[122600].fields["weapon1"], "0x0261")
+        self.assertEqual(cheng.CHECKS[122739].fields["cheng"], (1, 0))
+        trial = cheng.TRIALS[122600]
+        a, b = expand(trial["fire"][0]), expand(trial["dark"][0])
+        self.assertEqual([i for i in range(len(a)) if a[i] != b[i]], list(range(44, 48)))
+        for key, amount in (("fire", 1034), ("dark", 1035)):
+            self.assertEqual(trial[key][2][122840].fields["second_hp"], amount)
+
+
+if __name__ == "__main__":
+    unittest.main()

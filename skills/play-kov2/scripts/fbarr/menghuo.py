@@ -144,13 +144,13 @@ def _summary(state):
     return info
 
 
-def _observe(g, point):
+def _observe(g, point, *, summarize=None):
     # The race has a different HUD. Use the common image check, then its own fields.
     record = zh._observe(g, "main", mark(point.crc, point.text))
     if zh.replay.read_ram is None or not point.fields:
         return record
     try:
-        info = _summary(zh.replay.read_ram(g.ram()))
+        info = (summarize or _summary)(zh.replay.read_ram(g.ram()))
     except (KeyError, RuntimeError) as exc:
         raise RuntimeError(f"第 {g.frame} 帧无法读出现场，请确认配套的 kov2_state.py") from exc
     for field, expected in point.fields.items():
@@ -168,12 +168,12 @@ def _observe(g, point):
     return record
 
 
-def _tail(g, rows, preview, every, checkpoint):
-    if (g.frame != START or g.region != 0 or g.fps != 60
-            or zh.crc32(g.screen()) != zh.CHECKS[START].crc):
-        raise ValueError(f"需要大陆 204 收服张郃主线的第 {START} 帧")
+def _advance(g, rows, checks, guide, end, observe, preview, every, checkpoint):
+    """Advance a contiguous two-seat input log. Never stride past a check or preview."""
+    if not checks or max(checks) != end or min(checks) <= g.frame:
+        raise ValueError("请检查回放的起止帧")
     events = []
-    pending = iter(sorted(CHECKS))
+    pending = iter(sorted(checks))
     cut = next(pending)
     for frames, a, b in rows:
         until = g.frame + frames
@@ -184,19 +184,28 @@ def _tail(g, rows, preview, every, checkpoint):
             g.step(stop - g.frame, a, b)
             if g.frame != stop:
                 raise RuntimeError(f"机台未到达第 {stop} 帧")
-            point = CHECKS.get(stop)
+            point = checks.get(stop)
             if point:
-                result = _observe(g, point)
+                result = observe(g, point)
                 events.append(result)
-                if checkpoint is not None:
-                    checkpoint(g, result.copy())
-                cut = next(pending, END + 1)
+                cut = next(pending, end + 1)
             if preview and (point or stop % every == 0):
-                text = point.text if point else next(t for limit, t in GUIDE if stop <= limit)
+                text = point.text if point else next(t for limit, t in guide if stop <= limit)
                 preview(g, a, b, text)
-    if g.frame != END or len(events) != len(CHECKS):
-        raise RuntimeError("按键记录与第四章开场不一致")
+            # Show the fork frame before its callback can enter a contrast trial.
+            # Seeking straight to the fork must still allow pausing there.
+            if point and checkpoint is not None:
+                checkpoint(g, result.copy())
+    if g.frame != end or len(events) != len(checks):
+        raise RuntimeError("按键记录与预期结束帧不一致")
     return events
+
+
+def _tail(g, rows, preview, every, checkpoint):
+    if (g.frame != START or g.region != 0 or g.fps != 60
+            or zh.crc32(g.screen()) != zh.CHECKS[START].crc):
+        raise ValueError(f"需要大陆 204 收服张郃主线的第 {START} 帧")
+    return _advance(g, rows, CHECKS, GUIDE, END, _observe, preview, every, checkpoint)
 
 
 def resume(g, *, preview=None, every=1, checkpoint=None):
@@ -235,7 +244,8 @@ class MengHuoViewer(zh.ZhangHeViewer):
                 self._put(f"score{i}", "" if bonus is None else f"奖励  {bonus:,}")
                 self._put(f"gauge{i}label", "赛马" if meter is None else f"进度 {meter}")
         else:
-            self._put("chapter", "第 4 章" if self.frame >= 69518 else "第 3 章")
+            chapter = state.get("chapter") or (4 if self.frame >= 69518 else 3)
+            self._put("chapter", f"第 {chapter} 章")
             if boss.get("hp_pixels") is not None:
                 self._detail = f"{boss['name']}   {boss['hp_pixels']}/{boss['hp_width']}"
             for i in (1, 2):

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import kov2
 import team
+import test_allies
 import test_equipment
 import test_supplies
 import test_nebula_probe
@@ -185,7 +186,7 @@ class TeamRoles(unittest.TestCase):
 
 
 def load_tests(loader, standard_tests, pattern):
-    for module in (test_equipment, test_supplies, test_nebula_probe):
+    for module in (test_allies, test_equipment, test_supplies, test_nebula_probe):
         standard_tests.addTests(loader.loadTestsFromModule(module))
     return standard_tests
 

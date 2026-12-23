@@ -16,19 +16,20 @@ else:
 
 try:
     if __package__:
-        from .kov2_state import read_hud
+        from .kov2_state import item_ready, read_hud
     else:
-        from kov2_state import read_hud
+        from kov2_state import item_ready, read_hud
 except ModuleNotFoundError as exc:
     if exc.name.rsplit(".", 1)[-1] != "kov2_state":
         raise
-    read_hud = None
+    read_hud = item_ready = None
 
 
 LOG = Path(__file__).with_name("zhanghe.json")
 START, FORK, LOOT, PICK = 55367, 59762, 60521, 60668
 HALBERD, PEAR, WATER = "0x025C", longban.PEAR, replay.WATER
 TOKEN = "0x0233"
+DRINK = 60811
 FIRST_SCORE = (3001900, 2196400)
 
 
@@ -88,8 +89,10 @@ CHECKS = {
                  gauge=(0, 0), halberd=(0, 1), slots=(6, 8)),
     60800: point(0x3ec471da, "血赵云打开道具盘，高亮自己的神龙古水", 140,
                  water=(0, 1), selected2=WATER, panel2="items", gauge=(0, 0)),
+    DRINK: point(0xf42c3f64, "关盘确认古水只剩一瓶，张郃已经收过水", 140,
+                 water=(0, 1), slots=(6, 8), selected2=WATER, gauge=(0, 0), can_drink=True),
     60853: point(0xbe510f0c, "血赵云按 D 喝水，气从零格升到五格", 140,
-                 water=(0, 0), slots=(6, 7), gauge=(0, 5), halberd=(0, 1)),
+                 water=(0, 0), slots=(6, 7), gauge=(0, 5), halberd=(0, 1), selected2=replay.FIRE, can_drink=False),
     60943: point(0x9dd9cae7, "血赵云下接上+B，气剩四格", 120, water=(0, 0), gauge=(0, 4)),
     61132: point(0x71b16102, "双人把张郃压在右侧，2P 还剩四格气", 81, water=(0, 0), gauge=(0, 4)),
     61460: point(0x8788e27d, "2P 气剩三格，张郃仍有 81 像素血", 81, water=(0, 0), gauge=(0, 3)),
@@ -104,6 +107,12 @@ CHECKS = {
     62773: after(0xd4d73294, "孔明道具盘高亮张郃令，血赵云手持梨花枪、包里有真戟",
                  token=(1, 0), token_slot=(7, None), slots=(7, 7), selected1=TOKEN,
                  panel1="items", weapon1=longban.FAN, form1=None),
+}
+
+KEEP_WATER = {
+    60853: point(0x065d069f, "不按 D，2P 仍是零整格，背包满八格", 140,
+                 water=(0, 1), slots=(6, 8), gauge=(0, 0), halberd=(0, 1),
+                 selected2=WATER, can_drink=True),
 }
 
 SWAP = {
@@ -199,6 +208,8 @@ def read_inputs(path=LOG):
 
 def _summary(state):
     info = longban._summary(state)
+    if item_ready is not None:
+        info["can_drink"] = item_ready(state, 2, WATER, 1)
     boss = state.get("boss") or {}
     info.update(boss=boss.get("hp_pixels"), boss_width=boss.get("hp_width"),
                 boss_name=boss.get("name"), prompt=state.get("prompt"))
@@ -249,17 +260,25 @@ def _check_options(every):
         raise ValueError("需要从相同的取甲路线接入，请检查 longban.py 的版本")
 
 
-def _play_tail(g, data, preview, every, swap, recruit, checkpoint):
+def _play_tail(g, data, preview, every, swap, recruit, checkpoint, compare_drink=False):
     if (g.frame != START or g.region != 0 or g.fps != 60
             or crc32(g.screen()) != longban.CHECKS[START].crc):
         raise ValueError(f"需要从大陆 204 双打取甲主线的第 {START} 帧续播")
     records = []
+    trials = {}
+    if swap:
+        trials[FORK] = "swap", SWAP, "另一条取戟路线，随后演示换装"
+    if compare_drink:
+        # The same 42 frames as the main log, omitting only 2P's four-frame D.
+        data = dict(data, keep_water=[(29, 288, 0), (13, 0, 0)])
+        trials[DRINK] = "keep_water", KEEP_WATER, "这次不喝古水，核对 2P 的气和空格"
+    if recruit:
+        trials[END] = "recruit", RECRUIT, "关盘按 D，查看张郃变身"
 
-    def run(branch, checks):
+    def run(branch, checks, title=""):
         upcoming = iter(sorted(checks))
         point_at = next(upcoming)
-        branch_caption = ("对照 · 关盘按 D，查看张郃变身" if branch == "recruit" else
-                          "对照 · 另一条取戟路线，随后演示换装")
+        branch_caption = "对照 · " + title
         for count, a, b in data[branch]:
             until = g.frame + count
             while g.frame < until:
@@ -282,13 +301,10 @@ def _play_tail(g, data, preview, every, swap, recruit, checkpoint):
                     label = branch_caption if branch != "main" else next(
                         text for end, text in LABELS if frame <= end)
                     preview(g, a, b, label)
-                if branch == "main" and ((swap and frame == FORK) or (recruit and frame == END)):
+                if branch == "main" and frame in trials:
                     g.save(29)
                     try:
-                        if frame == FORK:
-                            run("swap", SWAP)
-                        else:
-                            run("recruit", RECRUIT)
+                        run(*trials[frame])
                     finally:
                         g.load(29)
                     if g.frame != frame or crc32(g.screen()) != CHECKS[frame].crc:
@@ -302,18 +318,18 @@ def _play_tail(g, data, preview, every, swap, recruit, checkpoint):
     return records
 
 
-def resume(g, *, preview=None, every=1, swap=False, recruit=False, checkpoint=None):
+def resume(g, *, preview=None, every=1, swap=False, recruit=False, compare_drink=False, checkpoint=None):
     """Continue the verified end of longban in the same live session."""
     _check_options(every)
-    return _play_tail(g, read_inputs(), preview, every, swap, recruit, checkpoint)
+    return _play_tail(g, read_inputs(), preview, every, swap, recruit, checkpoint, compare_drink)
 
 
-def play(g, *, preview=None, every=1, swap=False, recruit=False, checkpoint=None):
+def play(g, *, preview=None, every=1, swap=False, recruit=False, compare_drink=False, checkpoint=None):
     """Run the cold-start main line, optionally comparing the alternative with slot 29."""
     _check_options(every)
     data = read_inputs()
     longban.play(g, preview=preview, every=every, compare=False)
-    return _play_tail(g, data, preview, every, swap, recruit, checkpoint)
+    return _play_tail(g, data, preview, every, swap, recruit, checkpoint, compare_drink)
 
 
 class ZhangHeViewer(longban.LongbanViewer):
@@ -350,13 +366,14 @@ def _args(argv):
     p.add_argument("--start-at", type=int, default=START, metavar="F", help="快进到主线帧，默认出井后")
     p.add_argument("--swap", action="store_true", help="先比较耗血更多的取戟与换装路线")
     p.add_argument("--recruit", action="store_true", help="拿令后演示孔明化身张郃，随后恢复原现场")
+    p.add_argument("--compare-drink", action="store_true", help="在给张郃交水后，比较 2P 保留和自饮的气与空格")
     p.add_argument("--main-only", action="store_true", help="只放主线，不用存档槽，默认开启")
     p.add_argument("--paused", action="store_true", help="定位后暂停")
     p.add_argument("--speed", default="1", choices=("0.25", "0.5", "1", "2", "4", "8", "max"))
     p.add_argument("--every", type=int, choices=(1, 4), default=1, help="预览间隔")
     args = p.parse_args(argv)
-    if args.main_only and (args.swap or args.recruit):
-        p.error("--main-only 不能和 --swap 或 --recruit 同用")
+    if args.main_only and (args.swap or args.recruit or args.compare_drink):
+        p.error("--main-only 不能和对照参数同用")
     if not 0 <= args.start_at <= END:
         p.error(f"--start-at 应在 0 和 {END} 之间")
     if not args.watch and (args.paused or args.speed != "1" or args.every != 1):
@@ -371,7 +388,7 @@ def run(args):
             return
         text = f"F{g.frame} · {record['lesson']} · 画面已匹配"
         if "hp_pixels" in record:
-            text += f" · 血条 {record['hp_pixels']} · 古水 {record['water']}"
+            text += f" · 血条 {record['hp_pixels']} · 古水 {record['water']} · 整格气 {record['gauge_full']}"
         if "boss" in record:
             text += f" · 张郃 {record['boss']}/{record['boss_width']}"
         print(text, flush=True)
@@ -388,6 +405,7 @@ def run(args):
             try:
                 with PGM(args.roms, region=0, exe=args.exe) as game:
                     records = play(game, swap=args.swap, recruit=args.recruit, every=args.every,
+                                   compare_drink=args.compare_drink,
                                    preview=view.preview if view else None,
                                    checkpoint=None if view else show)
                 if view:

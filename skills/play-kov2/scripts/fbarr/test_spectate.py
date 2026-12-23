@@ -43,6 +43,12 @@ class OfflineTest(unittest.TestCase):
             {"id": "0x021B", "count": 1}, {"id": "0x02FF", "count": 2}
         ]}), "▸神龙古水×1   02FF×2")
 
+    def test_exhausted_seal_in_slot_order(self):
+        player = dict(item_candidates=[dict(id="0x0234", slot=8, count=1)], hud_item_id="0x0234",
+                      spent_seals=[dict(id="0x0233", slot=5, count=0)])
+        self.assertEqual(s._bag(player), "张郃令×0   ▸牛金令×1")
+        self.assertEqual(len(player["item_candidates"]), 1)
+
     def test_cli_routes_match_recordings(self):
         for name, lesson in s.LESSONS.items():
             argv = ["roms", "--speed", "max", "--start-at", str(lesson.end)]

@@ -67,6 +67,8 @@ python -B zhanghe.py "$roms" --watch --start-at 59762 --swap --paused
 
 ## 喝掉最后一瓶古水，压住张郃
 
+用 `python -B zhanghe.py "$roms" --watch --compare-drink --start-at 60811 --paused` 看同帧对照。先试去掉 2P 的四帧 D，再自动回到 F60811 走主线。两边的 1P 输入、血量和张郃余量相同。到 F60853，留水的 2P 仍零整格且背包全满，喝水的 2P 已满五格且腾出一格。**喝完自动选中火焰弹，立刻松手。** 见[古水补给表](../../references/water.md)。
+
 本次主线先拿戟，再用 2P 留下的古水补气。**第 58905 帧孔明用 B+C 交给张郃，第 60812 帧血赵云用 D 自己喝。** 两次作用不同，先看清谁选中了哪件道具。
 
 | 时点 | 实际操作或结果 |

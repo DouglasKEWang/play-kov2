@@ -42,12 +42,13 @@ class Recorder:
     def screen(self):
         if self.frame == zh.START:
             return zh.longban.CHECKS[zh.START].crc
-        points = {"main": zh.CHECKS, "swap": zh.SWAP, "recruit": zh.RECRUIT}[self.branch]
+        points = {"main": zh.CHECKS, "swap": zh.SWAP, "recruit": zh.RECRUIT,
+                  "keep_water": zh.KEEP_WATER}[self.branch]
         return points[self.frame].crc
 
     def save(self, slot):
         self.positions[slot] = len(self.keys)
-        self.branch = "swap" if self.frame == zh.FORK else "recruit"
+        self.branch = {zh.FORK: "swap", zh.DRINK: "keep_water", zh.END: "recruit"}[self.frame]
 
     def load(self, slot):
         offset = self.positions[slot]
@@ -177,6 +178,23 @@ class InputTests(unittest.TestCase):
 
 
 class PlaybackTests(unittest.TestCase):
+    def test_only_the_drink_button_changes(self):
+        g = Recorder()
+        with patch.object(zh, "crc32", lambda x: x), patch.object(zh.replay, "read_ram", None):
+            records = zh.resume(g, compare_drink=True, swap=True, recruit=True)
+        self.assertEqual([r["frame"] for r in records if r["branch"] == "keep_water"], [60853])
+        self.assertTrue(zh.CHECKS[zh.DRINK].fields["can_drink"])
+        self.assertTrue(zh.KEEP_WATER[60853].fields["can_drink"])
+        self.assertFalse(zh.CHECKS[60853].fields["can_drink"])
+        self.assertEqual(zh.CHECKS[60853].fields["selected2"], zh.replay.FIRE)
+        self.assertEqual(len(g.cuts), 3)
+        kept = g.cuts[1]
+        drank = g.keys[zh.DRINK-zh.START:60853-zh.START]
+        self.assertEqual(kept, [(a, 0) for a, b in drank])
+        self.assertEqual([b for a, b in drank], [512]*4+[0]*38)
+        self.assertEqual(g.keys, expand(zh.read_inputs()["main"]))
+        self.assertTrue(zh._args(["roms", "--compare-drink"]).compare_drink)
+
     def test_main_only_and_optional_restore(self):
         rows = zh.read_inputs()
         for compare, stride in ((False, 4), (True, 1), (True, 4)):
@@ -287,7 +305,7 @@ class InterfaceTests(unittest.TestCase):
         self.assertTrue(args.swap and args.watch and args.paused)
         self.assertEqual((args.start_at, args.speed), (59762, 0.5))
         with redirect_stderr(io.StringIO()):
-            for invalid in (["--swap", "--main-only"], ["--recruit", "--main-only"], ["--speed", "max"], ["--paused"],
+            for invalid in (["--compare-drink", "--main-only"], ["--swap", "--main-only"], ["--recruit", "--main-only"], ["--speed", "max"], ["--paused"],
                             ["--start-at", "-1"], ["--start-at", str(zh.END+1)], ["--every", "2"]):
                 with self.assertRaises(SystemExit):
                     zh._args(["roms", *invalid])
