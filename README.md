@@ -4,6 +4,52 @@
 
 **[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [古水七处来源](skills/play-kov2/references/water.md)
 
+## 实战进度
+
+**普通魏线已从开机复演到第六章结算，双人合计 134,085,300 分。** 高分魏线已在徐晃战打出 113 连并招降徐晃。吴线第五章的正门和城后都已打过，孙权战目前验证到首轮补伤。
+
+本图只标中国版 204 N 的实测进度。绿色表示已完成图中目标，橙色表示只验证到写明的步骤，灰色表示待验证。不同分支取自同一开局的多次回放，不能把互斥路线的战利品算到同一局。
+
+```mermaid
+flowchart TD
+    A["一至三章 · 孔明与血赵云<br/>夏侯惇、曹仁、救阿斗、收张郃"] --> B{"第四章 · 选船"}
+    B -->|魏船| C["取七星灯、收牛金"]
+    B -->|吴船| D["过甘宁、取赤峰"]
+    C --> E{"第五章 · 赤壁徐晃"}
+    E -->|抢时间| F["收徐晃、江陵道<br/>华容道过曹操"]
+    E -->|冲分| G["八阵接牛金 113 连<br/>血赵云接力、收徐晃"]
+    G -->|北彝陵| H["许褚归降<br/>一张军令状补六将"]
+    G -->|江陵道| I["救黄盖、收程昱<br/>拿巫羽"]
+    H --> R{"高分第六章 · 古墓分流"}
+    I --> R
+    R -->|入密室| S["待测 · 古墓吕布"]
+    R -->|绕开密室| J["待测 · 再战金牌与真吕布"]
+    F --> K["第六章 · 孟优、油江<br/>古墓左慈、三熊"]
+    K --> L["已通关 · 普通终战<br/>曹操、孙权归零并结算"]
+    D --> M{"第五章 · 南郡"}
+    M -->|正门| N["过周泰、取冰扇"]
+    M -->|城后| O["过吕蒙、分令和古水"]
+    N --> P["已测孙权首轮补伤<br/>待核击破和结算"]
+    O --> Q["待核城后至孙权结算"]
+    classDef done fill:#DCFCE7,stroke:#15803D,color:#123B26
+    classDef partial fill:#FEF3C7,stroke:#B45309,color:#633409
+    classDef pending fill:#F1F5F9,stroke:#64748B,color:#27364A
+    classDef fork fill:#DBEAFE,stroke:#2563EB,color:#123467
+    class A,C,D,F,G,H,I,K,L,N,O done
+    class B,E,M,R fork
+    class P partial
+    class J,Q,S pending
+```
+
+| 想看哪条线 | 可直接复演的片段 |
+|---|---|
+| 普通通关 | [华容道](skills/play-kov2/scripts/fbarr/HUARONG.md) → [孟优](skills/play-kov2/scripts/fbarr/MENGYOU.md) → [油江](skills/play-kov2/scripts/fbarr/RAFT.md) → [古墓](skills/play-kov2/scripts/fbarr/TOMB.md) → [普通终战与结算](skills/play-kov2/scripts/fbarr/FINALE.md) |
+| 高分与招降 | [穆德视频时间点](skills/play-kov2/references/mude.md) → [113 连](skills/play-kov2/scripts/fbarr/CORNER.md) → [收徐晃](skills/play-kov2/scripts/fbarr/RECRUIT.md)，再选 [北彝陵收许褚](skills/play-kov2/scripts/fbarr/NORTH.md) 或 [江陵道救黄盖](skills/play-kov2/scripts/fbarr/RESCUE.md) → [挡刀取巫羽](skills/play-kov2/scripts/fbarr/CHENG.md) |
+| 吴船与南郡 | [取赤峰](skills/play-kov2/scripts/fbarr/WU.md) → [正门取冰扇](skills/play-kov2/scripts/fbarr/ICE.md) → [孙权战 13 组补伤](skills/play-kov2/scripts/fbarr/SUN.md)，另可走 [城后打吕蒙](skills/play-kov2/scripts/fbarr/LUMENG.md) |
+| 其他分支 | [第三章江夏双人与三人对照](skills/play-kov2/scripts/fbarr/JIANGXIA.md) · [四人同按与加入](skills/play-kov2/scripts/fbarr/PARTY.md) · [古水七处来源与实测范围](skills/play-kov2/references/water.md) |
+
+按[模拟器说明](skills/play-kov2/scripts/fbarr/README.md)准备好自己的文件后，用 `python -B finale.py "$roms" --compare` 从开机校验普通通关路线。仅研究某个关卡时，点表中对应的链接查看定位帧和按键。
+
 ## 如何开始
 
 1. 下载本仓库，保留 [skills/play-kov2](skills/play-kov2) 的完整目录。支持 Skill 的工具可把这个文件夹放进自己的技能目录。Computer Use、Skydive 或 Gemini 等桌面工具也可以直接读其中的 `SKILL.md` 和相对链接。
@@ -37,7 +83,7 @@ python -B skills/play-kov2/scripts/selftest.py
 
 已有 Nebula 对局时先读[桌面操作](skills/play-kov2/references/desktop.md)。想让模型每几帧读取生命、坐标和背包，再同时控制四席，可以另开一个 [FBA-RR v007 练习实例](skills/play-kov2/scripts/fbarr/README.md)。需要自己准备上游源码和兼容的游戏文件。它可以[开窗观战](skills/play-kov2/scripts/fbarr/SPECTATE.md)或在后台运行，不会接管原来的窗口。判定依据和局限见 [204 工作 RAM](skills/play-kov2/references/ram-204.md)。
 
-## 已经打到哪里
+## 分项练习
 
 以下分别是中国版 204 N 的练习记录，使用过分支回放。按键序列只能复现相应的开机设置和路线。
 
@@ -53,4 +99,4 @@ python -B skills/play-kov2/scripts/selftest.py
 | 第五章招降 | [留气抢收徐晃](skills/play-kov2/scripts/fbarr/XUHUANG.md)，孔明持牛金，血赵云收徐晃。另对照朱雀还在打时插火扇下前 A 的时机，七连多打 33，八连多打 44。 |
 | 降将取舍 | [十四种降将和特殊令的优先级](skills/play-kov2/references/allies.md)，按刷分、速杀、保命和后续招降分配。按实际席位记录剩余次数、空格和总分。 |
 
-后半程按[路线攻略](skills/play-kov2/references/routes.md)和[录像笔记](skills/play-kov2/references/video-study.md)逐项复测。目前没有六章全程通关记录。更多内容见[各角色连招](skills/play-kov2/references/master.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[可用接口](skills/play-kov2/references/observation.md)。
+其他分支见[路线攻略](skills/play-kov2/references/routes.md)和[录像笔记](skills/play-kov2/references/video-study.md)。另见[各角色连招](skills/play-kov2/references/master.md)、[原版攻略](skills/play-kov2/references/classic-routes.md)和[可用接口](skills/play-kov2/references/observation.md)。
