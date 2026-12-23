@@ -69,6 +69,7 @@ python -B duo.py "$roms"
 | [江夏的古水](JIANGXIA.md)，席位可换 2、3、4 | `python -B jiangxia.py --roms "$roms" --players 3` |
 | [左角 113 连与奖命](CORNER.md) | `python -B corner.py "$roms" --compare` |
 | [牛金与血赵云十轮接到 214 连](RELAY214.md) | `python -B relay214.py "$roms" --compare` |
+| [214 连后收徐晃，五组右下收招对照](WIN214.md) | `python -B win214.py "$roms" --compare` |
 | [刷分后收徐晃](RECRUIT.md) | `python -B recruit.py "$roms" --compare` |
 | [北彝陵收许褚、一牌补六将](NORTH.md) | `python -B north.py "$roms" --compare` |
 | [北彝陵右室点火撞车、分甲与四箱](RIGHT.md) | `python -B right.py "$roms" --compare` |

@@ -11,6 +11,7 @@ if __package__:
     from . import relay214
     from . import golden, seven
     from . import axu
+    from . import win214
     from .test_niujin import expand
 else:
     import continuation, huarong, mengyou, raft, tomb, lumeng, recruit, rescue
@@ -20,6 +21,7 @@ else:
     import relay214
     import golden, seven
     import axu
+    import win214
     from test_niujin import expand
 
 zh = continuation.zh
@@ -30,6 +32,7 @@ def variants(mod):
 
 
 CASES = (
+    (win214, 0xe16ee7ce, "0f3fc0cb78bdbb9a1639759b17d060f42447354c3a36c150c4648580841e90ee"),
     (axu, 0x5d7e083, "9c1593c55572608b2b2409fe7465f5b7b35e3fde66abaaadf3ba39a3c199d54f"),
     (golden, 0x6a782f1b, "4a5cb6d0259ec3ea8b0799b8b68c3a286b89fce6dbaa8b10c6f8cba82acef30e"),
     (seven, 0x6b02102a, "9965e6ff05aa67fb1362ab9a0bfcdbb8fad8b6847f2f4396f664bcbf46c132fd"),
@@ -413,6 +416,37 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(p(152880)["caoren"], (0, 3))
         self.assertEqual(p(152985)["armor"], ("0x026F", "0x026B"))
         self.assertEqual(sum(sum(p(axu.END)[g]) for g in "dun he niu chu cheng xu caoren".split()), 15)
+
+    def test_win214_closes_the_corner_and_collects_the_seal(self):
+        self.assertEqual(win214.START, relay214.END)
+        p = lambda f: win214.CHECKS[f].fields
+        self.assertEqual([p(f)["boss"] for f in (99784, 99785)], [1, 0])
+        self.assertEqual(p(100623)["ground_xu"], 1)
+        self.assertEqual(p(100678)["xu"], (0, 1))
+        self.assertEqual(p(100678)["ground_xu"], 0)
+        end = p(win214.END)
+        self.assertEqual(end["team_score"], sum(end["score"]))
+        self.assertEqual(end["team_score"], 380540500)
+        self.assertEqual((end["book"], end["lamp"], end["xu"]), ((0, 2), (1, 0), (0, 1)))
+        self.assertEqual((end["weapon2"], end["selected2"]), ("0x0243", "0x025C"))
+
+    def test_win214_finishing_moves_are_isolated(self):
+        origin = 99674
+        seq = expand(win214.read_inputs())[origin - win214.START:]
+        outcomes = {"no_ab": (46, 4), "no_28": (33, 8), "no_a": (14, 4),
+                    "no_236": (0, 12), "late": (4, 8)}
+        self.assertEqual(set(outcomes), set(win214.TRIALS[origin]))
+        for tag, (hp, changed) in outcomes.items():
+            rows, _, checks = win214.TRIALS[origin][tag]
+            moves = expand(rows)
+            self.assertEqual(sum(m != n for m, n in zip(seq, moves)), changed)
+            self.assertEqual(checks[99811].fields["boss"], hp)
+            if tag == "late":
+                self.assertEqual(moves[11:19], [(80, 0)] * 4 + [(64, 0)] * 4)
+                self.assertEqual(checks[100191].fields["xu"], (0, 0))
+            else:
+                self.assertTrue(all(a == x or a == 0 for move, ref in zip(moves, seq)
+                                    for a, x in zip(move, ref)))
 
 
 if __name__ == "__main__":
