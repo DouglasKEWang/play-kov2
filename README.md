@@ -2,7 +2,7 @@
 
 给能操作桌面的 AI 一份可执行的街机攻略。主线采用中国版 204、N 一般任务，支持分配 1～4P 的控制权、检查按键冲突、选隐藏武将、练连段和规划武器路线。附原版 Rev 100 / 106 的独立说明。
 
-**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [古水七处来源](skills/play-kov2/references/water.md)
+**[从 SKILL.md 开始](skills/play-kov2/SKILL.md)** · [孔明与血赵云实测](skills/play-kov2/references/duo-204.md) · [四人键位](skills/play-kov2/references/multiplayer.md) · [装备和道具怎么用](skills/play-kov2/references/usage.md) · [比较全队装备](skills/play-kov2/references/equipment.md) · [十八人指令](skills/play-kov2/references/hidden.md) · [武器分配](skills/play-kov2/references/weapons.md) · [古水七处来源](skills/play-kov2/references/water.md)
 
 ## 实战进度
 

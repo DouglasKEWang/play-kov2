@@ -14,6 +14,33 @@ class Equipment(unittest.TestCase):
     def plan(self, *items, needs=(), **kwargs):
         return team.recommend(self.roster, gear=self.gear, ground=items, needs=needs, **kwargs)["equipment"]
 
+    def test_every_listed_piece_has_a_use_and_unknown_is_silent(self):
+        self.assertEqual(set(equipment.PROFILES), set(team.OWNER))
+        self.assertEqual(set(equipment.ARMOR_USE), set(equipment.ARMOR) - {"无甲"})
+        plain = team.recommend(["孔明"])["equipment"]["roster"][0]
+        self.assertIsNone(plain["weapon_use"])
+        self.assertIsNone(plain["armor_use"])
+        self.assertIsNone(plain["planned_armor_use"])
+
+    def test_context_for_worn_gear_does_not_equip_future_pickups(self):
+        r = team.recommend(["孔明", "血赵云"], gear=["1:火扇:明光铠", "2:梨花枪:反刃甲"],
+                           needs=["2:加速"], ground=["风神袍", "真方天画戟"], space=["2:1"])
+        kong, zhao = r["equipment"]["roster"]
+        self.assertIn("214A", kong["weapon_use"])
+        self.assertIn("子龙朱雀", zhao["weapon_use"])
+        self.assertIn("反伤", zhao["armor_use"])
+        self.assertEqual(zhao["planned_armor"], "风神袍")
+        self.assertIn("横走", zhao["planned_armor_use"])
+        self.assertIn("备用", r["equipment"]["weapon_moves"][0]["action"])
+        self.assertIn("换后", team.human(r))
+        self.assertIn("214A", team.human(r))
+
+    def test_verify_specials_before_switching_to_a_new_bow(self):
+        k = self.plan("猛虎劈山弓", needs=["3:连段"], space=["3:1"])
+        bow, = k["weapon_moves"]
+        self.assertIn("保留手中武器", bow["action"])
+        self.assertIn("爆炸箭", bow["reason"])
+
     def test_armor_count(self):
         self.assertEqual(len(equipment.ARMOR) - 1, 18)
 
