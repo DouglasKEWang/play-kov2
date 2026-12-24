@@ -107,7 +107,14 @@ class Powder:
         self.menu = None
         self.lit = set()
         self.wait_from = self.all_lit = None
+        self.approach = False
+        self.boss_x = None
         self.note = None
+
+    def active(self, s):
+        return fire_room(s) or (self.approach and s.get("chapter") == 1 and
+                                s.get("section_signal") == 2 and
+                                (s.get("boss") or {}).get("name") == "夏侯惇")
 
     def panel(self, f, s):
         # A C press after a mistimed guard can also open the menu.
@@ -123,7 +130,7 @@ class Powder:
         key = 0
         if f - self.opened >= 12 and f - self.changed >= 10 and f - self.closing >= 16:
             row = next((x for x in p.get("panel_slots", ()) if x["id"] == FIRE), None)
-            if (fire_room(s) and i == self.owner and p["open_panel"] == "items" and row
+            if (self.active(s) and i == self.owner and p["open_panel"] == "items" and row
                     and not row["selected"] and f - self.opened < 40
                     and VECTOR.get(str(row["direction"]))):
                 key = VECTOR[str(row["direction"])]
@@ -140,7 +147,7 @@ class Powder:
         if len(self.lit) == 4:
             if self.all_lit is None:
                 self.all_lit = f
-            if f - self.all_lit < 210:
+            if f - self.all_lit < (900 if self.approach else 210):
                 self.note = "四处已燃，收手等火计"
                 return quiet
             return {}
@@ -153,7 +160,7 @@ class Powder:
             return {}
         if self.wait_from is None:
             self.wait_from = f
-        if f - self.wait_from >= 600:
+        if f - self.wait_from >= (900 if self.approach else 600):
             return {}
         holders = [i for i, p in s["players"].items() if i in (1, 2) and quantity(p, FIRE)]
         if not holders:
@@ -182,11 +189,16 @@ class Powder:
             quiet[owner] = LEFT if left else RIGHT
             return quiet
         body = motion[28]
+        # A bomb takes about 30 frames to land. Don't release it as the rider
+        # is leaving the right edge of the powder field.
+        previous, self.boss_x = self.boss_x, body["world_x"]
+        if self.approach and self.boss_x > 280 and (previous is None or self.boss_x >= previous):
+            return quiet
         seen = {d["point"] for d in s["fire_sites"] if d["position_valid"]}
         if (not quiet[3 - owner] and seen == set(FIRE_POINTS.values()) and f - self.closing >= 12
                 and motion[35 + owner]["mode"] == body["mode"] == 2
                 and not motion[35 + owner].get("vertical_offset") and not body.get("vertical_offset")
-                and 12 <= body["world_x"] <= 344
+                and 12 <= body["world_x"] <= (340 if self.approach else 344)
                 and abs(body["world_y"] - 200) <= 30):
             self.note = f"{owner}P 投火焰弹点第四处"
             self.thrown[point] = f
@@ -195,7 +207,7 @@ class Powder:
 
     def decide(self, f, s, available, enemy, combat=None, motion=None):
         self.note = None
-        if not fire_room(s):
+        if not self.active(s):
             return {}
         self.lit.update(d["point"] for d in s.get("fire_sites", ()) if d["burning"]
                         and d["point"] in FIRE_POINTS.values())

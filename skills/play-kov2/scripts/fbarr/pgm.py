@@ -13,6 +13,7 @@ RAM_BASE = 0x800000
 RAM_SIZE = 0x20000
 VIDEO_BYTES = SIZE[0] * SIZE[1] * 4
 PCM_BYTES = 735 * 2 * 2  # 44100 Hz at 60 fps, signed 16-bit stereo
+PRACTICE_LIMIT = 8 * 1024 * 1024
 GAME = tuple(range(12))
 BIOS = (0x80, 0x81, 0x82)
 TREE_SHA256 = "152b8193536c47cb8432bfc9855a5759ca1cd92d8c933c48153374efc70d00a4"
@@ -137,8 +138,11 @@ class PGM:
                 raise ValueError(f"Missing local file {name}")
         self.region = region
         self.closed = False
+        binary = verified_binary(exe)
+        self.practice_files = "practice-state-v1" in json.loads(
+            binary.with_name("build.json").read_text("ascii")).get("features", ())
         self.process = subprocess.Popen(
-            [str(verified_binary(exe))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True
         )
         try:
@@ -279,6 +283,38 @@ class PGM:
         if type(slot) is not int or not 0 <= slot < 32:
             raise ValueError("Invalid slot")
         self._command(5, slot)
+
+    def _practice_path(self, path):
+        if self.closed or self.region or not self.practice_files:
+            raise ValueError("练习快照需新版前端、运行中的大陆 204 实例")
+        path = Path(path).resolve()
+        if path.suffix != ".kovsave" or path.is_relative_to(Path(__file__).resolve().parents[2]):
+            raise ValueError("请在技能目录外使用本机 .kovsave 快照")
+        return path
+
+    def save_practice(self, path):
+        """Save one intact native checkpoint for this Windows user and exact executable."""
+        path = self._practice_path(path)
+        self.process.stdin.write(pack("<6I", 24, 0, 0, 0, 0, 0))
+        self.process.stdin.flush()
+        status, frame, size = unpack("<III", self._read(12))
+        if status or frame != self.frame or not 0 < size <= PRACTICE_LIMIT:
+            raise RuntimeError("未能保存本机练习快照")
+        sealed = self._read(size)
+        with path.open("xb") as stream:
+            stream.write(sealed)
+
+    def load_practice(self, path):
+        """Restore a complete local practice file. No raw state or memory write API."""
+        path = self._practice_path(path)
+        with path.open("rb") as stream:
+            sealed = stream.read(PRACTICE_LIMIT + 1)
+        if not 0 < len(sealed) <= PRACTICE_LIMIT:
+            raise ValueError("练习快照长度无效")
+        self.process.stdin.write(pack("<6I", 25, len(sealed), 0, 0, 0, 0))
+        self.process.stdin.write(sealed)
+        self.process.stdin.flush()
+        self._reply(0)
 
     def close(self):
         if self.closed:

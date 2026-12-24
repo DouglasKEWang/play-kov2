@@ -127,7 +127,8 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (4, 0x562AEA): "0x0243", (7, 0x562AC6): "0x0242",
              (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
              (5, 0x562B9E): "0x0262", (4, 0x562C52): "0x024D", (8, 0x562C52): "0x0261",
-             (5, 0x563336): "0x0227", (6, 0x56335A): "0x0228", (6, 0x56337E): "0x0229",
+             (6, 0x5632EE): "0x0225", (5, 0x563336): "0x0227",
+             (6, 0x56335A): "0x0228", (6, 0x56337E): "0x0229",
              (7, 0x562E4A): "0x0214",
              (6, 0x56293A): "0x0237",
              (6, 0x5628AA): "0x0233", (6, 0x5628CE): "0x0234", (8, 0x562E6E): "0x0215",
@@ -256,7 +257,7 @@ _WEAPON_ART = (
     (0x49, 4, 0x562BC2, 0x56407E, (0x5E0617, 96, 43)),
     (0x4A, 4, 0x562BE6, 0x5640A6, (0x5E071D, 96, 43)),
     (0x4B, 6, 0x562C0A, 0x5640CE, (0x5E0823, 80, 26)),
-    (0x4E, 4, 0x562C76, 0x564146, None),
+    (0x4E, 4, 0x562C76, 0x564146, (0x5E16BC, 64, 17)),
     (0x4F, 7, 0x562C9A, 0x56416E, (0x5E1704, 64, 14)),
     (0x50, 4, 0x562CBE, 0x564196, (0x5E1740, 80, 23)),
     (0x51, 4, 0x562CE2, 0x5641BE, (0x5E0923, 64, 16)),
@@ -382,6 +383,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             code = {4: "0x024D", 8: "0x0261"}.get(pal)
         elif panel == "items" and chosen and shape == 0x56484E:
             code = "0x0224" if pal == 6 else None
+        elif panel == "items" and chosen and shape == 0x564876:
+            code = "0x0225" if pal == 6 else None
         elif panel == "items" and chosen and shape == 0x563C46:
             code = "0x022E" if pal == 6 else None
         elif panel == "armor" and chosen:
@@ -410,12 +413,24 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
-    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1), (3, 0), (12, 1)):
+    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1), (3, 0), (12, 1),
+                                  (6, 0), (7, 1)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
     if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
         return None
     if ram[0x11534 + 0x12E*seat] != len(items):
+        return None
+    if character in (6, 7):
+        # China N, ordinary Diaochan 1P and Pang Tong 2P. Check the swap and
+        # allow an empty spare list after dropping the starter.
+        old, new, plain, upgrade = (("0x024E", "0x024F", 0x387840, 0x387880) if character == 6
+                                    else ("0x0251", "0x0253", 0x387A40, 0x387A80))
+        spares = [v["id"] for v in items if "0x024E" <= v["id"] <= "0x0253"]
+        if tag == plain and spares in ([], [new]):
+            return old
+        if tag == upgrade and spares in ([], [old]):
+            return new
         return None
     if character in (3, 12):
         # 正门续关。只认本机核过的机位和两弓组合。

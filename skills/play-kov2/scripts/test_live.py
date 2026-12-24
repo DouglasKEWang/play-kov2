@@ -311,7 +311,11 @@ class Live(unittest.TestCase):
             keys = list(live.opening(rec.program))
             self.assertEqual(len(keys), max(rec.program.CHECKS))
             self.assertEqual(keys[2234], (pgm.RIGHT, pgm.LEFT))
-            self.assertEqual(keys[2258], (0, pgm.LEFT))
+            self.assertEqual(keys[2250], (pgm.RIGHT, pgm.LEFT))
+            self.assertEqual(keys[2258], (0, 0))
+            presses = [(pgm.B | pgm.C | pgm.D, 0)] * 4 + [(0, 0)] * 4
+            for end in rec.program.UNLOCKS:
+                self.assertEqual(keys[end-48:end], presses * 6)
             self.assertNotEqual(rec.program.CHECKS[4479], duo.CHECKS[4479])
             ai = live.live_roof.WeaponPair()
             ai.receipts = {live.live_roof.DAGGER: 9}
@@ -319,6 +323,9 @@ class Live(unittest.TestCase):
             rec.decision(9, self.g.s, ai, (0, 0), 0)
             report = rec.finish(self.view, "fixture", "fixture")
         self.assertEqual(report["weapons_in_bag_at"], {"0x024F": 9})
+        self.assertFalse(report["regression"]["passed"])
+        self.assertIn("令旗", report["regression"]["missing"])
+        self.assertIn("2P 流马", report["regression"]["missing"])
         review = (self.out / "review.md").read_text("utf8")
         self.assertIn("1P 普通貂蝉、2P 普通庞统", review)
         self.assertIn("1P 背包确认血匕首", review)

@@ -1,27 +1,51 @@
-"""China 204 N live practice. 1P 普通貂蝉, 2P 普通庞统, stop after the two weapon checks."""
+"""China 204 N live regression. 1P 普通貂蝉, 2P 普通庞统, through the Xinye exit chest."""
 if __package__:
-    from . import duo, live_duo, live_items as items, xinye
+    from . import duo, live_duo, live_items as items, live_pack, xinye
     from .live_water import move
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
 else:
     import duo
     import live_duo
     import live_items as items
+    import live_pack
     import xinye
     from live_water import move
     from pgm import A, B, DOWN, LEFT, RIGHT, UP
 
-STEPS = (duo.TITLE + duo.ROSTER + duo.JOIN + ((4, "right", "left"), (20,))
-         + ((4, "", "left"), (20,)) * 4 + ((204,),) + duo.TO_BATTLE)
+# The counters interact. Starting with Ma Chao can leave the other two locked.
+# Walk 2P to Pang Tong during the first five steps, then keep that seat released.
+CODE = duo.BCD * 6
+STEPS = (duo.TITLE + duo.ROSTER + duo.JOIN
+         + ((4, "right", "left"), (12,)) * 3 + CODE
+         + ((4, "left", "left"), (12,), (4, "up", "left"), (12,)) + CODE
+         + ((4, "right"), (12,)) * 2 + ((4, "up"), (12,)) + CODE
+         + ((4, "left"), (20,)) * 2 + ((4,),) + duo.TO_BATTLE)
+# China 204 N, read-only flags in the order 令旗、虎符、真方天画戟.
+UNLOCKS = {2330: "令旗", 2410: "虎符", 2506: "真方天画戟"}
+
+
+def unlocked(ram):
+    return [name for name, pos in zip(UNLOCKS.values(), (0x139F1, 0x139EF, 0x139ED))
+            if ram[pos-1:pos+1] == b"\x00\xff"]
+
+
 CHECKS = {
     1856: duo.CHECKS[1856], 1916: duo.CHECKS[1916],
     2234: (0x33de0977, "two-players"),
-    2354: (0xeb34238d, "diaochan-pangtong"),
-    2558: (0xbc9a977d, "confirm"),
+    2282: (0x20fec06f, "pangtong"), 2330: (0x57e9dba3, "wood"),
+    2362: (0x8250d6f3, "mang-zhangfei"), 2410: (0x5f248d89, "elephant"),
+    2458: (0xe966094d, "ma-chao"), 2506: (0x64172196, "halberd"),
+    2558: (0x53b300c6, "diaochan-pangtong"),
     4479: (0x66a48f5e, "battle"),
 }
 DAGGER, KNIFE = "0x024F", "0x0253"
 WEAPONS = {DAGGER: (1, xinye.DAGGER), KNIFE: (2, xinye.KNIFE)}
+HORSE = "0x0220"
+LORE, BOOK = "0x0228", "0x0225"
+
+
+def walk(m, x, y, margin=4):
+    return items.go(dict(center_x=m["world_x"], lane_y=m["world_y"]), x, y, margin, margin)
 
 
 def held(p, code):
@@ -32,6 +56,107 @@ def held(p, code):
 
 def grounded(m):
     return m.get("mode") == 2 and m.get("vertical_offset") == 0
+
+
+class Regression:
+    """Evaluate observations even with --review off. A planned input earns no credit."""
+
+    def __init__(self, route):
+        self.route = route
+        self.at = {}
+        self.previous = None
+        self.lit = set()
+        self.before_fourth = None
+        self.errors = set()
+        self.ranking = []
+        self.end_hp = {}
+
+    def observe(self, f, s, pilot, keys):
+        def mark(name, value):
+            if value:
+                self.at.setdefault(name, f)
+
+        team = s["players"]
+        one, two = team.get(1, {}), team.get(2, {})
+        if s.get("chapter") == 1:
+            if not s.get("prompt") and any(k & B for k in keys):
+                self.errors.add("第一章战斗出现 B 输入")
+            mark("2P 神龙古水", held(two, items.WATER))
+            mark("1P 夏侯惇令", held(one, items.XIAHOU_SEAL))
+            mark("劝降两票", s.get("prompt") == "surrender" and (s.get("choice_marks") or {}).get("B") == 2)
+            for site in s.get("fire_sites", ()):
+                if site["burning"] and site["point"] in items.FIRE_POINTS.values():
+                    self.lit.add(site["point"])
+            if len(self.lit) == 4 and "四处起火" not in self.at:
+                self.at["四处起火"] = f
+                if self.previous and self.previous[0] == f - 1:
+                    self.before_fourth = self.previous[1]
+                if not self.before_fourth or not 0 < self.before_fourth < 176:
+                    self.errors.add("第四处起火前未确认夏侯惇体力低于一半")
+            self.previous = f, pilot.xiahou_hp
+        if s.get("chapter") != 2:
+            return
+        phase = s.get("phase_byte")
+        mark("屋顶", phase == 4)
+        mark("地面武器库", phase == 6 and not s.get("transition")
+             and any(p.get("position_valid") for p in team.values()))
+        mark("军令状补夏侯惇令至两次", phase == 6 and pilot.refilled is not None
+             and items.quantity(one, items.XIAHOU_SEAL) == 2)
+        mark("武器库双龙开口", pilot.opened is not None)
+        mark("武器库中央大箱", pilot.vault_box is not None)
+        mark("1P 道家密本", phase == 6 and held(one, LORE))
+        mark("2P 孙子兵法", phase == 6 and held(two, BOOK))
+        mark("2P 薤叶芸香", phase == 5 and held(two, items.HERB))
+        mark("三次落地", pilot.jumps.landed == 3)
+        mark("屋顶密室", phase == 8)
+        mark("龙嘴开启", pilot.dragon_open is not None)
+        mark("中央大箱", pilot.central is not None)
+        mark("2P 流马", phase == 8 and held(two, HORSE))
+        mark("密室清箱", pilot.loot is not None)
+        mark("出口木箱出现", phase == 5 and pilot.box_seen)
+        mark("1P 薤叶芸香", pilot.herb is not None)
+        for code, (seat, name) in WEAPONS.items():
+            mark(name + "入包", code in pilot.receipts)
+            mark(name + "在手且初始武器离包", seat in pilot.equipped and
+                 team.get(seat, {}).get("weapon_id_hint") == code)
+        if pilot.finished and one and two:
+            self.end_hp = {f"{i}P": pilot.previous_hp.get(i) for i in (1, 2)}
+            if not all((v or 0) > 0 for v in self.end_hp.values()):
+                self.errors.add("终点未确认双人实血")
+            self.ranking = live_pack.rank(team, turtle=True, required=(items.XIAHOU_SEAL,))
+            if not (held(one, items.XIAHOU_SEAL) and items.quantity(two, items.WATER) == 1):
+                self.errors.add("未保留夏侯惇令和单瓶神龙古水")
+            for seat, (_, old, new) in live_pack.UPGRADES.items():
+                if seat == 1 and self.route == "armory":
+                    continue
+                if team[seat].get("weapon_id_hint") != new or items.quantity(team[seat], old):
+                    self.errors.add(f"{seat}P 最终手持或初始武器不符")
+            if self.route == "roof" and not (held(two, HORSE) and held(one, items.HERB)):
+                self.errors.add("未保留流马和薤叶芸香")
+            if self.route == "armory" and not held(two, items.HERB):
+                self.errors.add("地面路线未保留薤叶芸香")
+            if self.route == "armory" and not (held(one, LORE) and held(two, BOOK)
+                                               and items.quantity(one, items.XIAHOU_SEAL) == 2):
+                self.errors.add("未带出武器库双书和两次夏侯惇令")
+            if any(p.get("lives_with_current") != 2 for p in (one, two)):
+                self.errors.add("未保住两席初始命数")
+
+    def result(self, unlocks):
+        goals = ["2P 神龙古水", "四处起火", "劝降两票", "1P 夏侯惇令"]
+        if self.route == "roof":
+            goals += ["屋顶", "血匕首入包", "血匕首在手且初始武器离包", "三次落地", "屋顶密室",
+                      "龙嘴开启", "中央大箱", "2P 流马", "密室清箱"]
+        else:
+            goals += ["地面武器库", "军令状补夏侯惇令至两次", "武器库双龙开口",
+                      "武器库中央大箱", "1P 道家密本", "2P 孙子兵法", "2P 薤叶芸香"]
+        goals += ["巫刀入包", "巫刀在手且初始武器离包"]
+        if self.route == "roof":
+            goals += ["出口木箱出现", "1P 薤叶芸香"]
+        missing = [name for name in UNLOCKS.values() if name not in unlocks]
+        missing += [name for name in goals if name not in self.at]
+        return dict(passed=not missing and not self.errors and bool(self.ranking),
+                    frames={**unlocks, **self.at}, missing=missing, errors=sorted(self.errors),
+                    hp_before_fourth=self.before_fourth, final_hp=self.end_hp, bag_priority=self.ranking)
 
 
 class GroundJumps:
@@ -88,12 +213,24 @@ class WeaponPair(live_duo.Controller):
     def __init__(self, route="roof"):
         super().__init__(route)
         self.eagle = self.hole = self.clear = self.cart = None
+        self.upper_cart = None
+        self.cart_delay = None
+        self.wood_at = None
+        self.vault_at = self.refilled = self.lock_at = None
+        self.opened = self.vault_box = self.books = None
         self.chase = self.dismount = self.attack = None
         self.jumps = GroundJumps()
         self.seen_room = False
         self.dodging_entry = False
+        self.flanked = False
         self.finished = None
         self.receipts = {}
+        self.upgrade = None
+        self.equipped = {}
+        self.street_at = None
+        self.dragon = self.box = self.loot = self.score = None
+        self.dragon_open = self.central = self.horse = self.herb = None
+        self.box_seen = False
         self.last_offset = None
 
     def _act(self, note, one=0, two=0):
@@ -176,8 +313,8 @@ class WeaponPair(live_duo.Controller):
 
     def _open_hole(self, f, s, m, partner, targets):
         if self.hole is None:
-            if not (targets and grounded(m) and 1210 <= m["world_x"] <= 1260
-                    and 165 <= m["world_y"] <= 221 and partner["world_x"] >= 1200):
+            if not (targets and grounded(m) and 1100 <= m["world_x"] <= 1400
+                    and 145 <= m["world_y"] <= 235 and partner["world_x"] >= 1080):
                 return
             self.hole = f
         age = f - self.hole
@@ -196,18 +333,220 @@ class WeaponPair(live_duo.Controller):
         key = self.jumps.poll(f, m)
         return self._act(self.jumps.note or "洞口等待普通貂蝉站稳", key, cover)
 
-    def _room(self, f, targets, one, two):
+    def _stop(self, message):
+        self.finished = message
+        return self._act(message)
+
+    def _room(self, f, s, targets, one, two):
         self.seen_room = True
         if targets:
             self.clear = None
             return
         if self.clear is None:
             self.clear = f
-        if f - self.clear >= 57:
-            def exit_key(m):
-                dx = 245 - m["world_x"]
-                return DOWN if abs(dx) < 28 else RIGHT if dx > 0 else LEFT
-            return self._act("密室清兵后双人居中向下离开", exit_key(one), exit_key(two))
+        if f - self.clear < 45:
+            return
+        if f - self.clear > 1100:
+            return self._stop("屋顶密室未完成，检查机关、宝箱和流马归属")
+        if self.dragon is None:
+            keys = walk(one, 147, 160, 2), walk(two, 359, 160, 2)
+            if any(keys):
+                return self._act("两人上行，分站左右龙头", *keys)
+            self.dragon = f
+        age = f - self.dragon
+        if age < 17:
+            return self._act("转向各自龙头", LEFT if age < 3 else 0, RIGHT if age < 3 else 0)
+        if age < 221:
+            return self._knock(age - 17, "左右龙头，左二右一", (1, 1, 2))
+        if self.dragon_open is None:
+            if not any(pal == 19 and shape == 0x7A5DA5 for x, y, w, h, pal, flip, shape in s["sprites"]):
+                if age > 260:
+                    return self._stop("未见右侧龙嘴打开，停止敲击")
+                return self._act("检查龙嘴")
+            self.dragon_open = f
+        stage = f - self.dragon_open
+        if stage < 286:
+            return self._knock(stage, "龙嘴已开，右三左二右一", (2, 2, 2, 1, 1, 2))
+        boxes = s.get("chests", ())
+        if self.central is None:
+            if not any(b["style"] == "large" for b in boxes):
+                if stage > 346:
+                    return self._stop("未见密室中央大箱")
+                return self._act("等中央大箱出现")
+            self.central = f
+        if self.box is None:
+            keys = walk(one, 148, 197), walk(two, 285, 199)
+            if any(keys):
+                return self._act("普通貂蝉对左上木箱，普通庞统对中央大箱", *keys)
+            self.box = f
+        age = f - self.box
+        if age < 13:
+            key = LEFT if age < 3 else 0
+            return self._act("两人面向宝箱", key, key)
+        if age < 95:
+            hit = age < 73 and (age - 13) % 12 < 4
+            return self._act("普通貂蝉下加 A 开木箱，普通庞统开大箱取流马",
+                             DOWN | A if hit else 0, A if hit else 0)
+        if self.horse is None:
+            if not held(s["players"][2], HORSE):
+                drop = next((d for d in s["drops"] if d.get("item_id") == HORSE), None)
+                key = items.pickup(s["players"][2], drop, f // 4) if drop else (A if f % 10 < 4 else 0)
+                return self._act("等普通庞统背包确认流马", 0, key)
+            self.horse = f
+        if boxes:
+            return self._remaining(f, boxes, one, two)
+        if self.score is None:
+            score = next((d for d in s["drops"] if d.get("kind") == "score"), None)
+            if score and f - self.horse < 90:
+                k = walk(one, score["center_x"] + s["camera"]["x"], score["lane_y"] + s["camera"]["y"], 3)
+                if k:
+                    return self._act("普通庞统已取流马，普通貂蝉拾取分数物品", k)
+            self.score = f
+        if f - self.score < 28:
+            return self._act("复核宝箱和流马", A if f - self.score < 4 else 0)
+        if self.loot is None:
+            keys = walk(one, 236, 214, 5), walk(two, 260, 215, 5)
+            if any(keys):
+                return self._act("密室开箱完毕，双人居中", *keys)
+            self.loot = f
+        return self._act("已确认流马，向下离开密室", DOWN, DOWN)
+
+    def _knock(self, age, label, order):
+        index, beat = divmod(age, 36)
+        seat = order[index] if index < len(order) and beat < 4 else None
+        return self._act(label, A if seat == 1 else 0, A if seat == 2 else 0)
+
+    def _remaining(self, f, boxes, one, two):
+        box = boxes[0]
+        right = box["style"] == "silver"
+        x = box["world_x"] + (-40 if right else 40)
+        step = walk(two if right else one, x, box["world_y"])
+        key = step or ((RIGHT if right else LEFT) | DOWN | A if f % 10 < 4 else 0)
+        return self._act("仍有密室宝箱，补打后再离开", 0 if right else key, key if right else 0)
+
+    def _street(self, f, s, one, two):
+        if not self.seen_room or self.horse is None or self.central is None:
+            return self._stop("未完成屋顶密室，不能计为双打回归通过")
+        if self.street_at is None:
+            self.street_at = f
+        if f - self.street_at > 360:
+            return self._stop("出口木箱未确认薤叶芸香入包")
+        box = any((w, h, pal, shape) == (48, 25, 8, 0x779F93)
+                  for x, y, w, h, pal, flip, shape in s["sprites"])
+        self.box_seen |= box
+        if self.box_seen and not box and held(s["players"][1], items.HERB):
+            self.herb = f
+            return self._stop("出口木箱已开，普通貂蝉已取薤叶芸香")
+        if box:
+            if two["world_y"] < 197:
+                return self._act("巫刀已在手，普通庞统向下对准木箱", 0, DOWN)
+            return self._act("普通庞统开出口木箱", 0, A if f % 12 < 4 else 0)
+        herb = next((d for d in s["drops"] if d.get("item_id") == items.HERB), None)
+        if herb and items.capacity(s["players"][1], items.HERB):
+            key = walk(one, herb["center_x"] + s["camera"]["x"], herb["lane_y"] + s["camera"]["y"], 3)
+            return self._act("普通貂蝉取薤叶芸香", key or (A if f % 8 < 4 else 0))
+        return self._act("等待薤叶芸香落地")
+
+    def _vault(self, f, s, one, two, targets):
+        """The ground armory reverses the seats and has a different lock."""
+        team = s["players"]
+        if self.vault_at is None:
+            if (self.armory_at is None or targets or s.get("chests") or
+                    not any(d.get("kind") == "seal_refill" for d in s["drops"])):
+                return None
+            self.vault_at = f
+        age = f - self.vault_at
+        if age > 1000:
+            return self._stop("武器库机关或双书未完成，停止推进")
+        if self.refilled is None:
+            if items.quantity(team[1], items.XIAHOU_SEAL) != 2:
+                if age >= 125:
+                    return self._stop("未确认军令状把夏侯惇令从一次补至两次")
+                key = walk(one, 398, 193) or (A if age % 8 < 4 else 0)
+                return self._act("普通貂蝉捡军令状，普通庞统先到左龙头", key, walk(two, 147, 160, 2))
+            self.refilled = f
+        if self.lock_at is None:
+            keys = walk(one, 359, 160, 2), walk(two, 147, 160, 2)
+            if any(keys):
+                return self._act("夏侯惇令已两次，普通貂蝉到右龙头", *keys)
+            self.lock_at = f
+        k = f - self.lock_at
+        if k < 17:
+            return self._act("武器库两人分别向外转身", RIGHT if k < 3 else 0, LEFT if k < 3 else 0)
+        if k < 255:
+            return self._knock(k - 17, "武器库右二左三", (1, 1, 2, 2, 2))
+        if self.opened is None:
+            mouths = {shape for x, y, w, h, pal, flip, shape in s["sprites"] if pal == 19}
+            if not {0x7A4171, 0x7A5DA5}.issubset(mouths):
+                if k > 295:
+                    return self._stop("武器库两侧龙嘴未开")
+                return self._act("检查武器库龙嘴")
+            self.opened = f
+        stage = f - self.opened
+        if stage < 274:
+            return self._knock(stage, "武器库右一左二右三", (1, 2, 2, 1, 1, 1))
+        if self.vault_box is None:
+            if not any((w, h, pal, shape) == (64, 32, 8, 0x779E43)
+                       for x, y, w, h, pal, flip, shape in s["sprites"]):
+                if stage > 320:
+                    return self._stop("未确认武器库中央大箱")
+                return self._act("观察武器库中央大箱")
+            self.vault_box = f
+        lore, book = held(team[1], LORE), held(team[2], BOOK)
+        if lore and book:
+            self.books = self.books or f
+            if f - self.books < 24:
+                return self._act("核对道家密本与孙子兵法")
+            return self._act("双书已入包，向下出武器库", DOWN, DOWN)
+        hit = A if (f - self.vault_box) % 10 < 4 else 0
+        return self._act("普通貂蝉取道家密本，普通庞统打大箱取孙子兵法",
+                         0 if lore else walk(one, 259, 180) or hit,
+                         0 if book else walk(two, 245, 210) or hit)
+
+    def _ground_herb(self, f, s, two):
+        if held(s["players"][2], items.HERB):
+            return None
+        cam = s.get("camera") or {}
+        if cam.get("x", 0) < 199:
+            return None
+        if self.wood_at is None:
+            self.wood_at = f
+        if f - self.wood_at > 360:
+            return self._stop("地面街道木箱未确认薤叶芸香")
+        hit = A if f % 8 < 4 else 0
+        if any(v[-1] == 0x779F93 and v[0] + cam["x"] == 613 for v in s["sprites"]):
+            return self._act("普通庞统对线开地面木箱", hit, walk(two, 619, 198, 3) or hit)
+        herb = next((d for d in s["drops"] if d.get("item_id") == items.HERB
+                     and d.get("center_x") is not None and d.get("lane_y") is not None), None)
+        if herb:
+            step = walk(two, herb["center_x"] + cam["x"], herb["lane_y"] + cam["y"], 3)
+            return self._act("普通庞统捡薤叶芸香", hit, step or hit)
+        return None
+
+    def _street_cart(self, f, s, two):
+        # The armory team approaches the pair of carts from the left, in
+        # the middle of a wave. Finish the close exchange before splitting.
+        if self.upper_cart is None:
+            sprites = s.get("sprites", ())
+            # On the herb route only the lower cart's edge may be visible.
+            close = (two["world_x"] >= 770 and any(v[-1] == 0x78BF9C for v in sprites)
+                     and any(v[-1] == 0x7842D4 for v in sprites))
+            if not close and not any(pal == 6 and shape == 0x7842D4 and 0 <= x <= 440 and y < 165
+                                     for x, y, w, h, pal, flip, shape in sprites):
+                return None
+            self.upper_cart = f
+            self.cart_delay = 15 if close else 45
+        age = f - self.upper_cart
+        if age < self.cart_delay:
+            return None
+        if age > 420:
+            self.finished = "地面上方弩车未确认巫刀，停止追车"
+            return self._act(self.finished)
+        hit = A if f % 8 < 4 else 0
+        y = two["world_y"]
+        side = RIGHT if two["world_x"] < 960 else 0
+        return self._act("普通貂蝉掩护，普通庞统对准上方弩车",
+                         RIGHT | hit, UP if y > 181 else DOWN if y < 176 else side | hit)
 
     def _cart(self, f, s, m):
         if self.cart is None:
@@ -233,6 +572,33 @@ class WeaponPair(live_duo.Controller):
             return self._act("普通庞统向左打弩车", 0, LEFT | (A if age % 8 < 4 else 0))
         return self._pickup(f, s, KNIFE)
 
+    def _switch(self, f, s, combat, motion):
+        change = self.upgrade
+        seat = change.seat
+        if not live_duo.alive(seat, s["players"].get(seat), combat, self.roster):
+            self.finished = "换装时失去角色读数"
+            return self._act(self.finished)
+        if f - change.start in (25, 80, 115) and motion.get(35 + seat, {}).get("mode") == 8:
+            return self._stop("换装时受到攻击，保留当前背包")
+        key = change.poll(f, s)
+        if change.failure:
+            self.finished = change.failure
+            return self._act(self.finished)
+        if change.done:
+            self.equipped[seat] = f
+            self.upgrade = None
+            self.chase = None
+            return None
+        # The fight on the ground route continues around the equipment menu.
+        # Cover the left approach without moving into Pang Tong's pickup.
+        cover = (self.xinye == "armory" and self.upper_cart is not None
+                 and seat == 2 and s.get("phase_byte") == 5
+                 and not s.get("pause_combat") and not s["players"].get(1, {}).get("open_panel")
+                 and live_duo.alive(1, s["players"].get(1), combat, self.roster))
+        if cover:
+            return self._act(change.note + "，普通貂蝉向左掩护", LEFT | (A if f % 8 < 4 else 0), key)
+        return self._act(change.note, key if seat == 1 else 0, key if seat == 2 else 0)
+
     def decide(self, f, s, combat, motion):
         self.last_offset = motion.get(36, {}).get("vertical_offset")
         if (s.get("chapter") != 1 or s.get("section_signal") != 1 or
@@ -240,6 +606,16 @@ class WeaponPair(live_duo.Controller):
             self.dodging_entry = False
         if self.finished:
             return self._act(self.finished)
+        if self.upgrade:
+            self.previous_hp = {i: combat[35+i]["hp"] for i in (1, 2) if 35+i in combat}
+            if f != self.last_frame + 1:
+                self.finished = "换装观察中断，停止输入"
+                return self._act(self.finished)
+            keys = self._switch(f, s, combat, motion)
+            if keys is not None:
+                self.last_frame = f
+                self.reaction = {}
+                return keys
         if ((s.get("chapter") or 0) > 2 or
                 (s.get("chapter") == 2 and (s.get("boss") or s.get("prompt") == "river_route"))):
             self.finished = "新野拾取窗口已过，未确认目标武器"
@@ -247,6 +623,25 @@ class WeaponPair(live_duo.Controller):
         return super().decide(f, s, combat, motion)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
+        if (s.get("chapter") == 1 and (s.get("boss") or {}).get("name") == "夏侯惇"
+                and self.xiahou_hp and all(motion.get(i) for i in (28, 36, 37))):
+            rider, one = motion[28], motion[36]
+            # The markers enter the camera before the section counter advances.
+            # Stop chasing as soon as we have the bottle, fuel and a low boss.
+            if (s.get("section_signal") == 2 and s.get("fire_sites")
+                    and items.below_half(s["boss"], combat[28])
+                    and any(items.quantity(p, items.WATER) for p in s["players"].values())
+                    and sum(items.quantity(p, items.FIRE) for p in s["players"].values()) >= 4):
+                if not self.powder.approach and (s.get("camera") or {}).get("x", 0) > 0:
+                    return self._act("夏侯惇已低于半血，双人向左上撤回火药区", LEFT | UP, LEFT | UP)
+                self.powder.approach = True
+            if self.rematch and not self.flanked:
+                if one["world_x"] > rider["world_x"] + 18 or one["world_x"] > 390 or rider["world_x"] > 400:
+                    self.flanked = True
+                else:
+                    cover = super()._ordinary(f, s, combat, pair, targets, avoid, motion)[1]
+                    side = RIGHT | (UP if one["world_y"] > rider["world_y"] - 40 else 0)
+                    return self._act("再战普通貂蝉错线绕后，普通庞统掩护", side, cover)
         # This pair is still on the landing lane during the entry jump.
         # Split above it before FirstBottle starts the run-up in section 2.
         boss = motion.get(28, {})
@@ -263,7 +658,7 @@ class WeaponPair(live_duo.Controller):
                 return move(m, x, boss["world_y"] - 52)
 
             return self._act("避开夏侯惇落点，普通庞统留出冲撞距离", sidestep(1, 1680), sidestep(2, 1800))
-        if s.get("chapter") == 2 and s["phase_byte"] in (4, 5, 8):
+        if s.get("chapter") == 2 and s["phase_byte"] in (4, 5, 6, 8):
             phase, section = s["phase_byte"], s["section_signal"]
             p = s["players"]
             one, two = motion.get(36), motion.get(37)
@@ -272,28 +667,36 @@ class WeaponPair(live_duo.Controller):
                         for actor in (one, two))
             if not valid or not all(live_duo.alive(i, p.get(i), combat, self.roster) for i in (1, 2)):
                 return self._act("等双人位置与动作读数")
+            if phase == 6 and self.xinye == "armory":
+                keys = self._vault(f, s, one, two, targets)
+                if keys is not None:
+                    return keys
             for code, (seat, name) in WEAPONS.items():
                 if code not in self.receipts and held(p[seat], code):
                     self.receipts[code] = f
                     self.chase = None
-            if all(held(p[i], code) for code, (i, _) in WEAPONS.items()):
-                self.finished = "双武器练习完成，普通貂蝉背包确认血匕首，普通庞统背包确认巫刀"
-                return self._act(self.finished)
+                    self.upgrade = live_pack.Upgrade(f, seat, p[seat])
+                    return self._switch(f, s, combat, motion)
             if KNIFE in self.receipts:
-                self.finished = ("地面练习完成，普通庞统背包确认巫刀，已放弃屋顶血匕首"
-                                 if self.xinye == "armory" else "普通庞统已取巫刀，未同时确认普通貂蝉的血匕首")
-                return self._act(self.finished)
+                if self.xinye == "armory":
+                    self.finished = "地面练习完成，普通庞统已换巫刀，已放弃屋顶血匕首"
+                    return self._act(self.finished)
+                return self._street(f, s, one, two)
             keys = None
             if phase == 4 and section == 1 and DAGGER not in self.receipts:
                 keys = self._intercept(f, s, one)
             elif phase == 4 and section == 2:
                 keys = self._open_hole(f, s, one, two, targets)
             elif phase == 8:
-                keys = self._room(f, targets, one, two)
+                keys = self._room(f, s, targets, one, two)
             elif phase == 5 and self.seen_room:
                 keys = self._cart(f, s, two)
+            elif phase == 5 and section == 1 and self.xinye == "armory":
+                keys = self._ground_herb(f, s, two)
             elif phase == 5 and any(d.get("item_id") == KNIFE for d in s["drops"]):
                 keys = self._pickup(f, s, KNIFE)
+            elif phase == 5 and section == 2 and self.xinye == "armory":
+                keys = self._street_cart(f, s, two)
             if keys is not None:
                 return keys
         return super()._ordinary(f, s, combat, pair, targets, avoid, motion)

@@ -19,6 +19,7 @@ __pycache__/
 *.[rR][oO][mM]
 *.ini
 *.bin
+*.kovsave
 *.exe
 *.dll
 *.zip

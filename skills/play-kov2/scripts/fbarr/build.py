@@ -11,7 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ARCHIVE_SHA256 = "190bce0930c962023e584d6ac94e51f358b38fe79a5c353f97afeb5dc8558484"
 TREE_SHA256 = "152b8193536c47cb8432bfc9855a5759ca1cd92d8c933c48153374efc70d00a4"
-GLUE = ("host.cpp", "arm_alloc.cpp", "sek_bridge.cpp", "driverlist.h")
+GLUE = ("host.cpp", "practice_state.cpp", "arm_alloc.cpp", "sek_bridge.cpp", "driverlist.h")
 INCLUDES = ("burn burn/drivers/pgm burn/devices burn/sound cpu cpu/m68k cpu/arm7 "
             "cpu/z80 depend/libs/zlib burner").split()
 MODULES = (
@@ -95,7 +95,7 @@ def compile_exe(work):
             opts = [cc, "-std=gnu99"]
         run(*opts, *flags, "-c", name, "-o", dest)
         objs.append(dest)
-    run(cxx, "-static", "-s", "-Wl,--no-insert-timestamp", "-o", "kov2pgm.exe", *objs)
+    run(cxx, "-static", "-s", "-Wl,--no-insert-timestamp", "-o", "kov2pgm.exe", *objs, "-lcrypt32")
 
 
 def build(source, out, archive=None, verify_only=False):
@@ -124,7 +124,7 @@ def build(source, out, archive=None, verify_only=False):
         exe = work / "kov2pgm.exe"
         metadata = {
             "protocol": "PGM007A",
-            "features": ["duo-motion-v2", "av-60-v2"],
+            "features": ["duo-motion-v2", "av-60-v2", "practice-state-v1"],
             "source_sha256": TREE_SHA256,
             "exe_sha256": hashlib.sha256(exe.read_bytes()).hexdigest(),
         }

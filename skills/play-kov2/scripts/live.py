@@ -72,6 +72,8 @@ class Record:
         self.team, self.plan = selection(team, xinye)
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
+        self.unlocks = {}
+        self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
         self.path = Path(path).resolve()
         self.stack = ExitStack()
@@ -102,6 +104,17 @@ class Record:
             self.inputs.write(f"{self.frame},{self.count},{self.keys[0]},{self.keys[1]}\n")
             self.count = 0
 
+    def check_unlocks(self, f, ram):
+        names = live_roof.unlocked(ram)
+        expected = [v for at, v in live_roof.UNLOCKS.items() if at <= f]
+        if names != expected:
+            raise RuntimeError(f"选人 F{f} 隐藏物品开启标记不符，预期 {expected}，读到 {names}")
+        if f in live_roof.UNLOCKS:
+            item = live_roof.UNLOCKS[f]
+            self.unlocks[item] = f
+            if self.review:
+                self.review.stream.write(f"| {f} | 选人确认{item}开启标记 | — | — | — | — |\n")
+
     def frame_done(self, f, keys, pixels):
         if f != self.frame + 1:
             raise RuntimeError("输入日志帧号不连续")
@@ -123,6 +136,7 @@ class Record:
     def decision(self, f, s, controller, keys, elapsed):
         if self.program is live_roof:
             self.receipts = controller.receipts.copy()
+            self.regression.observe(f, s, controller, keys)
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
@@ -158,10 +172,14 @@ class Record:
         stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
                      controller="local_rules", opening_frames=min(self.frame, max(self.program.CHECKS)),
                      seats=self.team, review=self.with_review, xinye=self.xinye, xinye_plan=self.plan,
-                     weapons_in_bag_at=self.receipts,
+                     weapons_in_bag_at=self.receipts, unlocked_at=self.unlocks,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
+            if self.regression:
+                result = stats["regression"] = self.regression.result(self.unlocks)
+                if self.review:
+                    self.review.regression(result)
             json.dump(stats, fp, ensure_ascii=False, indent=2)
         return stats
 
@@ -253,6 +271,8 @@ def _drive(g, view, record, limit=None):
         if not view.pump(label(f) if f < opening_end else pilot.label):
             return "窗口关闭"
         if f < opening_end:
+            if practice and (f in live_roof.UNLOCKS or f == 2558):
+                record.check_unlocks(f, g.ram())
             keys = next(frames)
             task = label(f)
         else:
@@ -309,7 +329,7 @@ def main(argv=None):
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
     parser.add_argument("--team", nargs=2, default=live_duo.Controller.names, metavar=("1P", "2P"),
-                        help="默认普通孔明 血赵云，普通貂蝉 普通庞统为新野取武器专项练习")
+                        help="默认普通孔明 血赵云，普通貂蝉 普通庞统回归至新野密室出口木箱")
     parser.add_argument("--xinye", choices=city.OPTIONS, default="auto",
                         help="按武器目标决定新野路线，armory 强制不点火进武器库，roof 强制放火走屋顶")
     parser.add_argument("--review", action="store_true", help="写入 review.md，记录留气、冲撞和拾取，补充事件日志")

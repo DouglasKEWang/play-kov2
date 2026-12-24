@@ -265,7 +265,8 @@ static int weapon_factors(Byte* out, unsigned& len) {
     return 0;
 }
 
-// Only load snapshots created here, with the exact same driver, core and process.
+// Standard native slots stay in this process. Optional private practice files
+// use the same complete slots, bound to the local user and the host build.
 static int save_slot(unsigned id) {
     if (!active||id>=32) return 1;
     Byte* packed=nullptr;
@@ -298,6 +299,39 @@ static void shutdown_core() {
     BurnLibExit();
     active=false; reader=nullptr;
     for(auto& slot:slots) slot=Slot();
+}
+
+bool protect_practice(bool seal, std::vector<Byte>& bytes);
+static const unsigned stateLimit = 8u*1024*1024;
+static int export_practice(std::vector<Byte>& packet) {
+    // Slot 31 is also available to callers. Don't disturb their in-process copy.
+    Slot saved;
+    std::swap(saved, slots[31]);
+    int rc=save_slot(31);
+    std::swap(saved, slots[31]);
+    if (rc || saved.packed.size()>stateLimit-sizeof pixels-4096) return 3;
+    unsigned header[]={0x3150474B,frame,(unsigned)saved.packed.size()};
+    packet.resize(sizeof header + sizeof pixels + saved.packed.size());
+    memcpy(packet.data(),header,sizeof header);
+    memcpy(packet.data()+sizeof header,pixels,sizeof pixels);
+    memcpy(packet.data()+sizeof header+sizeof pixels,saved.packed.data(),saved.packed.size());
+    return protect_practice(true,packet) && packet.size()<=stateLimit ? 0 : 4;
+}
+
+static int restore_practice(std::vector<Byte>& packet) {
+    unsigned header[3];
+    if (!protect_practice(false,packet) || packet.size()<=sizeof header+sizeof pixels) return 4;
+    memcpy(header,packet.data(),sizeof header);
+    if (header[0]!=0x3150474B || header[2]!=packet.size()-sizeof header-sizeof pixels) return 5;
+    Slot saved;
+    saved.frameNo=header[1];
+    saved.display.resize(width*height);
+    memcpy(saved.display.data(),packet.data()+sizeof header,sizeof pixels);
+    saved.packed.assign(packet.begin()+sizeof header+sizeof pixels,packet.end());
+    std::swap(saved,slots[31]);
+    int rc=load_slot(31);
+    std::swap(saved,slots[31]);
+    return rc;
 }
 
 // Local binary pipe. All integers are little-endian 32-bit, without struct padding.
@@ -375,6 +409,19 @@ int main() {
             case 21: rc=defense(buf.data(),n);break;
             case 22: rc=weapon_factors(buf.data(),n);break;
             case 23: n=3*5*sizeof(unsigned);rc=motion(buf.data(),n);break;
+            case 24: {
+                std::vector<Byte> packet;
+                rc=region ? 6 : export_practice(packet);
+                if (!result(rc,packet.data(),(unsigned)packet.size())) return 19;
+                continue;
+            }
+            case 25: {
+                if (!cmd[1] || cmd[1]>stateLimit) return 20;
+                std::vector<Byte> packet(cmd[1]);
+                if (!get(packet.data(),packet.size())) return 21;
+                rc=region ? 6 : restore_practice(packet);
+                break;
+            }
             default: rc=99;
         }
         if (!result(rc,buf.data(),n)) break;

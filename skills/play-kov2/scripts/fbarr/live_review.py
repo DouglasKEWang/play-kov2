@@ -55,6 +55,25 @@ class Review:
                           "| 观察帧 | 事件 | 气 | 神龙古水 | 火焰弹 | 下帧按键 |\n"
                           "|---|---|---|---|---|---|\n")
 
+    def regression(self, result):
+        title = "通过" if result["passed"] else "未通过"
+        self.stream.write(f"\n## 本次路线回归{title}\n\n")
+        if result.get("final_hp"):
+            hp = result["final_hp"]
+            self.stream.write(f"- 终点实血　1P {hp['1P']}，2P {hp['2P']}\n")
+        for name, frame in result["frames"].items():
+            self.stream.write(f"- F{frame}　{name}\n")
+        for missing in result["missing"]:
+            self.stream.write(f"- 未确认　{missing}\n")
+        for reason in result["errors"]:
+            self.stream.write(f"- {reason}\n")
+        if result["bag_priority"]:
+            self.stream.write("\n## 结束时的普通背包，数字小的优先保留\n\n")
+            for row in result["bag_priority"]:
+                self.stream.write(f"- 第{row['priority']}档　{row['seat']}P {row['item']} ×{row['count']}，"
+                                  f"{row['reason']}\n")
+        self.stream.flush()
+
     def _fire(self, f, s, controller, keys, notes):
         action = controller.powder.note
         if action != self.fire_action:
@@ -83,6 +102,9 @@ class Review:
 
     def observe(self, f, s, controller, keys):
         notes = []
+        for seat, at in getattr(controller, "equipped", {}).items():
+            if at == f:
+                notes.append(f"{seat}P 复核手持，初始武器离包，其余库存不变")
         for code, at in getattr(controller, "receipts", {}).items():
             if at == f:
                 seat, name = WEAPONS[code]

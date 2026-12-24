@@ -136,7 +136,8 @@ def compare_actions(roms):
 - `g.ram()` 返回只读的 128 KiB 普通 68K 工作 RAM 副本，按 CPU 大端字节序排列。偏移 0 对应 `0x800000`，最后一个字节对应 `0x81ffff`。`kov2_state.read_ram(g.ram())` 将已校准的字段转成字典。见[各席生命、位置、物品和不确定项](../../references/ram-204.md)。
 - `g.defense()` 在同一帧读取 18 件常规护甲与 21 种来袭来源对 18 名武将的数值。旧前端需用新目录重建。见[C 模式正常拾取与双人对照](ARMOR.md)。
 - `g.combat()` 另读当前战斗槽的实血、角色、形态和冰火雷爆系数。见[按目标选招](../../references/elements.md)。更新过脚本要用新目录重建前端。`elements.py --compare` 独立开机两次，验证同一输入在 15 个时点的画面与血条一致，再核对存档和恢复后的实血。
-- `g.save(slot)` 和 `g.load(slot)` 通过原生 BurnStateCompress / BurnStateDecompress 使用本进程的 0 至 31 号槽位。关进程即清空，只能恢复自己在当前进程里保存的状态。程序不接收外部存档，也没有写内存指令。
+- `g.save(slot)` 和 `g.load(slot)` 使用原生 BurnStateCompress / BurnStateDecompress。0 至 31 号槽位随进程结束清空。
+- 中国版 204 的 `practice-state-v1` 构建另支持[本机练习快照](../../references/checkpoints.md)。`g.save_practice(path)` 和 `g.load_practice(path)` 只保存和恢复本机用户在同一可执行文件下封装的完整状态。只用 `.kovsave`，没有写内存、导入明文或局部编辑指令。复测优先用 `checkpoints.restore`，它会核对目标帧并处理刚恢复时的调色板延迟。
 
 ## 构建边界和已知限制
 

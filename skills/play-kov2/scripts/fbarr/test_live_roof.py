@@ -158,18 +158,40 @@ class Practice(unittest.TestCase):
         self.go(2)
         self.assertEqual(self.ai.receipts, {roof.DAGGER: 2})
         self.assertIsNone(self.ai.finished)
-        stack(self.two, roof.KNIFE)
-        self.assertEqual(self.go(3), (0, 0))
-        self.assertIn("双武器练习完成", self.ai.finished)
-        self.assertEqual(self.ai.receipts, {roof.DAGGER: 2, roof.KNIFE: 3})
+        # Pickup is not a pass. A missing hand signal must stop before C/D/B+C.
+        for f in range(3, 28):
+            self.assertEqual(self.go(f), (0, 0))
+        self.assertIn("换装中止", self.ai.finished)
+        self.assertFalse(self.ai.equipped)
 
     def test_ground_choice_only_reports_knife(self):
         self.ai = roof.WeaponPair("armory")
         self.s.update(phase_byte=5, enemies=[])
         stack(self.two, roof.KNIFE)
         self.assertEqual(self.go(0), (0, 0))
-        self.assertIn("地面练习完成", self.ai.finished)
-        self.assertNotIn("双武器练习完成", self.ai.finished)
+        self.assertIsNone(self.ai.finished)
+        self.assertEqual(self.ai.upgrade.seat, 2)
+
+    def test_hand_is_not_a_spare_and_ground_finish_requires_a_swap(self):
+        self.ai = roof.WeaponPair("armory")
+        self.s.update(phase_byte=5, enemies=[])
+        self.two["weapon_id_hint"] = roof.KNIFE
+        self.ai.receipts[roof.KNIFE] = 0
+        self.ai.equipped[2] = 140
+        self.assertEqual(self.go(141), (0, 0))
+        self.assertIn("已换巫刀", self.ai.finished)
+
+    def test_does_not_exit_room_just_because_enemies_are_gone(self):
+        self.s.update(phase_byte=8, enemies=[])
+        self.ai.clear = 0
+        self.assertEqual(self.go(57), (LEFT | UP, LEFT | UP))
+        self.assertIsNone(self.ai.loot)
+
+    def test_displaced_pair_can_reach_the_hole(self):
+        self.m[36].update(world_x=1343, world_y=207)
+        self.m[37].update(world_x=1179)
+        self.assertEqual(self.go(0), (LEFT | UP, RIGHT | A))
+        self.assertEqual(self.ai.hole, 0)
 
     def test_pangtong_attacks_the_left_flank_without_walking_off_screen(self):
         self.s.update(phase_byte=0, section_signal=1)
@@ -180,6 +202,74 @@ class Practice(unittest.TestCase):
         self.two["center_x"] = 100
         self.assertEqual(self.ai._attack(8, self.s, self.two, 2, e, pack)[0], A)
         self.assertEqual(self.ai._attack(12, self.s, self.two, 2, e, pack)[0], 0)
+
+    def test_armory_refill_precedes_dragon_inputs(self):
+        self.ai = roof.WeaponPair("armory")
+        self.s.update(phase_byte=6, enemies=[], chests=[], sprites=[],
+                      drops=[dict(kind="seal_refill")])
+        self.ai.armory_at = 9
+        stack(self.one, roof.items.XIAHOU_SEAL)
+        self.m[36].update(world_x=398, world_y=193)
+        self.m[37].update(world_x=147, world_y=160)
+        self.assertEqual(self.go(10), (A, 0))
+        self.assertIsNone(self.ai.refilled)
+        stack(self.one, roof.items.XIAHOU_SEAL, 2)
+        self.m[36].update(world_x=359, world_y=160)
+        self.assertEqual(self.go(11), (RIGHT, LEFT))
+        self.assertEqual(self.ai.refilled, 11)
+        self.assertEqual(self.go(28), (A, 0))   # Right head is on 1P's side here.
+        self.assertEqual(self.go(100), (0, A))
+        self.assertEqual(self.go(266), (0, 0))
+        self.assertIsNone(self.ai.opened)
+        self.s["sprites"] = [(1, 1, 16, 16, 19, 0, shape) for shape in (0x7A4171, 0x7A5DA5)]
+        self.assertEqual(self.go(267), (A, 0))
+        self.assertEqual(self.go(303), (0, A))
+        self.assertEqual(self.go(542), (0, 0))
+        self.assertIsNone(self.ai.books)
+        self.s["sprites"].append((1, 1, 64, 32, 8, 0, 0x779E43))
+        self.go(543)
+        self.assertEqual(self.ai.vault_box, 543)
+        self.assertIsNone(self.ai.books)
+        self.one["item_candidates"].append(dict(id=roof.LORE, slot=2, count=1))
+        self.one["inventory_slot_count"] = 2
+        stack(self.two, roof.BOOK)
+        self.assertEqual(self.go(544), (0, 0))
+        self.assertEqual(self.ai.books, 544)
+
+    def test_close_cart_first_covers_and_then_splits(self):
+        self.s["sprites"] = [(448, 171, 64, 32, 6, 0, 0x7842D4),
+                             (350, 152, 128, 86, 8, 0, 0x78BF9C)]
+        self.m[37].update(world_x=818, world_y=209)
+        for f in range(15):
+            self.assertIsNone(self.ai._street_cart(f, self.s, self.m[37]))
+        self.assertEqual(self.ai._street_cart(15, self.s, self.m[37]), (RIGHT, UP))
+        self.m[37]["world_y"] = 179
+        self.assertEqual(self.ai._street_cart(16, self.s, self.m[37]), (RIGHT | A, RIGHT | A))
+
+    def test_attack_during_weapon_selection_stops_before_input(self):
+        self.ai = roof.WeaponPair("armory")
+        self.s.update(phase_byte=5, enemies=[])
+        stack(self.two, roof.KNIFE)
+        self.two["weapon_id_hint"] = "0x0251"
+        for f in range(25):
+            self.go(f)
+        self.m[37]["mode"] = 8
+        self.assertEqual(self.go(25), (0, 0))
+        self.assertIn("受到攻击", self.ai.finished)
+        self.assertFalse(self.ai.equipped)
+
+    def test_partial_goals_and_high_hp_never_pass(self):
+        report = roof.Regression("roof")
+        self.s.update(chapter=1, fire_sites=[dict(point=v, burning=True)
+                                            for v in roof.items.FIRE_POINTS.values()])
+        report.previous = (9, 176)
+        report.observe(10, self.s, self.ai, (B, 0))
+        result = report.result({})
+        self.assertFalse(result["passed"])
+        self.assertIn("令旗", result["missing"])
+        self.assertIn("密室清箱", result["missing"])
+        self.assertEqual(result["hp_before_fourth"], 176)
+        self.assertEqual(len(result["errors"]), 2)
 
     def test_no_automatic_river_vote_when_the_weapon_window_has_closed(self):
         self.s.update(phase_byte=1, prompt="river_route")

@@ -62,12 +62,19 @@ class ReadOnly(unittest.TestCase):
         src = Path(__file__).with_name("host.cpp").read_text(encoding="utf-8")
         dispatch = src.split("switch (cmd[0])", 1)[1].split("default:", 1)[0]
         self.assertEqual([int(n) for n in re.findall(r"case\s+(\d+)\s*:", dispatch)],
-                         [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23])
+                         [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23, 24, 25])
         self.assertNotIn("SekWrite", src)
-        self.assertNotIn("cmd[1]", dispatch.split("case 20:", 1)[1])
+        reads, files = dispatch.split("case 20:", 1)[1].split("case 24:", 1)
+        self.assertNotIn("cmd[1]", reads)
+        self.assertIn("cmd[1]>stateLimit", files)
+        self.assertIn("region ? 6 : export_practice(packet)", files)
+        self.assertIn("region ? 6 : restore_practice(packet)", files)
+        self.assertIn("!protect_practice(false,packet)", src)
+        self.assertIn("protect_practice(true,packet)", src)
         self.assertIn("rc=defense(buf.data(),n)", dispatch)
         self.assertIn("case 22: rc=weapon_factors(buf.data(),n)", dispatch)
-        self.assertNotRegex(dispatch.split("case 20:", 1)[1], r"cmd\s*\[")
+        self.assertNotRegex(reads, r"cmd\s*\[")
+        self.assertNotRegex(files, r"cmd\s*\[[02-9]")
 
     def test_av_step_and_motion_are_separate(self):
         src = Path(__file__).with_name("host.cpp").read_text(encoding="utf-8")

@@ -34,9 +34,10 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火焰弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
 | 普通关羽撞夏侯惇、取神龙古水和青龙偃月刀 | [五组对照与独立练习](scripts/fbarr/GUAN.md) · 先等收招，同线三撞。错过再借格挡、队友硬直、击飞或倒地。要继续练到劝降取令，用 `python -B scripts/guan_check.py --recruit` |
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
+| 保存关键场景、重试同一帧或比较按键 | [本机快照和分支对照](references/checkpoints.md) · [复测工具](scripts/checkpoints.py) |
 | 按 Boss 换属性，查孟优、沙摩柯、黄盖、木人和真吕布 | [冰、火、雷、爆与同帧实血](references/elements.md) |
 | 选择手持、神器、兵书、控场和补伤 | [装备怎么用，风神袍步距和子龙朱雀期间插招](references/usage.md) |
-| 全队比较穿戴、接甲、保武器、背包腾格 | [护甲强弱与十八人适配](references/armor.md) · [各关取甲](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [火攻和爆炸分别换什么甲](scripts/fbarr/FIRE-ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
+| 全队比较穿戴、接甲、保武器、背包腾格 | [背包取舍](references/inventory.md) · [护甲强弱与十八人适配](references/armor.md) · [各关取甲](references/equipment.md) · [C 模式十三甲与实血](scripts/fbarr/ARMOR.md) · [火攻和爆炸分别换什么甲](scripts/fbarr/FIRE-ARMOR.md) · [三人转甲演示](scripts/fbarr/BRONZE.md) |
 | 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) · [降将接力](references/combos-allies.md) |
 | 找神龙古水、气不够、给张郃交水、连战留气 | [神龙古水七处来源](references/water.md) · [自饮对照](scripts/fbarr/ZHANGHE.md) |
 | 分配军令状、借还灰令 | [同局五、六、七将对照](scripts/fbarr/SEVEN.md) · [八阵图接许褚泰山压顶、再补七将](scripts/fbarr/AXU.md) · [火焰洞取木牛，靠车回血补气](scripts/fbarr/WOOD.md) · [组队试算](references/allies.md) |
@@ -53,13 +54,17 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 用户问技能版本或要更新时，按[检查与更新](references/local-agents.md#更新技能)区分 Git 和独立安装。只问版本时不要更新。已有局先保留，更新后重新读取技能。
 
-用户想从选人开始连续观看双打并听原声时，使用[实时双打](references/realtime.md)。默认 1P 普通孔明、2P 血赵云。新野取武器专项加 `--team 普通貂蝉 普通庞统`，核对入包后结束。在带媒体依赖的环境运行 `python -B scripts/live.py --check`。用户只要求准备时停在预检。已明确要开新局且预检通过时，用相同配置运行 `python -B scripts/live.py --start`。不要另开同局练习，不需要模型密钥。
+用户想从选人开始连续观看双打并听原声时，使用[实时双打](references/realtime.md)。默认 1P 普通孔明、2P 血赵云。从选人到新野出口的双打回归加 `--team 普通貂蝉 普通庞统`，用 `--review` 核对密码、招降、密室、手持和腾格。在带媒体依赖的环境运行 `python -B scripts/live.py --check`。用户只要求准备时停在预检。已明确要开新局且预检通过时，用相同配置运行 `python -B scripts/live.py --start`。不要另开同局练习，不需要模型密钥。
 
 新野对话结束前先查全队还缺什么。[自动选路](references/realtime.md#新野开场)默认 `--xinye auto`。普通孔明与血赵云不点火，立即上行进第一间密室。普通貂蝉与普通庞统点火走屋顶，先取血匕首再取巫刀。强制走地面用 `--xinye armory`，只保留巫刀机会。强制点火用 `--xinye roof`。白河选路另算。加 `--review` 区分计划、实际到达和入包。汇报时说明固定选人步骤和本地控制器的分工。
 
 **普通貂蝉能多段跳。** 屋顶破洞要三次原地起跳并落地。每次按 B 后松手，看到角色离地、脚落回原处、站稳，再按下一次。只看动作码、按键次数或固定延时都可能在空中接出第二段。看不到脚或读数中断就先停跳。第三次落地后等切场，由队友掩护。
 
-普通貂蝉和普通庞统练取武器时，夏侯惇入场起跳就往上错线，1P 在左让位，2P 留出助跑距离，等他收招再撞出神龙古水。核对 2P 背包。新野放火提示一结束就执行路线，别等上一段场景编号清零。两席各自对准巷口，屋顶见第一只鹰时先停住镜头。走地面则让普通庞统向左边走边打，避免穿过长枪兵去追队友。
+普通貂蝉和普通庞统双打时，1P 先在普通庞统、莽张飞、普通马超处各按 B+C+D 六次，核对三项开启标志后再确认角色。夏侯惇入场时两席向上错线，普通庞统留出助跑距离，等他收招再撞出神龙古水。留足火焰弹，第四处起火前确认夏侯惇体力低于一半。两席都投 B 劝降，普通貂蝉收取夏侯惇令。
+
+新野对话一结束就按目标选路。点火走屋顶时见第一只鹰就停止卷屏，貂蝉在洞口每次落地站稳再跳，三次后进密室。**屋顶密室和地面武器库的龙头顺序不同。** 看[分路与开箱](references/realtime.md#普通貂蝉与普通庞统)。核对新件在手、未封方向 B、旧件回到选中格和其他库存没变，才可丢初始武器。孙权和霸孙权保留长槊。看 `summary.json` 的 `regression.passed`，未确认的项目逐条列出。
+
+用户要复测时，优先从[本机快照索引](references/checkpoints.md)按阵容、路线和帧号选择。`--show` 复看原局，`--branch` 从同一帧另试按键。想确认一整段策略能否连用，需从选人重新跑。完成新局后可从输入日志在新目录生成快照，不覆盖旧库。
 
 用户要复盘时加 `--review`。第一章两席留气，普通孔明用迎风掸尘，血赵云用大鹏展翅，均为方向加 A。各捡两枚火焰弹，夏侯惇入场时让开，收招后让血赵云留足助跑距离撞出神龙古水。核对背包由零变一，第二瓶给另一席。按键、地面掉落、入包和实际耗气要分开报告。
 

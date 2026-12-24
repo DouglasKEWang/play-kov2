@@ -404,6 +404,18 @@ class Controller:
         if route is not None:
             self._release()
             self.label = "新野上行"
+            if (self.roster != ROSTER and self.exit.world_x is not None
+                    and motion and s.get("chapter") == 2):
+                # A clipped sprite may disappear while both feet and the alley
+                # are still readable. The far lip is narrower than the arrow.
+                def enter(i):
+                    actor = motion.get(35 + i, {})
+                    if (actor.get("world_x") is None or actor.get("mode") != 2
+                            or not alive(i, s["players"].get(i), combat, self.roster)):
+                        return 0
+                    dx = self.exit.world_x - actor["world_x"]
+                    return UP if abs(dx) <= 5 else RIGHT if dx > 0 else LEFT
+                return enter(1), enter(2)
             return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat, self.roster)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
         if start:
