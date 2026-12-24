@@ -32,6 +32,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 多人同机、手柄、重复键、键盘漏键或卡键 | [四席位配置和还原](references/multiplayer.md) · [离线同按检测](assets/check-keys.html) |
 | 选血赵云、智孔明等变体 | [模式和十八将指令](references/hidden.md) · [双人选框实测](references/duo-204.md) |
 | 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火焰弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
+| 普通关羽撞夏侯惇、取神龙古水和青龙偃月刀 | [五组对照与独立练习](scripts/fbarr/GUAN.md) · 先等收招，同线三撞。错过再借格挡、队友硬直、击飞或倒地。核对掉落和背包 |
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 按 Boss 换属性，查孟优、沙摩柯、黄盖、木人和真吕布 | [冰、火、雷、爆与同帧实血](references/elements.md) |
 | 选择手持、神器、兵书、控场和补伤 | [装备怎么用，风神袍步距和子龙朱雀期间插招](references/usage.md) |

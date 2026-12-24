@@ -359,6 +359,17 @@ class Live(unittest.TestCase):
         self.assertEqual(review.observe(16, s, ai, (0, pgm.B)), ["2P 计划投票，surrender"])
         self.assertEqual(out.getvalue().count("计划耗气"), 1)
 
+    def test_review_one_hit_is_not_a_series_of_hud_ticks(self):
+        out = io.StringIO()
+        review = live.live_review.Review(out)
+        ai, s = live.live_duo.Controller(), self.g.s
+        for f, hp in enumerate((76, 65, 65, 65)):
+            ai.previous_hp[1] = hp
+            s["players"][1]["hp_pixels"] = 76 - f
+            review.observe(f, s, ai, (0, 0))
+        self.assertEqual(out.getvalue().count("1P 体力"), 1)
+        self.assertIn("1P 体力 76 → 65", out.getvalue())
+
     def test_buffer_flushes_final_frames(self):
         self.view = QueueView(self.g, limit=100)
         result = self.drive(32)

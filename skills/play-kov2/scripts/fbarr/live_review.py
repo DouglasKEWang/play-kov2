@@ -43,7 +43,7 @@ class Review:
         self.lit = set()
         self.stream.write("# 双打复盘\n\n"
                           "按 1P 普通孔明、2P 血赵云排列。气量只列整格，? 代表未读到。"
-                          "观察帧之后才提交预定按键。耗气和拾取看后续实际变化。体力按画面血条读数。\n\n"
+                          "观察帧之后才提交预定按键。耗气和拾取看后续实际变化。体力按战斗槽读数。\n\n"
                           "| 观察帧 | 事件 | 气 | 神龙古水 | 火焰弹 | 下帧按键 |\n"
                           "|---|---|---|---|---|---|\n")
 
@@ -58,8 +58,8 @@ class Review:
                 notes.append("第一章两席留气，用普通攻击和方向 A 招式")
             self.area = area
         for i, values in enumerate(state):
-            player = s["players"].get(i+1) or {}
-            hp = player.get("hp_pixels")
+            # The animated HUD may count down by one pixel for many frames after one hit.
+            hp = controller.previous_hp.get(i + 1)
             if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
                 notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
             self.hp[i] = hp

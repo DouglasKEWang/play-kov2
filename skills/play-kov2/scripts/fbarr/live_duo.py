@@ -15,15 +15,17 @@ else:
 SEATS = (1, 2)
 CHARACTER = {1: 5, 2: 11}
 ROLE = {1: 5, 2: 13}
+ROSTER = {i: (CHARACTER[i], ROLE[i]) for i in SEATS}
 NEUTRAL = 0, 0
 
 
-def alive(i, p, combat):
+def alive(i, p, combat, roster=ROSTER):
     actor = combat.get(i + 35, {})
-    return (p and p.get("character_id") == CHARACTER[i] and not p.get("form_hint")
+    character, role = roster[i]
+    return (p and p.get("character_id") == character and not p.get("form_hint")
             and (p.get("lives_with_current", 1) or 0) > 0
-            and (p.get("hp_pixels") or 0) > 0 and actor.get("role") == ROLE[i]
-            and actor.get("form") == ROLE[i] and (actor.get("hp") or 0) > 0)
+            and (p.get("hp_pixels") or 0) > 0 and actor.get("role") == role
+            and actor.get("form") == role and (actor.get("hp") or 0) > 0)
 
 
 def foes(s, combat):
@@ -55,6 +57,8 @@ def clear_chest_room(s, p, targets):
 
 class Controller:
     """Defense may preempt either seat between any two steps of a move."""
+
+    roster = ROSTER
 
     def __init__(self):
         self.guard, self.exit = Defense(), StreetExit()
@@ -183,7 +187,7 @@ class Controller:
             if i in avoid:
                 key, label = avoid[i], "格挡" if avoid[i] not in (UP, DOWN) else "换线"
             elif i not in pair:
-                key = inward(p) if alive(i, p, combat) else 0
+                key = inward(p) if alive(i, p, combat, self.roster) else 0
                 label = "回到屏内" if key else "松手"
             elif i in fire:
                 key, label = fire[i], "火焰弹"
@@ -267,11 +271,12 @@ class Controller:
             self._release()
             self.label = "观察切场"
             return NEUTRAL
-        pair = {i: p for i, p in s["players"].items() if i in SEATS and i not in hurt and alive(i, p, combat) and ready(p)}
+        pair = {i: p for i, p in s["players"].items() if i in SEATS and i not in hurt
+                and alive(i, p, combat, self.roster) and ready(p)}
         if route is not None:
             self._release()
             self.label = "新野上行"
-            return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat)
+            return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat, self.roster)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
         self._counter(f, s, combat, motion, pair)
         counter = any(plan[1] == "格挡后试撞" for plan in self.plans.values())
