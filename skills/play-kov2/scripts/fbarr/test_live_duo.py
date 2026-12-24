@@ -406,6 +406,116 @@ class Items(unittest.TestCase):
         self.assertEqual(self.fire_key(), 0)
 
 
+class LastFire(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.s.update(section_signal=3, camera={"x": 0, "y": 27})
+        self.s["boss"].update(hp_pixels=111, hp_width=352)
+        self.c[28]["hp"] = 111
+        self.m[28].update(world_x=338, world_y=192, mode=2, attack_group=0, vertical_offset=0)
+        self.m[36].update(world_x=184, world_y=193)
+        self.m[37].update(world_x=97, world_y=235)
+        self.s["fire_sites"] = [dict(point=name, position_valid=True, burning=name != "lower",
+                                     center_x=x, lane_y=y-27)
+                                for (x, y), name in live_items.FIRE_POINTS.items()]
+        self.p = self.s["players"]
+        stack(self.p[2], live_items.FIRE, 2)
+        self.enemy = self.s["enemies"][0]
+        self.ai = live_items.Powder()
+
+    def fire(self, f=500):
+        return self.ai.decide(f, self.s, self.p, self.enemy, self.c, self.m)
+
+    def test_strict_half_of_this_bar_even_with_spares(self):
+        for width in (352, 528):
+            for hp in (width//2 + 1, width//2, width//2 - 1):
+                with self.subTest(width=width, hp=hp):
+                    self.ai = live_items.Powder()
+                    self.s["boss"].update(hp_width=width, hp_pixels=hp)
+                    self.c[28]["hp"] = hp
+                    self.assertEqual(self.fire().get(2) == pgm.D, hp < width//2)
+
+    def test_both_hp_readings_must_pass(self):
+        for bar, body in [(None, 100), (100, None), (0, 100), (100, 0), (176, 120), (123, 176)]:
+            self.s["boss"]["hp_pixels"] = bar
+            self.c[28]["hp"] = body
+            self.assertFalse(self.fire())
+        self.s["boss"].update(hp_width=None, hp_pixels=100)
+        self.c[28]["hp"] = 100
+        self.assertFalse(self.fire())
+        self.s["boss"].update(hp_width=352)
+        self.c[28]["role"] = 30
+        self.assertFalse(self.fire())
+
+    def test_two_votes_activate_rematch_only_for_first_boss(self):
+        ai = live_duo.Controller()
+        self.s.update(prompt="surrender", choice_marks={"B": 1})
+        ai.decide(1, self.s, self.c, self.m)
+        self.assertFalse(ai.rematch)
+        self.s["choice_marks"] = {"B": 2}
+        ai.decide(2, self.s, self.c, self.m)
+        self.assertTrue(ai.rematch)
+        self.s.update(section_signal=4, prompt=None)
+        ai.decide(3, self.s, self.c, self.m)
+        self.assertTrue(ai.rematch)
+        self.s.update(chapter=2, chapter_signal=2, section_signal=0, boss=None)
+        ai.decide(4, self.s, self.c, {})
+        self.assertFalse(ai.rematch)
+
+    def test_wait_for_return_and_stop_during_flight(self):
+        self.m[28].update(world_x=516, world_y=208)
+        self.assertEqual(self.fire(), {1: 0, 2: 0})
+        self.m[28].update(world_x=338, vertical_offset=-12)
+        self.assertEqual(self.fire(501), {1: 0, 2: 0})
+        self.m[28].update(vertical_offset=0, mode=3)
+        self.assertEqual(self.fire(502), {1: 0, 2: 0})
+        self.m[28].update(mode=2)
+        self.assertEqual(self.fire(503), {1: 0, 2: pgm.D})
+        self.assertEqual(self.fire(504), {1: 0, 2: 0})
+        self.s["fire_sites"][-1]["burning"] = True
+        self.assertEqual(self.fire(536), {1: 0, 2: 0})
+        self.assertEqual(self.fire(746), {})
+
+    def test_avoid_blind_fire_when_a_marker_or_motion_disappears(self):
+        self.s["fire_sites"][0]["position_valid"] = False
+        self.assertEqual(self.fire(), {1: 0, 2: 0})
+        self.s["fire_sites"].pop(0)
+        self.assertEqual(self.fire(501), {1: 0, 2: 0})
+        self.m.pop(36)
+        self.assertEqual(self.fire(502), {1: 0, 2: 0})
+        self.assertFalse(self.fire(1100))
+
+    def test_item_change_rechecks_before_throwing(self):
+        self.m[28].update(world_x=450)
+        self.fire()
+        self.m[28].update(world_x=342)
+        self.p[2].update(hud_item_id=live_items.WATER)
+        self.assertEqual(self.fire(501), {1: 0, 2: pgm.C})
+        self.assertNotIn(pgm.D, self.fire(502).values())
+
+    def test_two_ready_players_may_not_light_both_remaining_sites(self):
+        stack(self.p[1], live_items.FIRE, 2)
+        self.s["boss"]["hp_pixels"] = self.c[28]["hp"] = 180
+        for obj in self.s["fire_sites"]:
+            obj["burning"] = obj["point"] in ("left", "right")
+        self.p[1].update(center_x=89, lane_y=133)
+        self.p[2].update(center_x=89, lane_y=213)
+        self.assertEqual(list(self.fire().values()).count(pgm.D), 1)
+        self.assertNotIn(pgm.D, self.fire(501).values())
+
+    def test_seal_and_nearby_rice_ball(self):
+        self.s.update(boss=None, section_signal=4, enemies=[], fire_sites=[])
+        seal = dict(item_id=live_items.XIAHOU_SEAL, kind="inventory", center_x=306, lane_y=165)
+        food = dict(item_id=None, kind="rice_ball", observed_heal_pixels=16, center_x=307, lane_y=165)
+        self.s["drops"] = [food, seal]
+        self.assertIs(live_items.allocate(self.p, self.s["drops"], [])[1], seal)
+        ai = live_duo.Controller()
+        self.assertEqual(ai.decide(4, self.s, self.c, {})[1], 0)
+        self.s["drops"] = [food]
+        self.p[2]["hp_pixels"] = 9
+        self.assertEqual(ai.decide(5, self.s, self.c, {})[1], pgm.A)
+
+
 class Relay(unittest.TestCase):
     def setUp(self):
         self.s, self.c, self.m = pair()

@@ -30,6 +30,9 @@ XIAHOU = {
     5: Cue(140, 18, 28, "连续攻击，换线"),
 }
 GUARD = LEFT | C, RIGHT | C
+# On the return fight the second player may still be running into the lane
+# when the rush starts. Track entry into range until the attack ends.
+REMATCH_RUSH = Cue(270, 18, 60, "夏侯惇再战远冲，提前让开")
 
 
 def face_left(state, actor):
@@ -88,7 +91,7 @@ class Defense:
         self.held = {}
         self.frame = None
 
-    def poll(self, frame, state, combat, motion):
+    def poll(self, frame, state, combat, motion, *, rematch=False):
         """Return overrides by seat. Empty means the ordinary plan stays active."""
         if (state.get("chapter") != 1 or state.get("pause_combat")
                 or (state.get("boss") or {}).get("name") != "夏侯惇"
@@ -103,7 +106,8 @@ class Defense:
         group = body["attack_group"] if body["mode"] == 3 else 0
         enemy = next((e for e in state["enemies"] if e["is_boss"] and e["slot"] == 1), None)
         old, self.previous = self.previous, enemy
-        cue = XIAHOU.get(group)
+        watch_rush = rematch and group == 4
+        cue = REMATCH_RUSH if watch_rush else XIAHOU.get(group)
         changed = group != self.group
         self.group = group
         if changed:
@@ -121,7 +125,7 @@ class Defense:
                 self.held.pop(seat, None)
                 continue
             hero = {**p, **motion[slot]}
-            if changed:
+            if changed or (watch_rush and seat not in self.held):
                 key = _response(state, body, enemy, old, hero, group, cue)
                 if key is not None:
                     self.held[seat] = (frame + cue.hold, key, actor["hp"])

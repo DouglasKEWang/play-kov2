@@ -121,6 +121,16 @@ class DefenseTests(unittest.TestCase):
         self.m[28].update(attack_group=2, world_x=2188)
         self.assertEqual(self.poll(), {1: pgm.RIGHT | pgm.C})
 
+    def test_rematch_rush_reacts_when_ally_enters_range_late(self):
+        self.m[28].update(attack_group=4, world_x=2300, world_y=184)
+        self.assertFalse(self.guard.poll(1, self.s, self.c, self.m, rematch=True))
+        self.m[28]["world_x"] = 2287
+        self.assertEqual(self.guard.poll(2, self.s, self.c, self.m, rematch=True), {1: pgm.UP})
+        self.m[28]["mode"] = 2
+        self.assertFalse(self.guard.poll(3, self.s, self.c, self.m, rematch=True))
+        self.m[28]["mode"] = 3
+        self.assertFalse(self.guard.poll(4, self.s, self.c, self.m))
+
     def test_second_seat_only(self):
         self.c[37] = dict(role=13, form=13, hp=68)
         self.m[37] = dict(mode=2, world_x=1879, world_y=187)

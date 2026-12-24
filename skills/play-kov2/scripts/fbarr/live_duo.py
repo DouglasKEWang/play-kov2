@@ -67,6 +67,8 @@ class Controller:
         self.plans = {}
         self.guarded = {}
         self.previous_hp = {}
+        self.xiahou_hp = None
+        self.rematch = False
         self.next_special = {1: 0, 2: 0}
         self.next_move = {1: 0, 2: 0}
         self.room = self.prompt = self.travel = self.last_frame = None
@@ -167,7 +169,7 @@ class Controller:
         lane = (150 if i == 1 else 175) if blocked < 150 else (116 if offset < 136 else 196)
         return items.go(p, 470, lane, 0, 9), "分线推进"
 
-    def _ordinary(self, f, s, combat, pair, targets, avoid):
+    def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
         keys, labels, taken = [0, 0], [], set()
         boss = next((e for e in targets if e["is_boss"] and e["slot"] == (s["boss"] or {}).get("slot")), None)
         if not avoid and not active_gate(s):
@@ -178,8 +180,10 @@ class Controller:
         else:
             self.relay.cancel()
         free = {i: p for i, p in pair.items() if i not in avoid}
-        fire = self.powder.decide(f, s, free, boss)
+        fire = self.powder.decide(f, s, free, boss, combat, motion)
         loot = items.allocate({i: p for i, p in free.items() if i not in fire}, s["drops"], targets)
+        # The first rice ball and the seal can land within one pickup radius.
+        seal = loot.get(1, {}).get("item_id") == items.XIAHOU_SEAL
         for i in SEATS:
             p = s["players"].get(i)
             if i in avoid or i not in pair or i in fire or i in loot:
@@ -190,7 +194,10 @@ class Controller:
                 key = inward(p) if alive(i, p, combat, self.roster) else 0
                 label = "回到屏内" if key else "松手"
             elif i in fire:
-                key, label = fire[i], "火焰弹"
+                key, label = fire[i], self.powder.note or "火焰弹"
+            elif i == 2 and seal and not targets:
+                self.plans.pop(i, None)
+                key, label = 0, "让普通孔明先取夏侯惇令"
             elif i in loot:
                 key = items.pickup(p, loot[i], f // 4 + i)
                 label = "分配拾取"
@@ -222,7 +229,7 @@ class Controller:
                     key, label = self._advance(f, s, p, i)
             keys[i-1] = key
             labels.append(label)
-        self.label = " / ".join(labels)
+        self.label = labels[0] if self.powder.note and labels == [self.powder.note] * 2 else " / ".join(labels)
         return tuple(keys)
 
     def decide(self, f, s, combat, motion):
@@ -238,10 +245,20 @@ class Controller:
             if gap:
                 self.exit = StreetExit()
         hp = {i: combat[35+i]["hp"] for i in SEATS if 35+i in combat}
+        body = combat.get(28, {})
+        xiahou = (s.get("chapter") == 1 and (s.get("boss") or {}).get("name") == "夏侯惇"
+                  and body.get("role") == 29)
+        self.xiahou_hp = body.get("hp") if xiahou else None
+        self.powder.note = None
         hurt = {i for i in hp if not gap and hp[i] < self.previous_hp.get(i, 0)}
         self.previous_hp = hp
         self.last_frame = f
-        self.reaction = self.guard.poll(f, s, combat, motion)
+        if gap or s.get("chapter") != 1 or s.get("section_signal") == 2:
+            self.rematch = False
+        if (items.fire_room(s) and s.get("prompt") == "surrender"
+                and (s.get("choice_marks") or {}).get("B", 0) >= 2):
+            self.rematch = True
+        self.reaction = self.guard.poll(f, s, combat, motion, rematch=self.rematch)
         for i in hurt:
             self.reaction.pop(i, None)
             self.plans.pop(i, None)
@@ -290,7 +307,7 @@ class Controller:
         position = ((s.get("camera") or {}).get("x"), bool(targets), bool(s["drops"]))
         if position != self.travel:
             self.travel, self.travel_from = position, f
-        keys = self._ordinary(f, s, combat, pair, targets, self.reaction)
+        keys = self._ordinary(f, s, combat, pair, targets, self.reaction, motion)
         # A near a second bottle would grab it even if this seat is attacking.
         return tuple(0 if key & A and i in pair and items.quantity(pair[i], items.WATER)
                      and any(d.get("item_id") == items.WATER and d.get("center_x") is not None

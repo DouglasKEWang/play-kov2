@@ -44,6 +44,7 @@ def sample(f, s, controller, keys):
               "lane_y", "weapon_id_hint", "open_panel", "hud_item_id", "hud_item_count", "item_candidates")
     return dict(frame=f, chapter=s.get("chapter"), phase=s.get("phase_byte"), section=s.get("section_signal"),
                 timer=s.get("timer_hint"), transition=s.get("transition"), prompt=s.get("prompt"),
+                choice_marks=s.get("choice_marks"), xiahou_hp=controller.xiahou_hp,
                 exit_hint=s.get("exit_hint"), boss=s.get("boss"), second_boss=s.get("second_boss"),
                 hits=[v["value"] for v in s.get("hit_labels", ())], action=controller.label,
                 attack_group=controller.guard.group, defense=controller.reaction, next_input=keys,
@@ -110,6 +111,7 @@ class Record:
         notes = self.review.observe(f, s, controller, keys) if self.review else None
         event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
                  s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
+                 controller.xiahou_hp, tuple((s.get("choice_marks") or {}).items()),
                  controller.exit.world_x, controller.relay.stage, controller.guard.group,
                  tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("gauge_full"), p.get("open_panel"),
                         tuple((x["id"], x["count"]) for x in p["item_candidates"]))

@@ -1,11 +1,11 @@
 """Optional receipts for actual resource changes, planned inputs and observed loot."""
 if __package__:
     from .live_combo import LAST_BAR_FIGHTS
-    from .live_items import FIRE, WATER, quantity
+    from .live_items import FIRE, WATER, XIAHOU_SEAL, quantity
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
     from live_combo import LAST_BAR_FIGHTS
-    from live_items import FIRE, WATER, quantity
+    from live_items import FIRE, WATER, XIAHOU_SEAL, quantity
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 
 
@@ -41,11 +41,39 @@ class Review:
         self.water_action = None
         self.phase = None
         self.lit = set()
+        self.last_boss = self.fire_action = self.votes = None
+        self.seal = [None, None]
         self.stream.write("# 双打复盘\n\n"
                           "按 1P 普通孔明、2P 血赵云排列。气量只列整格，? 代表未读到。"
                           "观察帧之后才提交预定按键。耗气和拾取看后续实际变化。体力按战斗槽读数。\n\n"
                           "| 观察帧 | 事件 | 气 | 神龙古水 | 火焰弹 | 下帧按键 |\n"
                           "|---|---|---|---|---|---|\n")
+
+    def _fire(self, f, s, controller, keys, notes):
+        action = controller.powder.note
+        if action != self.fire_action:
+            if action and not any(k & D for k in keys):
+                notes.append(action)
+            self.fire_action = action
+        for site in s.get("fire_sites", ()):
+            point = site["point"]
+            if not site["burning"] or point in self.lit:
+                continue
+            self.lit.add(point)
+            where = {"left": "左", "right": "右", "upper": "上", "lower": "下"}.get(point, point)
+            detail = "前一帧体力未确认"
+            if self.last_boss and self.last_boss[0] == f - 1:
+                _, hp, width = self.last_boss
+                detail = f"起火前夏侯惇体力 {hp}/{width}（{hp/width:.1%}）"
+            notes.append(f"{where}方火药起火，已见 {len(self.lit)} 处，{detail}")
+        hp = controller.xiahou_hp
+        width = (s.get("boss") or {}).get("hp_width")
+        self.last_boss = (f, hp, width) if hp is not None and width and 0 <= hp <= width else None
+        votes = (s.get("choice_marks") or {}).get("B") if s.get("prompt") == "surrender" else None
+        if votes != self.votes:
+            if votes is not None:
+                notes.append(f"已见劝降选项，B 得 {votes} 票")
+            self.votes = votes
 
     def observe(self, f, s, controller, keys):
         notes = []
@@ -63,6 +91,11 @@ class Review:
             if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
                 notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
             self.hp[i] = hp
+            if values[2] is not None and s.get("chapter") == 1:
+                count = quantity(s["players"][i+1], XIAHOU_SEAL)
+                if count and self.seal[i] == 0:
+                    notes.append(f"{i+1}P 背包确认夏侯惇令 ×{count}")
+                self.seal[i] = count
             for col, (name, value) in enumerate(zip(("气", "神龙古水", "火焰弹"), values)):
                 if value is None:
                     continue
@@ -85,12 +118,7 @@ class Review:
         if bool(drops) != self.ground:
             notes.append("看见地面神龙古水" if drops else "地面神龙古水离开视野")
             self.ground = bool(drops)
-        for site in s.get("fire_sites", ()):
-            point = site["point"]
-            if site["burning"] and point not in self.lit:
-                self.lit.add(point)
-                where = {"left": "左", "right": "右", "upper": "上", "lower": "下"}.get(point, point)
-                notes.append(f"{where}方火药起火，已见 {len(self.lit)} 处")
+        self._fire(f, s, controller, keys, notes)
         if controller.relay.stage != self.phase:
             self.phase = controller.relay.stage
             if self.phase:

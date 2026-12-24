@@ -1,20 +1,21 @@
 """Per-seat decisions for visible loot and the chapter-one powder sites."""
 if __package__:
     from .agent_game import VECTOR
-    from .kov2_state import item_ready
+    from .kov2_state import FIRE_POINTS, item_ready
     from .pgm import A, C, D, DOWN, LEFT, RIGHT, UP
     from .reactions import face_left
 else:
     from agent_game import VECTOR
-    from kov2_state import item_ready
+    from kov2_state import FIRE_POINTS, item_ready
     from pgm import A, C, D, DOWN, LEFT, RIGHT, UP
     from reactions import face_left
 
 FIRE, WATER = "0x022B", "0x021B"
+XIAHOU_SEAL = "0x0230"
 # Keep weapons and key recruits with their intended user. Never throw away an
 # item, change equipment via the menu, or assume an unidentified item is food.
 OWNERS = {"0x0243": 2, "0x025C": 2, "0x023F": 2, "0x0262": 1, "0x0261": 1,
-          "0x024D": 1, "0x022E": 1, "0x0230": 1, "0x0231": 2, "0x023A": 1}
+          "0x024D": 1, "0x022E": 1, XIAHOU_SEAL: 1, "0x0231": 2, "0x023A": 1}
 
 
 def distance(p, obj):
@@ -44,7 +45,8 @@ def allocate(players, drops, threats):
     """Match each visible drop at most once. Only eligible seats are supplied."""
     free = dict(players)
     result = {}
-    for obj in sorted(drops, key=lambda d: (d.get("item_id") != WATER, d.get("item_id") != FIRE,
+    for obj in sorted(drops, key=lambda d: (d.get("item_id") != XIAHOU_SEAL,
+                                             d.get("item_id") != WATER, d.get("item_id") != FIRE,
                                              not d.get("observed_heal_pixels"), not d.get("item_id"))):
         if not free or obj.get("center_x") is None or obj.get("lane_y") is None:
             continue
@@ -86,6 +88,14 @@ def fire_room(s):
             and (s.get("boss") or {}).get("name") == "夏侯惇")
 
 
+def below_half(boss, body):
+    """Require both the displayed bar and current HP to be strictly under half."""
+    width = boss.get("hp_width")
+    return (type(width) is int and width > 0 and body.get("role") == 29
+            and all(type(h) is int and 0 < 2 * h < width
+                    for h in (boss.get("hp_pixels"), body.get("hp"))))
+
+
 class Powder:
     """One seat operates the item panel at a time. D is never queued."""
 
@@ -94,6 +104,9 @@ class Powder:
         self.opened = self.changed = self.attempt = self.closing = -100
         self.thrown = {}
         self.menu = None
+        self.lit = set()
+        self.wait_from = self.all_lit = None
+        self.note = None
 
     def panel(self, f, s):
         # A C press after a mistimed guard can also open the menu.
@@ -120,14 +133,82 @@ class Powder:
                 self.closing = f
         return (key, 0) if i == 1 else (0, key)
 
-    def decide(self, f, s, available, enemy):
-        if not fire_room(s) or not enemy or not 0 < (s["boss"].get("hp_pixels") or 0) <= 210:
+    def _last(self, f, s, available, combat, motion):
+        # The fourth ignition, not the last bomb in the party. A spare can drop mid-fight.
+        quiet = {i: 0 for i in available}
+        if len(self.lit) == 4:
+            if self.all_lit is None:
+                self.all_lit = f
+            if f - self.all_lit < 210:
+                self.note = "四处已燃，收手等火计"
+                return quiet
+            return {}
+        (x, y), point = next((pos, name) for pos, name in FIRE_POINTS.items() if name not in self.lit)
+        if f - self.thrown.get(point, -100) < 80:
+            self.note = "等待第四处起火"
+            return quiet
+        if not below_half(s["boss"], combat.get(28, {})):
+            self.note = "第四处暂缓，核对夏侯惇体力低于一半"
+            return {}
+        if self.wait_from is None:
+            self.wait_from = f
+        if f - self.wait_from >= 600:
+            return {}
+        holders = [i for i, p in s["players"].items() if i in (1, 2) and quantity(p, FIRE)]
+        if not holders:
+            return {}
+        self.note = "留第四处，引夏侯惇回火药区"
+        if not all(i in available and 35+i in motion for i in (1, 2)) or 28 not in motion:
+            return quiet
+        owner = min(holders, key=lambda i: (not item_ready(s, i, FIRE), i))
+        p = available[owner]
+        if not item_ready(s, owner, FIRE):
+            if f - self.attempt >= 75 and f - self.closing >= 12 and p.get("panel_closed"):
+                self.owner, self.attempt = owner, f
+                quiet[owner] = C
+            return quiet
+        # Stay near the left side. For the lower marker, throw from the left and
+        # let the other player draw Xiahou Dun back to the middle of the fires.
+        left = point == "left"
+        tx = x + 115 if left else x - 115
+        for i in available:
+            actor = motion[35+i]
+            here = dict(center_x=actor["world_x"], lane_y=actor["world_y"])
+            quiet[i] = go(here, tx, y, 12, 7) if i == owner else go(here, 180, 195, 8, 5)
+        if quiet[owner]:
+            return quiet
+        if face_left(s, p) != left:
+            quiet[owner] = LEFT if left else RIGHT
+            return quiet
+        body = motion[28]
+        seen = {d["point"] for d in s["fire_sites"] if d["position_valid"]}
+        if (not quiet[3 - owner] and seen == set(FIRE_POINTS.values()) and f - self.closing >= 12
+                and motion[35 + owner]["mode"] == body["mode"] == 2
+                and not motion[35 + owner].get("vertical_offset") and not body.get("vertical_offset")
+                and 12 <= body["world_x"] <= 344
+                and abs(body["world_y"] - 200) <= 30):
+            self.note = f"{owner}P 投火焰弹点第四处"
+            self.thrown[point] = f
+            quiet[owner] = D
+        return quiet
+
+    def decide(self, f, s, available, enemy, combat=None, motion=None):
+        self.note = None
+        if not fire_room(s):
+            return {}
+        self.lit.update(d["point"] for d in s.get("fire_sites", ()) if d["burning"]
+                        and d["point"] in FIRE_POINTS.values())
+        if len(self.lit) >= 3:
+            return self._last(f, s, available, combat or {}, motion or {})
+        # Earlier sites can burn above half HP. The final ignition has its own gate.
+        if not enemy or not 0 < (s["boss"].get("hp_pixels") or 0) <= 210:
             return {}
         sites = [d for d in s.get("fire_sites", ()) if d["position_valid"] and not d["burning"]
                  and f - self.thrown.get(d["point"], -100) >= 80]
         if not sites or f - self.closing < 12:
             return {}
-        # Keep the final bomb until the boss is near the remaining site.
+        # Leave one site unlit even when both players could throw at once.
+        pending = {name for name, t in self.thrown.items() if f - t < 80}
         output = {}
         total = sum(quantity(p, FIRE) for p in s["players"].values())
         for i, p in available.items():
@@ -152,8 +233,11 @@ class Powder:
                 k = LEFT if left else RIGHT
             if not k:
                 # One edge only. Check item_ready again on any subsequent try.
+                if len(self.lit | pending) >= 3:
+                    continue
                 k = D
                 self.thrown[target["point"]] = f
+                pending.add(target["point"])
                 total -= 1
             output[i] = k
             sites.remove(target)

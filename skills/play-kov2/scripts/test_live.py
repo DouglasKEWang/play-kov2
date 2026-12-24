@@ -359,6 +359,36 @@ class Live(unittest.TestCase):
         self.assertEqual(review.observe(16, s, ai, (0, pgm.B)), ["2P 计划投票，surrender"])
         self.assertEqual(out.getvalue().count("计划耗气"), 1)
 
+    def test_fire_review_uses_the_frame_before_ignition_and_confirms_vote_and_seal(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        s["boss"].update(hp_width=352)
+        s["section_signal"] = 3
+        for p in s["players"].values():
+            p["inventory_slot_count"] = 0
+        ai.xiahou_hp = 111
+        s["fire_sites"] = [dict(point=x, burning=True) for x in ("upper", "left", "right")]
+        review = live.live_review.Review(io.StringIO())
+        review.observe(19, s, ai, (0, 0))
+        s["fire_sites"].append(dict(point="lower", burning=True))
+        ai.xiahou_hp = 99
+        notes = review.observe(20, s, ai, (0, 0))
+        self.assertEqual(notes, ["下方火药起火，已见 4 处，起火前夏侯惇体力 111/352（31.5%）"])
+        s.update(prompt="surrender", choice_marks={"A": 0, "B": 2})
+        self.assertIn("已见劝降选项，B 得 2 票", review.observe(21, s, ai, (0, 0)))
+        self.assertFalse(review.observe(22, s, ai, (0, 0)))
+        s.update(prompt=None, choice_marks=None)
+        s["players"][1].update(inventory_slot_count=1, item_candidates=[dict(id="0x0230", count=1)])
+        self.assertIn("1P 背包确认夏侯惇令 ×1", review.observe(23, s, ai, (0, 0)))
+
+    def test_fire_review_does_not_bridge_a_gap(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        s["boss"].update(hp_width=352)
+        ai.xiahou_hp = 175
+        review = live.live_review.Review(io.StringIO())
+        review.observe(40, s, ai, (0, 0))
+        s["fire_sites"] = [dict(point="upper", burning=True)]
+        self.assertIn("前一帧体力未确认", " ".join(review.observe(42, s, ai, (0, 0))))
+
     def test_review_one_hit_is_not_a_series_of_hud_ticks(self):
         out = io.StringIO()
         review = live.live_review.Review(out)
