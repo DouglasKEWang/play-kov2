@@ -7,12 +7,12 @@ from zlib import crc32
 
 if __package__:
     from . import play, update
-    from .fbarr import duo, kov2_state, live_duo, live_items, live_water, pgm
+    from .fbarr import duo, guan_fire, kov2_state, live_duo, live_items, live_water, pgm
     from .fbarr.pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
     import play
     import update
-    from fbarr import duo, kov2_state, live_duo, live_items, live_water, pgm
+    from fbarr import duo, guan_fire, kov2_state, live_duo, live_items, live_water, pgm
     from fbarr.pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 
 WATER, BLADE, ORIGINAL = live_items.WATER, "0x023E", "0x023D"
@@ -24,7 +24,7 @@ CHECKS = {1856: 0xe3c6a839, 1916: 0x219a711a, 2558: 0xc2352043, 4479: 0x53a54eb6
 
 
 class Approach(live_duo.Controller):
-    """Use only for the approach before the boss. Never replace the live roster."""
+    """Guan Yu practice only. Never replace the live roster."""
     roster = {1: (0, 0), 2: (11, 13)}
 
 
@@ -235,7 +235,8 @@ def compare(g):
     return cases
 
 
-def run(g, comparisons=False):
+def run(g, comparisons=False, *, recruit=False):
+    require(g, not (comparisons and recruit), "连续劝降练习与分支对照请分开运行")
     approach(g)
     if comparisons:
         g.save(0)
@@ -251,6 +252,8 @@ def run(g, comparisons=False):
     if comparisons:
         g.save(2)
     result = dict(start=start, hits=hits, **take_both(g))
+    if recruit:
+        result["recruit"] = guan_fire.run(g, Approach)
     if comparisons:
         g.load(2)
         check_picture(g)
@@ -265,6 +268,7 @@ def main(argv=None):
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="只检查文件，默认行为")
     mode.add_argument("--run", action="store_true", help="新开独立离线机台，取水、取刀并换刀")
+    mode.add_argument("--recruit", action="store_true", help="换刀后继续点火、双人劝降、再战并取夏侯惇令")
     mode.add_argument("--compare", action="store_true", help="另从本次原样快照核对分配、五组对照和第三撞间隔")
     p.add_argument("--roms", type=Path)
     p.add_argument("--exe", type=Path)
@@ -272,11 +276,11 @@ def main(argv=None):
     try:
         roms, exe = play.paths(args.roms, args.exe)
         exe = pgm.realtime_binary(exe)
-        report = dict(skill_version=update.verified_version(), started=args.run or args.compare,
+        report = dict(skill_version=update.verified_version(), started=args.run or args.compare or args.recruit,
                       players=["普通关羽", "血赵云"], water=WATER, blade=BLADE, original=ORIGINAL)
         if report["started"]:
             with pgm.PGM(roms, exe=exe) as g:
-                report["result"] = run(g, args.compare)
+                report["result"] = run(g, args.compare, recruit=args.recruit)
         print(json.dumps(report, ensure_ascii=False))
         return 0
     except play.ERRORS as exc:

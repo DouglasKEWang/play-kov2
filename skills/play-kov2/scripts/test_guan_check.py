@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import guan_check as drill
-from fbarr import live_duo, pgm
+from fbarr import guan_fire, live_duo, live_items, pgm
 from fbarr.test_live_duo import pair, stack
 
 
@@ -141,6 +141,89 @@ class Practice(unittest.TestCase):
              patch.object(drill, "verify", return_value={}), patch.object(drill, "triple", return_value=[]), \
              patch.object(drill, "take_both", return_value={}):
             self.assertEqual(set(drill.run(g)), {"start", "hits"})
+        g.save.assert_not_called()
+        g.load.assert_not_called()
+
+
+class Recruit(unittest.TestCase):
+    def test_fixed_segments_end_at_verified_handoffs(self):
+        light = list(guan_fire.fixed_keys(guan_fire.FINISH_FIRE))
+        fight = list(guan_fire.fixed_keys(guan_fire.REMATCH))
+        self.assertEqual(len(light), 14082 - 13051)
+        self.assertEqual(len(fight), 15352 - 14700)
+        self.assertEqual([(f, pair) for f, pair in enumerate(light, 13051)
+                          if any(k & pgm.D for k in pair)], [(13480, (0, pgm.D))])
+        self.assertFalse(any(k & (pgm.B | pgm.COIN | pgm.START) for keys in light + fight for k in keys))
+        self.assertFalse(any(k & pgm.D for keys in fight for k in keys))
+        self.assertFalse(any(k for keys in light[13481-13051:] for k in keys))
+
+    def test_throw_requires_three_sites_both_readings_and_selected_bomb(self):
+        s, c, _ = pair()
+        s.update(section_signal=3)
+        s["boss"].update(hp_width=352, hp_pixels=167)
+        c[28]["hp"] = 167
+        lit = {"left", "upper", "right"}
+        s["fire_sites"] = [dict(point=name, world_x=x, world_y=y, burning=name in lit,
+                                position_valid=name != "lower")
+                           for (x, y), name in drill.kov2_state.FIRE_POINTS.items()]
+        stack(s["players"][2], live_items.FIRE)
+
+        def attempt(frame=13480, sites=lit):
+            guan_fire.check_keys(frame, (0, pgm.D), s, c, sites)
+
+        attempt()
+        with self.assertRaisesRegex(RuntimeError, "第四处"):
+            attempt(13479)
+        with self.assertRaisesRegex(RuntimeError, "第四处"):
+            attempt(sites={"left", "right"})
+        s["fire_sites"][0]["world_x"] += 1
+        with self.assertRaisesRegex(RuntimeError, "第四处"):
+            attempt()
+        s["fire_sites"][0]["world_x"] -= 1
+        s["fire_sites"][0]["burning"] = False
+        with self.assertRaisesRegex(RuntimeError, "第四处"):
+            attempt()
+        s["fire_sites"][0]["burning"] = True
+        for bar, hp in ((176, 176), (167, 176), (181, 167), (0, 0), (167, None)):
+            s["boss"]["hp_pixels"], c[28]["hp"] = bar, hp
+            with self.assertRaisesRegex(RuntimeError, "第四处"):
+                attempt()
+        s["boss"]["hp_pixels"] = c[28]["hp"] = 167
+        stack(s["players"][2], live_items.WATER)
+        with self.assertRaisesRegex(RuntimeError, "火焰弹"):
+            attempt()
+
+    def test_only_votes_can_use_b(self):
+        s, c, _ = pair()
+        for key in (pgm.B, pgm.COIN, pgm.START):
+            with self.assertRaises(RuntimeError):
+                guan_fire.check_keys(14082, (key, 0), s, c, set())
+        s["prompt"] = "surrender"
+        guan_fire.check_keys(14082, (pgm.B, 0), s, c, set())
+
+    def test_reject_wrong_entry_or_changed_scene_before_input(self):
+        g = Mock(frame=10934)
+        with self.assertRaisesRegex(RuntimeError, "换刀后"):
+            guan_fire.run(g, drill.Approach)
+        g.frame = 10935
+        g.screen.return_value = b"other scene"
+        with self.assertRaisesRegex(RuntimeError, "画面"):
+            guan_fire.run(g, drill.Approach)
+        g.step.assert_not_called()
+
+    def test_recruit_mode_preserves_the_cold_boot(self):
+        g = Mock(frame=0)
+        g.motion.return_value = {28: dict(mode=3, attack_group=6)}
+        with self.assertRaisesRegex(RuntimeError, "分开运行"):
+            drill.run(g, comparisons=True, recruit=True)
+        with patch.object(drill, "approach"), patch.object(drill, "check_picture"), \
+             patch.object(drill, "verify", return_value={}), patch.object(drill, "triple", return_value=[]), \
+             patch.object(drill, "take_both", return_value={"equipped": True}), \
+             patch.object(guan_fire, "run", return_value={"seal_frame": 15732}) as follow:
+            result = drill.run(g, recruit=True)
+        self.assertTrue(result["equipped"])
+        self.assertEqual(result["recruit"]["seal_frame"], 15732)
+        follow.assert_called_once_with(g, drill.Approach)
         g.save.assert_not_called()
         g.load.assert_not_called()
 

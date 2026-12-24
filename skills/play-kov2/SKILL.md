@@ -32,7 +32,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 多人同机、手柄、重复键、键盘漏键或卡键 | [四席位配置和还原](references/multiplayer.md) · [离线同按检测](assets/check-keys.html) |
 | 选血赵云、智孔明等变体 | [模式和十八将指令](references/hidden.md) · [双人选框实测](references/duo-204.md) |
 | 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火焰弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
-| 普通关羽撞夏侯惇、取神龙古水和青龙偃月刀 | [五组对照与独立练习](scripts/fbarr/GUAN.md) · 先等收招，同线三撞。错过再借格挡、队友硬直、击飞或倒地。核对掉落和背包 |
+| 普通关羽撞夏侯惇、取神龙古水和青龙偃月刀 | [五组对照与独立练习](scripts/fbarr/GUAN.md) · 先等收招，同线三撞。错过再借格挡、队友硬直、击飞或倒地。要继续练到劝降取令，用 `python -B scripts/guan_check.py --recruit` |
 | 选用截图、内存或本机存档 | [方法比较](references/observation.md) · [204 字段与实测边界](references/ram-204.md) |
 | 按 Boss 换属性，查孟优、沙摩柯、黄盖、木人和真吕布 | [冰、火、雷、爆与同帧实血](references/elements.md) |
 | 选择手持、神器、兵书、控场和补伤 | [装备怎么用，风神袍步距和子龙朱雀期间插招](references/usage.md) |
@@ -57,7 +57,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 用户要复盘时加 `--review`。第一章两席留气，普通孔明用迎风掸尘，血赵云用大鹏展翅，均为方向加 A。各捡两枚火焰弹，夏侯惇入场时让开，收招后让血赵云留足助跑距离撞出神龙古水。核对背包由零变一，第二瓶给另一席。按键、地面掉落、入包和实际耗气要分开报告。
 
-[劝降夏侯惇](references/realtime.md#夏侯惇劝降)时，按已点燃的火药位置计数。留第四处，等夏侯惇体力严格低于 50% 且回到火药区再投火焰弹。投出后两席收手等火计。出现劝降选项时各按一次 B，再战结束检查普通孔明拿到夏侯惇令、血赵云保留神龙古水。
+[劝降夏侯惇](references/realtime.md#夏侯惇劝降)时，按已点燃的火药位置计数。采用保守打法，留第四处，等夏侯惇体力严格低于 50% 且回到火药区再投火焰弹。投出后两席收手等火计。出现劝降选项时各投 B，再战结束检查夏侯惇令和神龙古水的归属。实时双打让普通孔明拿令、血赵云保管水。[关羽连续练习](scripts/fbarr/GUAN.md#取刀后劝降夏侯惇)由关羽保管两件。
 
 用户要在本机新开分步练习时，读[终端实战指南](references/local-agents.md)，在本技能目录执行 `python -B scripts/play.py doctor`。只有 `ready` 为真才 `open --players 2`，需要三、四人时换人数。要分段查看时加 `--watch`，每段结束时机台会停住。命令只控制独立练习。用户指定接着原局打时，先找对应的窗口或会话，避免另开一局代替。
 
