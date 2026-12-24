@@ -8,10 +8,10 @@ from zlib import crc32
 
 if __package__:
     from . import play
-    from .fbarr import kov2_state, live_view, pgm
+    from .fbarr import kov2_state, live_pack, live_view, pgm
 else:
     import play
-    from fbarr import kov2_state, live_view, pgm
+    from fbarr import kov2_state, live_pack, live_view, pgm
 
 
 def inputs(path):
@@ -25,7 +25,27 @@ def inputs(path):
     return pads
 
 
-def signature(g, *, battle=True):
+def observation(s, slots):
+    """Read extra evidence for a trial without changing the saved signature format."""
+    bosses = [dict(b) for b in (s.get("boss"), s.get("second_boss")) if b]
+    # Only the opening encounter has a verified body mapping here. Never
+    # infer that another boss, or a second bar, uses the same combat slot.
+    body = slots.get(28, {})
+    if (s["chapter"] == 1 and len(bosses) == 1 and bosses[0]["name"] == "夏侯惇"
+            and body.get("role") == 29 and type(body.get("hp")) is int):
+        bosses[0]["battle_hp"] = body["hp"]
+    drops = []
+    for item in s.get("drops") or []:
+        drop = {k: item.get(k) for k in ("kind", "item_id", "center_x", "lane_y")}
+        drop["name"] = live_pack.NAMES.get(drop["item_id"])
+        drops.append(drop)
+    return dict(bosses=bosses, drops=drops, hit_labels=s.get("hit_labels", []),
+                camera=s.get("camera"), timer_hint=s.get("timer_hint"), prompt=s.get("prompt"),
+                fire_sites=[{k: item.get(k) for k in ("point", "burning")}
+                            for item in s.get("fire_sites") or []])
+
+
+def signature(g, *, battle=True, details=False):
     s = kov2_state.read_ram(g.ram())
     roster = {}
     for i, p in s["players"].items():
@@ -38,6 +58,8 @@ def signature(g, *, battle=True):
         # The drawn health bar can take several frames to catch up with a hit.
         slots = g.combat() if s["chapter"] and g.frame >= 4479 else {}
         result["battle_hp"] = {str(i): slots[35+i]["hp"] for i in s["players"] if 35+i in slots}
+        if details:
+            result["scene"] = observation(s, slots)
     return result
 
 
@@ -164,23 +186,46 @@ def verify(g, folder, frame, *, dataset=None):
 
 
 def actions(steps):
+    def key(value):
+        return None if value == "=" else pgm.keymask(value)
+
     result = []
     for step in steps:
         n, one, two = step.split()
         if not 1 <= int(n) <= 600:
             raise ValueError("每步需 1 至 600 帧")
-        result.append((int(n), pgm.keymask(one), pgm.keymask(two)))
+        result.append((int(n), key(one), key(two)))
     return result
 
 
-def branch(g, folder, frame, steps, *, between=False):
+def branch(g, folder, frame, steps, *, between=False, compare=False):
     """Try ordinary arcade inputs from a verified snapshot. Leave the source intact."""
     moves = actions(steps)
-    (seek if between else restore)(g, folder, frame)
-    before = signature(g)
-    for move in moves:
-        g.step(*move)
-    return dict(practice=True, start=before, end=signature(g))
+    dataset = open_set(folder)
+    load = seek if between else restore
+    end = frame
+    for n, a, b in moves:
+        end += n
+        if end > len(dataset[1]) and (a is None or b is None):
+            raise ValueError("沿用原按键的帧超出原局记录")
+    pads = load(g, folder, frame, dataset=dataset)
+    result = dict(practice=True, start=signature(g, details=compare))
+    if compare:
+        if end <= len(pads):
+            advance(g, pads, end)
+            result["recorded"] = signature(g, details=True)
+            load(g, folder, frame, dataset=dataset)
+        else:
+            result["recorded"] = None
+            result["note"] = "分支超过原局末帧，没有同帧对照"
+    for n, a, b in moves:
+        if a is not None and b is not None:
+            g.step(n, a, b)
+        else:
+            for one, two in pads[g.frame:g.frame + n]:
+                g.step(1, one if a is None else a, two if b is None else b)
+    result["end"] = signature(g, details=compare)
+    return result
 
 
 def show(g, pads, name, frames, view):
@@ -210,7 +255,8 @@ def main():
     mode.add_argument("--verify", action="store_true", help="逐个恢复并复验后续输入")
     mode.add_argument("--show", type=int, help="从指定帧开始观看，Esc 退出")
     mode.add_argument("--branch", type=int, help="从指定帧另试按键，只输出前后状态")
-    parser.add_argument("--step", action="append", default=[], help="帧数 1P按键 2P按键，可重复")
+    parser.add_argument("--step", action="append", default=[], help="帧数 1P按键 2P按键，= 沿用该席原输入")
+    parser.add_argument("--compare", action="store_true", help="对照同一时段的原按键，附首领、掉落和连击")
     parser.add_argument("--snap", type=Path, help="保存分支末帧到新的本地 PNG 文件")
     parser.add_argument("--point", action="append", default=[], help="帧号=场景名称，可重复")
     parser.add_argument("--frames", type=int, default=600)
@@ -220,6 +266,8 @@ def main():
         parser.error("--frames 需要正数")
     if args.seek and args.branch is None and args.show is None:
         parser.error("--seek 仅用于 --branch 或 --show")
+    if args.compare and args.branch is None:
+        parser.error("--compare 仅用于 --branch")
     if (args.branch is None) != (not args.step) or (args.snap and args.branch is None):
         parser.error("请配对使用 --branch 和 --step，仅分支可加 --snap")
     if args.snap and (args.snap.suffix.lower() != ".png" or
@@ -234,7 +282,8 @@ def main():
     roms, exe = play.paths(args.roms, args.exe)
     if args.branch is not None:
         with pgm.PGM(roms, exe=exe) as g:
-            result = branch(g, args.folder, args.branch, args.step, between=args.seek)
+            result = branch(g, args.folder, args.branch, args.step, between=args.seek,
+                            compare=args.compare)
             if args.snap:
                 g.snap(args.snap)
             print(json.dumps(result, ensure_ascii=False, indent=2))

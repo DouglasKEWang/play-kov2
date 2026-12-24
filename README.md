@@ -66,6 +66,8 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 
 **按场景复测。** 用[快照工具](skills/play-kov2/references/checkpoints.md)从自己完成的对局生成本地索引。`--verify` 逐项检查，`--show` 复看原输入，`--branch` 另试双人操作。技能包和仓库不含快照、游戏或个人日志。
 
+想只改一名玩家的操作，用 `=` 保留另一席原来的逐帧按键。例如在普通孔明与血赵云的魏线主线用 `--branch 53780 --step "25 - =" --compare`，让普通孔明停手 25 帧，血赵云的输入照旧。对照结果会同时给出原局和本次试招的得分、实血、背包、首领与地面物品。[复测示例](skills/play-kov2/references/checkpoints.md#只改变一个人的按键)
+
 想直接练普通孔明与血赵云的后续关卡，可从[教学按键重建场景](skills/play-kov2/references/checkpoints.md#直接从教学记录准备场景)。先看 `python -B scripts/lesson_checkpoints.py twin --list`。`twin` 覆盖主线至孙权与曹操结算，`win214` 练徐晃 214 连和收将，`duel` 练再战金牌和真吕布，`wuend` 练吴船与城后终战。可用 [scene_index.py](skills/play-kov2/scripts/scene_index.py) 生成离线检索页，按首领、道具或帧号查找并复制复测命令。要提前一帧或延后一帧，给回放或分支命令加 `--seek`。
 
 其他阵容可用 `python -B scripts/team.py --team 普通貂蝉 普通庞统 猛黄忠 智孔明 --want 血匕首 巫刀 祝融神火弓 天罡劈水扇` 查分工。规划器只给建议，支持 1～4P。

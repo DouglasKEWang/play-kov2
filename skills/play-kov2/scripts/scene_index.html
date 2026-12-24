@@ -49,9 +49,10 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
     </div>
     <div><p id="msg" role="status" aria-live="polite"></p><textarea id="fallback" aria-label="手动复制命令" hidden readonly></textarea></div>
     <details><summary>从这一帧换按键复测</summary>
-    <label>每行依次填写帧数、1P 和 2P 按键。用 + 同按，用 - 松开。<textarea id="example" spellcheck="false" rows="3">3 b -
+    <label>每行填帧数、1P 和 2P 按键。用 + 同按，- 松开，= 沿用该席的原输入。<textarea id="example" spellcheck="false" rows="3">3 b -
 39 - -</textarea></label>
-    <button id="branch">复制分支命令</button></details>
+    <button id="branch">复制分支命令</button>
+    <small>输出起点、原局同帧和本次试招的状态，包含首领、掉落与连击。超过原局末帧时没有同帧对照。</small></details>
     <small>在本机 PowerShell 粘贴命令即可运行。分支单独计分，原快照保持不变。预览和背包对应所选快照，连击数字与血条可能晚于状态读数。按 / 搜索，方向键切换场景。收藏当前网址可直达这张快照。</small>
   </div>
 </section>
@@ -129,11 +130,11 @@ function step(text){
   const a=text.trim().toLowerCase().split(/\s+/);
   if(a.length!==3||!/^\d{1,3}$/.test(a[0])||+a[0]<1||+a[0]>600)throw new Error('每行需填写 1 至 600 帧以及两席按键。');
   for(const raw of a.slice(1)){
-    if(raw==='-')continue;
+    if(raw==='-'||raw==='=')continue;
     const keys=raw.split('+');
     if(keys.some(k=>!['up','down','left','right','a','b','c','d'].includes(k))||
       keys.includes('up')&&keys.includes('down')||keys.includes('left')&&keys.includes('right')){
-      throw new Error('请使用方向、A、B、C、D 或 -，不要同时按相反方向。');
+      throw new Error('请使用方向、A、B、C、D、- 或 =，不要同时按相反方向。');
     }
   }
   return " --step '"+a.join(" ")+"'";
@@ -142,7 +143,15 @@ async function copy(branch){
   const field=$('start');if(!field.reportValidity())return;
   let cmd=groups[selected.group].command+' --seek '+(branch?'--branch ':'--show ')+field.valueAsNumber;
   if(branch){
-    try{cmd+=$('example').value.trim().split(/\r?\n/).map(step).join('')}
+    try{
+      const lines=$('example').value.trim().split(/\r?\n/);
+      let end=field.valueAsNumber;
+      for(const line of lines){
+        cmd+=step(line);end+=Number(line.trim().split(/\s+/)[0]);
+        if(line.includes('=')&&end>Number(field.max))throw new Error('沿用原按键的帧超出原局记录。');
+      }
+      cmd+=' --compare';
+    }
     catch(error){notice(error.message);return}
   }else cmd+=' --frames '+(60*Number($('seconds').value));
   try{await navigator.clipboard.writeText(cmd);notice('已复制'+(branch?'分支':'回放')+'命令，请粘贴到 PowerShell。')}

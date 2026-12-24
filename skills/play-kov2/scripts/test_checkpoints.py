@@ -84,6 +84,42 @@ class Scenes(unittest.TestCase):
                 cp.branch(self.g, self.path, 1856, ["3 a -", step])
         self.assertFalse(self.g.tested)
 
+    def test_compare_reloads_before_trial_and_leaves_trial_for_snap(self):
+        result = cp.branch(self.g, self.path, 1856, ["2 b =", "1 = left"], compare=True)
+        self.assertEqual(self.g.tested, [(8, 0, pgm.A), (3, 0, pgm.A),
+                                        (8, 0, pgm.A), (1, pgm.B, pgm.A),
+                                        (1, pgm.B, pgm.A), (1, 0, pgm.LEFT)])
+        self.assertEqual(result["recorded"]["frame"], result["end"]["frame"])
+        self.assertEqual(self.g.frame, 1859)
+
+    def test_reuse_tracks_individual_seats_across_changes(self):
+        data, pads = cp.open_set(self.path)
+        pads[1857] = (pgm.RIGHT, pgm.DOWN)
+        with patch.object(cp, "open_set", return_value=(data, pads)):
+            cp.branch(self.g, self.path, 1856, ["1 - =", "1 = =", "1 = b"])
+        self.assertEqual(self.g.tested[-3:], [(1, 0, pgm.A), (1, pgm.RIGHT, pgm.DOWN),
+                                             (1, 0, pgm.B)])
+
+    def test_past_end_can_try_new_actions_but_cannot_reuse_missing_keys(self):
+        with self.assertRaisesRegex(ValueError, "超出"):
+            cp.branch(self.g, self.path, 1919, ["1 a -", "1 - ="], between=True)
+        self.assertFalse(self.g.tested)
+        result = cp.branch(self.g, self.path, 1919, ["1 = =", "2 b -"], between=True, compare=True)
+        self.assertIsNone(result["recorded"])
+        self.assertEqual(result["end"]["frame"], 1922)
+
+    def test_comparison_distinguishes_bar_and_body_and_keeps_unknown_drops(self):
+        s = dict(chapter=1, boss=dict(name="夏侯惇", hp_pixels=332),
+                 drops=[dict(item_id="0x021B"), dict(item_id="0x9999")])
+        slots = {28: dict(role=29, hp=322)}
+        detail = cp.observation(s, slots)
+        self.assertEqual(detail["bosses"][0], dict(name="夏侯惇", hp_pixels=332, battle_hp=322))
+        self.assertNotIn("battle_hp", s["boss"])
+        self.assertEqual([d["name"] for d in detail["drops"]], ["神龙古水", None])
+        self.assertNotIn("battle_hp", cp.observation(s, {28: dict(role=1, hp=99)})["bosses"][0])
+        s.update(chapter=6, boss=dict(name="孙权"), second_boss=dict(name="曹操"))
+        self.assertEqual(cp.observation(s, slots)["bosses"], [s["boss"], s["second_boss"]])
+
     def test_reject_corrupt_manifest_or_log(self):
         self.info["scenes"]["1856"]["after"]["frame"] = 1856
         self.save()
