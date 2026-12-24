@@ -84,6 +84,29 @@ class Xinye(unittest.TestCase):
         self.assertEqual(self.go(3), (pgm.UP, 0))
         self.s["pause_combat"] = True
         self.assertEqual(self.go(4), (0, 0))
+
+    def test_prompt_may_end_before_previous_section_counter_rolls_over(self):
+        for mode in ("roof", "armory"):
+            self.ai = live_duo.Controller(mode)
+            self.s.update(section_signal=3, prompt="dialogue")
+            self.go(0)
+            self.s["prompt"] = None
+            for f in range(1, 70):
+                if f == 52:
+                    self.s["section_signal"] = 0
+                key = pgm.UP if mode == "armory" else pgm.A if (f-1) % 8 < 4 else 0
+                self.assertEqual(self.go(f), (key, key))
+            self.assertEqual(self.ai.opening_at, 1)
+
+    def test_stale_section_without_the_street_prompt_does_not_start_a_route(self):
+        self.s.update(section_signal=3, prompt=None)
+        self.go(0)
+        self.assertFalse(self.ai.opening_seen)
+        self.s.update(prompt="dialogue", camera={"x": 70, "y": 33})
+        self.go(1)
+        self.s["prompt"] = None
+        self.go(2)
+        self.assertFalse(self.ai.opening_seen)
         self.s["pause_combat"] = False
         self.assertTrue(self.go(6)[0] & pgm.RIGHT)
 

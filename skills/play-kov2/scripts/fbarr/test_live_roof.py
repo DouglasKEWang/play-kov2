@@ -94,8 +94,46 @@ class Practice(unittest.TestCase):
         del self.m[36]
         self.assertEqual(self.go(1), (0, 0))
 
+    def test_preposition_only_in_the_xiahou_entry_jump(self):
+        self.s.update(chapter=1, chapter_signal=1, section_signal=1, phase_byte=0,
+                      boss={"name": "夏侯惇", "slot": None}, enemies=[])
+        self.m[28].update(mode=1, world_y=200, attack_group=0, vertical_offset=0)
+        self.m[36].update(world_x=1810)
+        self.m[37].update(world_x=2017)
+        self.go(0)
+        self.assertFalse(self.ai.dodging_entry)
+        self.m[28]["vertical_offset"] = -16
+        self.assertEqual(self.go(1), (UP | LEFT, UP | LEFT))
+        self.m[28]["vertical_offset"] = 0
+        self.m[36].update(world_x=1680, world_y=151)
+        self.m[37].update(world_x=1800, world_y=152)
+        self.assertEqual(self.go(2), (0, 0))
+        self.s["section_signal"] = 2
+        self.go(3)
+        self.assertFalse(self.ai.dodging_entry)
+
+    def test_either_seat_can_get_stuck_on_the_left_lip_of_the_alley(self):
+        self.s.update(phase_byte=0, section_signal=0, camera=dict(x=314, y=15), enemies=[])
+        self.ai.opening_seen = True
+        for i in (1, 2):
+            self.m[35+i].update(world_x=579, mode=2)
+            self.m[38-i].update(world_x=613, mode=1)
+            self.assertEqual(self.go(2*i), (RIGHT, 0) if i == 1 else (0, RIGHT))
+            self.m[35+i]["world_x"] = 605
+            self.assertEqual(self.go(2*i+1), (UP, 0) if i == 1 else (0, UP))
+
+    def test_early_eagle_freezes_scroll_instead_of_chasing_a_world_coordinate(self):
+        self.s.update(section_signal=1, camera=dict(x=153, y=13), enemies=[])
+        self.m[36].update(world_x=567, world_y=171)
+        self.s["sprites"].append([-80, 27, 80, 31, 25, 0, 0x54CE1F])
+        self.assertEqual(self.go(1), (0, 0))
+        self.assertIsNone(self.ai.eagle)
+        self.s["sprites"][-1][0] = 133
+        self.go(2)
+        self.assertEqual(self.ai.eagle, 2)
+
     def test_eagle_shadow_does_not_trigger_and_jump_never_repeats_in_air(self):
-        self.s.update(section_signal=1, enemies=[])
+        self.s.update(section_signal=1, enemies=[], camera=dict(x=24, y=13))
         self.m[36].update(world_x=438, world_y=160)
         self.s["sprites"].append([134, 40, 80, 49, 8, 0, 0x54CE1F])
         self.go(0)
@@ -132,6 +170,21 @@ class Practice(unittest.TestCase):
         self.assertEqual(self.go(0), (0, 0))
         self.assertIn("地面练习完成", self.ai.finished)
         self.assertNotIn("双武器练习完成", self.ai.finished)
+
+    def test_pangtong_attacks_the_left_flank_without_walking_off_screen(self):
+        self.s.update(phase_byte=0, section_signal=1)
+        e = self.s["enemies"][0]
+        pack = [dict(e, slot=i) for i in range(1, 5)]
+        self.assertEqual(self.ai._attack(0, self.s, self.two, 2, e, pack)[0], LEFT | A)
+        self.assertEqual(self.ai._attack(4, self.s, self.two, 2, e, pack)[0], LEFT)
+        self.two["center_x"] = 100
+        self.assertEqual(self.ai._attack(8, self.s, self.two, 2, e, pack)[0], A)
+        self.assertEqual(self.ai._attack(12, self.s, self.two, 2, e, pack)[0], 0)
+
+    def test_no_automatic_river_vote_when_the_weapon_window_has_closed(self):
+        self.s.update(phase_byte=1, prompt="river_route")
+        self.assertEqual(self.go(1), (0, 0))
+        self.assertIn("未确认", self.ai.finished)
 
     def test_missed_roof_ends_without_spending_more_credits(self):
         self.s.update(chapter=3, chapter_signal=3)

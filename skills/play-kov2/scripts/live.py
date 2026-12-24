@@ -327,8 +327,7 @@ def main(argv=None):
         if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("实测目录请放在技能包之外")
         with Record(output, review=args.review, xinye=args.xinye, team=args.team) as log, \
-                live_view.View(args.scale, sound=not args.mute) as view:
-            view.lineup = " × ".join(log.team)
+                live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team)) as view:
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
             why = "运行错误"

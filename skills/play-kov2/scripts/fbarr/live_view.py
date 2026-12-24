@@ -204,9 +204,9 @@ class AudioQueue:
 
 class View:
     depth = 5
-    lineup = "普通孔明 × 血赵云"
 
-    def __init__(self, scale=2, sound=True):
+    def __init__(self, scale=2, sound=True, *, lineup="普通孔明 × 血赵云"):
+        self.lineup = lineup
         self.pg, self.sdl = media_modules()
         self.audio = AudioQueue(self.depth)
         self.playback_task = PlaybackTask("Playback")

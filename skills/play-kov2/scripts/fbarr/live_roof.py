@@ -1,12 +1,14 @@
 """China 204 N live practice. 1P 普通貂蝉, 2P 普通庞统, stop after the two weapon checks."""
 if __package__:
     from . import duo, live_duo, live_items as items, xinye
+    from .live_water import move
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
 else:
     import duo
     import live_duo
     import live_items as items
     import xinye
+    from live_water import move
     from pgm import A, B, DOWN, LEFT, RIGHT, UP
 
 STEPS = (duo.TITLE + duo.ROSTER + duo.JOIN + ((4, "right", "left"), (20,))
@@ -81,7 +83,7 @@ class GroundJumps:
 class WeaponPair(live_duo.Controller):
     roster = {1: (6, 6), 2: (7, 8)}
     names = ("普通貂蝉", "普通庞统")
-    moves = ("普通貂蝉下前 A", "普通庞统下上 A")
+    moves = ("普通貂蝉下前 A", "普通庞统指地成钢")
 
     def __init__(self, route="roof"):
         super().__init__(route)
@@ -89,7 +91,7 @@ class WeaponPair(live_duo.Controller):
         self.chase = self.dismount = self.attack = None
         self.jumps = GroundJumps()
         self.seen_room = False
-        self.climbing = 0
+        self.dodging_entry = False
         self.finished = None
         self.receipts = {}
         self.last_offset = None
@@ -99,21 +101,32 @@ class WeaponPair(live_duo.Controller):
         self.label = self.route_note = note
         return one, two
 
+    def _attack(self, f, s, p, i, e, targets):
+        # In the street wave, closing the gap can make Pang Tong walk
+        # unguarded through the spears. Cover the left while Diaochan attacks.
+        if (i == 2 and s.get("chapter") == 2 and s.get("phase_byte") == 0
+                and s.get("section_signal") == 1 and len(targets) >= 4
+                and not s.get("boss") and not any(t["is_boss"] for t in targets)):
+            self.route_note = "长枪兵夹击，普通庞统向左边走边打"
+            return (LEFT if p["center_x"] > 100 else 0) | (A if f % 8 < 4 else 0), "普通庞统掩护左侧"
+        return super()._attack(f, s, p, i, e, targets)
+
     def _xinye(self, f, s, combat, pair, motion=None):
         keys = super()._xinye(f, s, combat, pair, motion)
-        if self.roof_at is not None and keys is not None and motion:
-            # The two approach the alley from opposite sides. The left lip
-            # can stop Diaochan just short of the upward trigger.
-            m = motion.get(36, {})
-            if motion.get(37, {}).get("mode") == 1:
-                self.climbing += 1
-            else:
-                self.climbing = 0
-            if self.climbing >= 4 and 1 in pair and grounded(m) and 570 <= m["world_x"] < 603:
-                return self._act("普通貂蝉靠右对准小巷", RIGHT, LEFT if 2 in pair else 0)
-            if self.climbing >= 4:
-                return self._act("普通貂蝉跟进小巷", UP if 1 in pair else 0)
-        return keys
+        if self.roof_at is None or keys is None:
+            return keys
+
+        def enter(i):
+            # Either seat can arrive first. Use the feet, not a changing sprite
+            # width, to stay clear of the wall at the left lip of the alley.
+            m = (motion or {}).get(35 + i)
+            if (not m or m.get("mode") == 1 or m.get("world_x") is None
+                    or not live_duo.alive(i, s["players"].get(i), combat, self.roster)):
+                return 0
+            dx = 605 - m["world_x"]
+            return UP if abs(dx) <= 5 else RIGHT if dx > 0 else LEFT
+
+        return enter(1), enter(2)
 
     def _pickup(self, f, s, code):
         i, name = WEAPONS[code]
@@ -129,12 +142,18 @@ class WeaponPair(live_duo.Controller):
 
     def _intercept(self, f, s, m):
         if self.eagle is None:
-            if not (grounded(m) and 400 <= m["world_x"] <= 460 and 146 <= m["world_y"] <= 173):
+            cx = (s.get("camera") or {}).get("x")
+            if (cx is None or not grounded(m) or not 388 <= m["world_x"] - cx <= 438
+                    or not 146 <= m["world_y"] <= 178):
                 return
-            # The first live eagle, not its lower shadow or the fall animation.
-            if not any(174 <= x + w // 2 <= 196 and y < 65 and pal == 25 and not flip
-                       and shape >> 16 == 0x54 for x, y, w, h, pal, flip, shape in s["sprites"]):
+            # Stop scrolling the camera when the first eagle enters from the
+            # left. Its ground shadow has another palette.
+            bird = max((x + w // 2 for x, y, w, h, pal, flip, shape in s["sprites"]
+                        if y < 65 and pal == 25 and not flip and shape >> 16 == 0x54), default=None)
+            if bird is None or bird > 194:
                 return
+            if bird < 172:
+                return self._act("两人停步，等第一只鹰飞近")
             self.eagle = f
         age = f - self.eagle
         if age > 310:
@@ -142,9 +161,9 @@ class WeaponPair(live_duo.Controller):
             return self._act(self.finished)
         if age < 42:
             key = 0
-            if age < 10:
+            if age < 10 and m["world_y"] < 186:
                 key = DOWN
-            elif age < 12:
+            elif 10 <= age < 12:
                 key = LEFT
             elif 28 <= age < 32 and grounded(m):
                 key = B
@@ -216,14 +235,34 @@ class WeaponPair(live_duo.Controller):
 
     def decide(self, f, s, combat, motion):
         self.last_offset = motion.get(36, {}).get("vertical_offset")
+        if (s.get("chapter") != 1 or s.get("section_signal") != 1 or
+                self.last_frame is None or f != self.last_frame + 1):
+            self.dodging_entry = False
         if self.finished:
             return self._act(self.finished)
-        if (s.get("chapter") or 0) > 2 or (s.get("chapter") == 2 and s.get("boss")):
+        if ((s.get("chapter") or 0) > 2 or
+                (s.get("chapter") == 2 and (s.get("boss") or s.get("prompt") == "river_route"))):
             self.finished = "新野拾取窗口已过，未确认目标武器"
             return self._act(self.finished)
         return super().decide(f, s, combat, motion)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
+        # This pair is still on the landing lane during the entry jump.
+        # Split above it before FirstBottle starts the run-up in section 2.
+        boss = motion.get(28, {})
+        if (s.get("chapter") == 1 and s.get("section_signal") == 1
+                and (s.get("boss") or {}).get("name") == "夏侯惇"
+                and combat.get(28, {}).get("role") == 29 and boss.get("mode") == 1
+                and (self.dodging_entry or (boss.get("vertical_offset") or 0) < 0)):
+            self.dodging_entry = True
+
+            def sidestep(i, x):
+                m = motion.get(35 + i)
+                if not m or not live_duo.alive(i, s["players"].get(i), combat, self.roster):
+                    return 0
+                return move(m, x, boss["world_y"] - 52)
+
+            return self._act("避开夏侯惇落点，普通庞统留出冲撞距离", sidestep(1, 1680), sidestep(2, 1800))
         if s.get("chapter") == 2 and s["phase_byte"] in (4, 5, 8):
             phase, section = s["phase_byte"], s["section_signal"]
             p = s["players"]

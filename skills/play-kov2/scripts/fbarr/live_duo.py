@@ -359,8 +359,13 @@ class Controller:
             self.relay.cancel()
         route = self.exit.poll(s)
         self.route_note = None
+        # After some chapter-one finishes the fire prompt ends before the
+        # section counter wraps from 3 to 0. Waiting for 0 misses both doors.
+        section = s.get("section_signal")
+        early = (section == 3 and (s.get("camera") or {}).get("x") == 0
+                 and (self.prompt == "dialogue" or self.opening_at is not None))
         start = (s.get("chapter") == 2 and s.get("phase_byte") == 0
-                 and s.get("section_signal") == 0 and not s.get("boss"))
+                 and (section == 0 or early) and not s.get("boss"))
         if gap or s.get("chapter") == 1:
             self.opening_at = None
             self.opening_seen = False
