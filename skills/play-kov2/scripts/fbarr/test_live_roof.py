@@ -113,7 +113,7 @@ class Practice(unittest.TestCase):
         self.assertFalse(self.ai.dodging_entry)
 
     def test_either_seat_can_get_stuck_on_the_left_lip_of_the_alley(self):
-        self.s.update(phase_byte=0, section_signal=0, camera=dict(x=314, y=15), enemies=[])
+        self.s.update(phase_byte=0, section_signal=0, camera=dict(x=314, y=15), enemies=[], xinye_fire=True)
         self.ai.opening_seen = True
         for i in (1, 2):
             self.m[35+i].update(world_x=579, mode=2)

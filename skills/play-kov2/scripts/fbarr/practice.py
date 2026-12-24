@@ -5,6 +5,11 @@ from typing import NamedTuple
 from zipfile import BadZipFile
 from zlib import crc32
 
+if __package__:
+    from . import selection
+else:
+    import selection
+
 
 class Check(NamedTuple):
     peak: int
@@ -67,9 +72,11 @@ DRILLS = (
     Drill("逆关羽", 9, 4, 10, 16, "28A", 0x145ee930, 0x8119b9c0,
           Check(4, 4601, 0, 0x317154b7, 0x84ca68e7, 0x9033961a), None,
           Check(5, 4625, 29000, 0xa0be56c5, 0xc79940f7, 0xde171c52)),
-    Drill("伪貂蝉", 15, 4, 13, 10, "28A", 0xeaed7ad2, 0xaa91d183,
-          Check(4, 4603, 0, 0xcc07b486, 0xe1d6e3e2, 0x05f19498), None,
-          Check(6, 4632, 3600, 0xb2111425, 0x9a4b20ad, 0xa299ec3f)),
+    # After all three selection codes a few background pixels change in this
+    # opening. The hit trace, timing, score and input stream remain identical.
+    Drill("伪貂蝉", 15, 4, 13, 10, "28A", 0x2f6d7a4e, 0xfae717f9,
+          Check(4, 4603, 0, 0x9c7172fc, 0xb1a02598, 0x05f19498), None,
+          Check(6, 4632, 3600, 0x7497cceb, 0xf2e2dd81, 0xa299ec3f)),
     Drill("莽张飞", 10, 4, 16, 36, "236A", 0x98e83802, 0x4d61ada6,
           Check(4, 4630, 0, 0x670d5a1b, 0x27cb690e, 0xbd666ec5), None,
           Check(5, 4648, 22800, 0x095971db, 0x0a908987, 0x9b38a9ce)),
@@ -119,10 +126,7 @@ def select_hero(g, position, battle):
     g.load(0)
     if g.frame != SELECT:
         raise RuntimeError(f"选人读档帧异常 F{g.frame}")
-    row, column = divmod(position, 9)
-    for direction in ["up"] * row + ["right"] * column:
-        g.step(4, direction)
-        g.step(20)
+    selection.solo(g, position)
     g.step(CONFIRM - g.frame)
     advance_p1(g, battle)
 

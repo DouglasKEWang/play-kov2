@@ -35,21 +35,24 @@ DUO = {
     55429: (0x8502b0cd, "司马懿出场前，别把 021E 当成神龙古水", (0, 1), None, ("0x021E", "0x022C")),
     55753: (0x4f6131ca, "两人对司马懿", (0, 1), None, None),
     62971: (0x74f72e21, "司马懿血条已空，先等战利品落地", (0, 1), None, ()),
-    63421: (0xfee9bdac, "地上有金珠、烟雾弹、铁莲花", (0, 1), None, ("0x022A", "0x022C", "0x022D")),
+    63421: (0xfee9bdac, "确认孙子兵法、金珠、烟雾弹、铁莲花、天师道袍", (0, 1), None,
+            ("0x0225", "0x022A", "0x022C", "0x022D", "0x0274")),
     DUO_END: (0xe2da68b7, "进入下一段，2P 的一瓶是原有的", (0, 1), None, ()),
 }
-TRIO_LOOT = (WATER, "0x022A", "0x022A", "0x022C", "0x022C", "0x022D")
+# The updated reader can also recognize 孙子兵法 and 天师道袍 on the ground.
+# The book is visible at F71573, but no longer readable at F71600.
+TRIO_LOOT = (WATER, "0x022A", "0x022A", "0x022C", "0x022C", "0x022D", "0x0274")
 TRIO = {
     53013: (0x080f9b05, "孔明、血赵云、张飞全投 B", (0, 0, 0), (0, 3), None),
     53486: (0xffe6c962, "江夏护送，留意骑马的刘琦", (0, 0, 0), None, None),
     62753: (0x8f356404, "先躲开雷柱，三席都有余力", (0, 0, 0), None, None),
     64689: (0x8a6eb63c, "孔明变曹仁，队友保留侧面退路", (0, 0, 0), None, None),
     71210: (0xa527ac34, "司马懿血条已空，先停手", (0, 0, 0), None, ()),
-    71573: (0x62263975, "张飞附近有一瓶神龙古水", (0, 0, 0), None, TRIO_LOOT),
+    71573: (0x62263975, "张飞附近有一瓶神龙古水", (0, 0, 0), None, (WATER, "0x0225", *TRIO_LOOT[1:])),
     71600: (0x929c4fb0, "3P 按 A 后显示夜明珠，神龙古水仍在地上", (0, 0, 0), None, TRIO_LOOT),
     71628: (0x52ebdf8d, "3P 再按 A，第三格有一瓶神龙古水", (0, 0, 1), None, TRIO_LOOT[1:]),
-    71689: (0xf4b755ff, "张飞开道具盘向右，确认神龙古水后切回金珠", (0, 0, 1), None, None),
-    71740: (0xf3181a96, "孔明与血赵云分别拾取食物回血", (0, 0, 1), None, None),
+    71689: (0xf4b755ff, "张飞开道具盘向右，确认神龙古水后切回金珠", (0, 0, 1), None, TRIO_LOOT[1:]),
+    71740: (0xf3181a96, "孔明与血赵云分别拾取食物回血", (0, 0, 1), None, TRIO_LOOT[1:]),
     TRIO_END: (0xdf74cffc, "进入下一段，神龙古水仍在 3P 包里", (0, 0, 1), None, ()),
 }
 # The fourth seat joins a three-player cabinet in chapter 2.
@@ -182,7 +185,9 @@ def play(g, players=3):
         _through(g, longban.read_inputs(), DUO_START)
         _run(g, rows["duo"], players, DUO, sweep=62840)
     else:
-        party.start(g, 3)
+        # Both historical branches share the old three-seat recording. A
+        # different unlock set changes the picture by the F53013 vote.
+        party.start(g, 3, legacy=True)
         _through(g, rows["shared"], JOIN)
         if players == 3:
             _run(g, rows["trio"], players, TRIO, sweep=70622)

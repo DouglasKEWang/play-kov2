@@ -44,6 +44,7 @@ class Review:
         self.area = None
         self.route_seen = {}
         self.xinye_place = None
+        self.xinye_fire = None
         self.water_action = None
         self.phase = None
         self.lit = set()
@@ -106,6 +107,23 @@ class Review:
 
     def observe(self, f, s, controller, keys):
         notes = []
+        if s.get("chapter") == 2 and self.xinye_fire != controller.xinye_fire:
+            self.xinye_fire = controller.xinye_fire
+            if self.xinye_fire is not None:
+                notes.append("新野已见火焰，屋顶入口可用" if self.xinye_fire else "新野未起火，走地面路线")
+        path = controller.changban
+        if s.get("chapter") == 3:
+            for when, note in (
+                (path.plan, "普通孔明和血赵云到长坂坡，为2P预留红缨梨花枪，先护老人再找草垛"),
+                (path.elder, "看见老人向左撤离"),
+                (path.inside, "进入枪房，已见右下木箱"),
+                (path.received, "2P 背包确认红缨梨花枪"),
+                (path.upgrade.swapped if path.upgrade else None, "2P 确认手持红缨梨花枪，初始长枪在包内"),
+                (path.upgrade.discarded if path.upgrade else None, "2P 长枪已离包，红缨梨花枪仍在手，其他物品不变"),
+                (path.outside, "已从草垛密室返回街面"),
+            ):
+                if when == f:
+                    notes.append(note)
         for seat, at in getattr(controller, "equipped", {}).items():
             if at == f:
                 notes.append(f"{seat}P 复核手持，初始武器离包，其余库存不变")

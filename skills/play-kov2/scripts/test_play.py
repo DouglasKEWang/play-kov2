@@ -35,6 +35,21 @@ class AgentActions(unittest.TestCase):
         self.assertEqual((log["players"], len(log["moves"])), (2, 24))
         self.assertEqual(log["moves"][-1][1:], [5229, "e578b4ed"])
 
+    def test_replay_selects_old_opening_only_for_original_format(self):
+        g = Machine()
+        log = game.record(2, g.observe())
+        self.assertEqual(log["format"], "play-kov2/2")
+        with patch.object(game, "opening", return_value=g.observe()) as start:
+            game.replay(g, log)
+            start.assert_called_once_with(g, 2)
+            log["format"] = "play-kov2/1"
+            game.replay(g, log)
+            start.assert_called_with(g, 2, legacy=True)
+            log["format"] = "play-kov2/3"
+            with self.assertRaises(ValueError):
+                game.replay(g, log)
+            self.assertEqual(start.call_count, 2)
+
     def test_independent_pad_lengths_and_release(self):
         m = {"1": "2 3 6A", "2": "2 8A"}
         self.assertEqual(game.timeline(m, 2), [

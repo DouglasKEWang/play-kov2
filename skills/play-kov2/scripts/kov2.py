@@ -230,14 +230,14 @@ HEROES = ("kongming", "diaochan", "pangtong", "sunquan")
 
 
 # China 204 only. The cursor must already be at this portrait, before confirming.
-BONUS = {"halberd": "马超", "elephant": "莽张飞", "wood": "庞统"}
+BONUS = {"wood": "普通庞统", "elephant": "莽张飞", "halberd": "普通马超"}
 
 
 def unlock(keys, hero, region):
     if hero in BONUS:
         steps = []
         for _ in range(6):
-            steps.extend([{"hold": [keys[k] for k in "BCD"], "ms": 70}, {"hold": [], "ms": 55}])
+            steps.extend([{"hold": [keys[k] for k in "BCD"], "ms": 67}, {"hold": [], "ms": 67}])
         return steps + [{"hold": [], "ms": 0}]
     if hero == "roster":
         held, code = PLUS_ROSTER[region]
@@ -365,13 +365,17 @@ def main():
             result.update(seat=1, unlock=args.unlock, region=args.region,
                           steps=unlock(pads[1], args.unlock, args.region))
             if args.unlock in BONUS:
-                result.update(screen="character select", cursor=BONUS[args.unlock])
+                result.update(screen="character select", cursor=BONUS[args.unlock],
+                              check="Confirm that the countdown resets to 9 before moving on")
             elif args.unlock == "roster":
                 result.update(screen="SELECT MODE")
                 if args.region == "cn":
                     result.update(check="Confirm 18 ROLES on N before selecting the mode")
             else:
                 result.update(screen="character select")
+            if args.rev == "204" and args.region == "cn":
+                result["selection"] = dict(modes=["N", "R", "C"], skip=["E"],
+                                           before_confirm=list(BONUS), players=[1, 2, 3, 4])
         if "steps" in result:
             steps = result["steps"]
             devices = sorted({k.split(".")[0] for s in steps for k in s["hold"] if k.startswith("Joy")})

@@ -1,11 +1,15 @@
 """China 204 N live regression. 1P 普通貂蝉, 2P 普通庞统, through the Xinye exit chest."""
 if __package__:
     from .live_armory import BOOK, LORE, held, walk
+    from .duo import UNLOCKS
+    from .selection import sequence, unlocked
     from . import duo, live_duo, live_items as items, live_pack, xinye
     from .live_water import move
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
 else:
     from live_armory import BOOK, LORE, held, walk
+    from duo import UNLOCKS
+    from selection import sequence, unlocked
     import duo
     import live_duo
     import live_items as items
@@ -16,21 +20,8 @@ else:
 
 # The counters interact. Starting with Ma Chao can leave the other two locked.
 # Walk 2P to Pang Tong during the first five steps, then keep that seat released.
-CODE = duo.BCD * 6
-STEPS = (duo.TITLE + duo.ROSTER + duo.JOIN
-         + ((4, "right", "left"), (12,)) * 3 + CODE
-         + ((4, "left", "left"), (12,), (4, "up", "left"), (12,)) + CODE
-         + ((4, "right"), (12,)) * 2 + ((4, "up"), (12,)) + CODE
+STEPS = (duo.TITLE + duo.ROSTER + duo.JOIN + sequence(2, partner="pang")
          + ((4, "left"), (20,)) * 2 + ((4,),) + duo.TO_BATTLE)
-# China 204 N, read-only flags in the order 令旗、虎符、真方天画戟.
-UNLOCKS = {2330: "令旗", 2410: "虎符", 2506: "真方天画戟"}
-
-
-def unlocked(ram):
-    return [name for name, pos in zip(UNLOCKS.values(), (0x139F1, 0x139EF, 0x139ED))
-            if ram[pos-1:pos+1] == b"\x00\xff"]
-
-
 CHECKS = {
     1856: duo.CHECKS[1856], 1916: duo.CHECKS[1916],
     2234: (0x33de0977, "two-players"),
@@ -43,6 +34,8 @@ CHECKS = {
 DAGGER, KNIFE = "0x024F", "0x0253"
 WEAPONS = {DAGGER: (1, xinye.DAGGER), KNIFE: (2, xinye.KNIFE)}
 HORSE = "0x0220"
+
+
 def grounded(m):
     return m.get("mode") == 2 and m.get("vertical_offset") == 0
 

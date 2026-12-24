@@ -1,4 +1,4 @@
-"""Read-only prioritisation and guarded first upgrades for the two Xinye seats."""
+"""Read-only prioritisation and guarded first upgrades in Xinye and Changban."""
 if __package__:
     from . import live_items as items, weapon_data as weapons
     from .pgm import B, C, D
@@ -20,6 +20,7 @@ NAMES = {
 }
 # Hero id, starter, upgrade. No generic drop action for other seats or variants.
 UPGRADES = {1: (6, "0x024E", "0x024F"), 2: (7, "0x0251", "0x0253")}
+SPEAR = "0x0243"
 
 
 def replaceable(hero, old, new):
@@ -65,7 +66,8 @@ class Upgrade:
 
     def __init__(self, f, seat, player):
         self.start, self.seat = f, seat
-        self.hero, self.old, self.new = UPGRADES[seat]
+        self.longban = seat == 2 and player.get("character_id") == 11
+        self.hero, self.old, self.new = (11, "0x0242", SPEAR) if self.longban else UPGRADES[seat]
         self.before = self.bag(player)
         self.direction = None
         self.done = self.failure = None
@@ -87,13 +89,16 @@ class Upgrade:
             return 0
         if (not p or p.get("character_id") != self.hero or p.get("form_hint")
                 or p.get("inventory_slot_count") != len(self.bag(p))
-                or s.get("transition") or s.get("prompt") or s.get("chapter") != 2):
+                or s.get("transition") or s.get("prompt")
+                or s.get("chapter") != (3 if self.longban else 2)
+                or self.longban and s.get("phase_byte") != 6):
             return self.stop("无法确认席位或库存")
         hand = p.get("weapon_id_hint")
         if age < 25:
             return 0
         if age < 28:
-            if hand != self.old or items.quantity(p, self.new) != 1:
+            if (hand != self.old or items.quantity(p, self.new) != 1
+                    or not replaceable(self.hero, self.old, self.new)):
                 return self.stop("没有确认初始武器与目标武器")
             self.note = f"{self.seat}P 打开普通道具盘"
             return C

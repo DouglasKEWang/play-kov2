@@ -4,8 +4,10 @@ from pathlib import Path
 from zlib import crc32
 
 if __package__:
+    from . import selection
     from .pgm import PGM
 else:
+    import selection
     from pgm import PGM
 
 # Each tuple is (frames, P1 buttons, P2 buttons). An omitted seat is released.
@@ -18,14 +20,14 @@ ROSTER = tuple((4, "b+d" + extra) for extra in (
 JOIN = ((4, "a"), (120,), (4, "", "start"), (146,), (4, "", "start"), (40,))
 TO_MA_CHAO = ((4, "right", "left"), (20,), (4, "right", "up"), (20,),
               (4, "right"), (20,), (4, "right"), (20,))
-BCD = ((4, "b+c+d"), (4,))
+BCD = selection.BCD
 TO_KONGMING = ((4, "left"), (20,)) * 5
 TO_BATTLE = ((4, "a", "a"), (355,), (20, "a", "a"), (990,), (6, "a", "a"),
              (72,), (4, "start", "start"), (470,))
-STEPS = TITLE + ROSTER + JOIN + TO_MA_CHAO + BCD * 6 + ((60,),) + TO_KONGMING + TO_BATTLE
-ROUTE = " ".join(":".join(map(str, step)) for step in STEPS)
+# Keep historical inputs and signatures for old logs and the five-press control.
+LEGACY_STEPS = TITLE + ROSTER + JOIN + TO_MA_CHAO + BCD * 6 + ((60,),) + TO_KONGMING + TO_BATTLE
 # Signatures are full BGRX frame CRCs from this specific setup, never ROM checks or RAM addresses.
-CHECKS = {
+LEGACY_CHECKS = {
     1856: (0xe3c6a839, "mode-14"),
     1916: (0x219a711a, "mode-N-18"),
     2330: (0xba78c020, "ma-chao"),
@@ -36,14 +38,37 @@ CHECKS = {
 }
 
 
-def start(g, trace=None):
+UNLOCKS = dict(zip((2330, 2410, 2506), selection.ITEMS))
+SELECT = selection.sequence(2)
+KONGMING = SELECT + ((4, "left"), (6,)) * 5 + ((2,),)
+STEPS = TITLE + ROSTER + JOIN + KONGMING + TO_BATTLE
+ROUTE = " ".join(":".join(map(str, step)) for step in STEPS)
+CHECKS = {
+    1856: LEGACY_CHECKS[1856], 1916: LEGACY_CHECKS[1916],
+    2234: (0x33de0977, "two-players"),
+    2282: (0xbcd8a53a, "pangtong"), 2330: (0x031fffaf, "wood"),
+    2362: (0x34a481a0, "mang-zhangfei"), 2410: (0x11f614a5, "elephant"),
+    2458: (0x9fe94a1c, "ma-chao"), 2506: (0x69edb144, "halberd"),
+    2558: (0x56f51215, "kongming-blood-zhao"),
+    4479: (0x207b3f31, "battle"),
+}
+
+
+def check_unlocks(f, ram):
+    selection.verify(f, ram, sum(at <= f for at in UNLOCKS))
+
+
+def start(g, trace=None, *, legacy=False):
     """Advance a fresh session to chapter 1. Stop at the first unexpected screen."""
     if g.frame != 0 or g.region != 0 or g.fps != 60:
         raise ValueError("Expected a fresh v007 China session at 60 Hz")
-    for args in STEPS:
+    checks = LEGACY_CHECKS if legacy else CHECKS
+    for args in LEGACY_STEPS if legacy else STEPS:
         g.step(*args)
-        if g.frame in CHECKS:
-            expected, label = CHECKS[g.frame]
+        if not legacy and (g.frame in UNLOCKS or g.frame == 2558):
+            check_unlocks(g.frame, g.ram())
+        if g.frame in checks:
+            expected, label = checks[g.frame]
             actual = crc32(g.screen())
             if actual != expected:
                 raise RuntimeError(f"Stopped at frame {g.frame} ({label}), picture CRC "
@@ -69,8 +94,8 @@ def probe(g, out=None):
         print(f"{g.frame:4d} {label:20s} {records[label]:08x}", flush=True)
 
     def trace(_):
-        if g.frame in CHECKS:
-            record(CHECKS[g.frame][1])
+        if g.frame in LEGACY_CHECKS:
+            record(LEGACY_CHECKS[g.frame][1])
         if g.frame == 2330:
             g.save(31)
             for args in BCD * 5:
@@ -79,7 +104,7 @@ def probe(g, out=None):
             record("five-control")
             g.load(31)
 
-    start(g, trace)
+    start(g, trace, legacy=True)
     if records["five-control"] != 0x416e1c55:
         raise RuntimeError("The five-press control did not reproduce the expected timer")
     g.step(16, "left", "up+right")

@@ -84,7 +84,7 @@ def sample(f, s, controller, keys):
                 hits=[v["value"] for v in s.get("hit_labels", ())], action=controller.label,
                 attack_group=controller.guard.group, defense=controller.reaction, next_input=keys,
                 fire_sites={d["point"]: d["burning"] for d in s.get("fire_sites", ())},
-                gate_stage=(s.get("dam") or {}).get("stage"),
+                gate_stage=(s.get("dam") or {}).get("stage"), xinye_fire=controller.xinye_fire,
                 players={i: {n: p.get(n) for n in fields} for i, p in s["players"].items()})
 
 
@@ -96,6 +96,7 @@ class Record:
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
         self.unlocks = {}
+        self.changban = None
         self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
         self.path = Path(path).resolve() if path is not None else None
@@ -130,12 +131,9 @@ class Record:
             self.count = 0
 
     def check_unlocks(self, f, ram):
-        names = live_roof.unlocked(ram)
-        expected = [v for at, v in live_roof.UNLOCKS.items() if at <= f]
-        if names != expected:
-            raise RuntimeError(f"选人 F{f} 隐藏物品开启标记不符，预期 {expected}，读到 {names}")
-        if f in live_roof.UNLOCKS:
-            item = live_roof.UNLOCKS[f]
+        duo.check_unlocks(f, ram)
+        if f in duo.UNLOCKS:
+            item = duo.UNLOCKS[f]
             self.unlocks[item] = f
             if self.review:
                 self.review.stream.write(f"| {f} | 选人确认{item}开启标记 | — | — | — | — |\n")
@@ -165,6 +163,10 @@ class Record:
         if self.program is live_roof:
             self.receipts = controller.receipts.copy()
             self.regression.observe(f, s, controller, keys)
+        elif controller.changban.plan is not None:
+            self.changban = controller.changban
+            if self.changban.received is not None:
+                self.receipts["0x0243"] = self.changban.received
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
@@ -179,10 +181,13 @@ class Record:
                         tuple((x["id"], x["count"]) for x in p["item_candidates"]))
                        for i, p in s["players"].items()),
                  tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
-                 (s.get("dam") or {}).get("stage"))
+                 (s.get("dam") or {}).get("stage"), controller.xinye_fire)
         if notes or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
+            if s.get("chapter") == 3 and self.changban:
+                row["route_note"] = controller.route_note
+                row["changban"] = self.changban.report()
             if s.get("chapter") == 2:
                 row["xinye"] = self.xinye
                 row["route_note"] = controller.route_note
@@ -206,6 +211,8 @@ class Record:
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         stats["recording"] = self.path is not None
+        if self.changban:
+            stats["changban"] = self.changban.report()
         if self.regression:
             result = stats["regression"] = self.regression.result(self.unlocks)
             if self.review:
@@ -303,7 +310,7 @@ def _drive(g, view, record, limit=None):
         if not view.pump(label(f) if f < opening_end else pilot.label):
             return "窗口关闭"
         if f < opening_end:
-            if practice and (f in live_roof.UNLOCKS or f == 2558):
+            if f in duo.UNLOCKS or f == 2558:
                 record.check_unlocks(f, g.ram())
             keys = next(frames)
             task = label(f)
@@ -317,7 +324,8 @@ def _drive(g, view, record, limit=None):
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
             need_motion = ((s.get("boss") or {}).get("name") == "夏侯惇"
-                           or s.get("chapter") == 2 and (practice or s["phase_byte"] in (5, 6)))
+                           or s.get("chapter") == 2 and (practice or s["phase_byte"] in (0, 2, 5, 6))
+                           or s.get("chapter") == 3 and s["phase_byte"] in (0, 6))
             motion = g.motion() if need_motion else {}
             if g.frame != f:
                 raise RuntimeError("观察期间帧号改变")

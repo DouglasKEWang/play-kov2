@@ -100,7 +100,7 @@ def choices(p, bases, goals, lost, held=()):
         add(3, "令旗", "先在普通庞统头像开密码，司马懿剩一条以内冲撞")
     if "神龙古水" not in lost:
         if "选人密码" not in lost and "真方天画戟" in goals:
-            add(3, "真方天画戟", "开局普通马超头像输入密码。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真方天画戟，看到掉物再捡")
+            add(3, "真方天画戟", "开局第三条密令在普通马超处输入。张郃由物资计划指定的人救一次，复战时错线让路，66A 撞出真方天画戟，看到掉物再捡")
         add(3, "张郃", "争取 60 秒内击倒。按物资计划救一次，若要真方天画戟先撞，再打倒招降")
 
     if p.wei:
@@ -301,8 +301,9 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             notes.append("龟房先取" + first + "。第二把看追加箱，不能把铁木两类混打。")
     if {"方天画戟", "真方天画戟"}.intersection(offers):
         notes.append("戟可能封招。血赵云练飞天或猛龙出闸时保留枪，换戟前先复核分工。")
-    if {"真方天画戟", "虎符", "令旗"}.intersection(offers):
-        notes.append("先查 hidden.md，在 1P 蓝色选人页按目标头像逐项输入大陆版密码。")
+    if "选人密码" not in lost:
+        notes.append("新开局先查 hidden.md。大陆 204 的 N、R、C 由 1P 在普通庞统、莽张飞、普通马超处"
+                     "依次同按 B+C+D 各六次，每条倒计时回到 9 再换头像。E 跳过。")
     if best.fifth in ("left", "right"):
         notes.append("第五章徐晃首战须在逃走前速杀。没开石改用 --side wei --lost 徐晃 重新评估。")
         if "火焰弹" in lost:

@@ -133,6 +133,23 @@ class Challenge(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.opening_loss(*args)
 
+    def test_challenge_menu_skips_the_intro_after_all_three_unlocks(self):
+        for steps in (lab.OPEN, fire_lab.MENU):
+            frame = 0
+            codes = []
+            pads = {}
+            for length, *keys in steps:
+                pads[frame] = length, keys
+                if keys == ["b+c+d"]:
+                    codes.append(frame)
+                frame += length
+            self.assertEqual(len(codes), 18)
+            self.assertTrue(all(f < 2606 for f in codes))
+            self.assertEqual(pads[2606], (4, ["a", "a"]))
+        self.assertEqual(pads[3277], (20, ["a", "a"]))
+        self.assertEqual(pads[3455], (4, ["right"]))
+        self.assertEqual(pads[3469], (4, ["a"]))
+
     def test_manual_select_relocates_gear(self):
         self.assertEqual(sum(x[0] for x in fire_lab.MENU), 3511)
         for down, right, f, *_ in fire_lab.SETUPS.values():

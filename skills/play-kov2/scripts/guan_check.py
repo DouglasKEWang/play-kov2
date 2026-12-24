@@ -16,10 +16,10 @@ else:
     from fbarr.pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 
 WATER, BLADE, ORIGINAL = live_items.WATER, "0x023E", "0x023D"
-# Keep 1P on ordinary Guan Yu. Only 2P moves during the selection interval.
-OPENING = (duo.TITLE + duo.ROSTER + duo.JOIN
-           + ((4, 0, LEFT), (20,), (4, 0, UP), (296,)) + duo.TO_BATTLE)
-CHECKS = {1856: 0xe3c6a839, 1916: 0x219a711a, 2558: 0xc2352043, 4479: 0x53a54eb6,
+# Return to ordinary Guan Yu after entering the three codes.
+OPENING = (duo.TITLE + duo.ROSTER + duo.JOIN + duo.SELECT
+           + ((4, "left"), (6,)) * 4 + ((12,),) + duo.TO_BATTLE)
+CHECKS = {1856: 0xe3c6a839, 1916: 0x219a711a, 2558: 0x2d1cb7f8, 4479: 0x53a54eb6,
           10273: 0x92880539, 10610: 0x21b40207, 10658: 0x8d92cf1a, 10740: 0x81fa7588}
 
 
@@ -46,6 +46,8 @@ def approach(g):
     require(g, g.frame == 0 and g.region == 0 and g.fps == 60, "需要全新大陆 204 实例")
     for step in OPENING:
         g.step(*step)
+        if g.frame in duo.UNLOCKS or g.frame == 2558:
+            duo.check_unlocks(g.frame, g.ram())
         if g.frame in CHECKS:
             check_picture(g)
     ai = Approach()

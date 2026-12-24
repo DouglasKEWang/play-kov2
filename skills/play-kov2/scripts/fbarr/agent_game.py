@@ -17,7 +17,8 @@ VECTOR = {"1": pgm.DOWN | pgm.LEFT, "2": pgm.DOWN, "3": pgm.DOWN | pgm.RIGHT,
           "4": pgm.LEFT, "5": 0, "6": pgm.RIGHT, "7": pgm.UP | pgm.LEFT,
           "8": pgm.UP, "9": pgm.UP | pgm.RIGHT}
 PART = re.compile(r"([1-9]?)([ABCD]{0,4})(?::([1-9][0-9]{0,2}))?")
-FORMAT = "play-kov2/1"
+LEGACY_FORMAT = "play-kov2/1"
+FORMAT = "play-kov2/2"
 
 
 def sequence(text, *, remote=False):
@@ -49,18 +50,22 @@ def timeline(moves, players, *, remote=False):
     return [(sum(1 for _ in frames), chord) for chord, frames in groupby(zip_longest(*per_seat, fillvalue=0))]
 
 
-def opening(g, players):
+def opening(g, players, *, legacy=False):
     if type(players) is not int or players not in coach.TEAMS:
         raise ValueError("请使用 2、3 或 4 名 AI")
     if players == 2:
-        duo.start(g)
+        duo.start(g, legacy=legacy)
     else:
-        party.start(g, players)
+        party.start(g, players, legacy=legacy)
     board = read_ram(g.ram(), sprites=True)
     issue = coach.stop_reason(board, players)
     if issue:
         raise RuntimeError("开场核对失败，" + issue)
-    return observe(g, board)
+    state = observe(g, board)
+    if not legacy:
+        marks = duo.UNLOCKS if players == 2 else party.UNLOCKS
+        state["unlocked_at"] = {item: f for f, item in marks.items()}
+    return state
 
 
 def _item(code):
@@ -212,7 +217,8 @@ def remember(log, moves, state):
 
 def validate(log):
     if (not isinstance(log, dict) or set(log) != {"format", "players", "start", "moves"}
-            or log["format"] != FORMAT or type(log["players"]) is not int or log["players"] not in coach.TEAMS
+            or type(log["players"]) is not int or log["players"] not in coach.TEAMS
+            or log["format"] not in (FORMAT, LEGACY_FORMAT)
             or type(log["moves"]) is not list or len(log["moves"]) > MAX_MOVES):
         raise ValueError("无法识别这份按键记录")
     players = log["players"]
@@ -230,7 +236,7 @@ def validate(log):
 def replay(g, log):
     validate(log)
     players = log["players"]
-    current = opening(g, players)
+    current = opening(g, players, legacy=True) if log["format"] == LEGACY_FORMAT else opening(g, players)
     if stamp(current) != log["start"]:
         raise RuntimeError("开局画面不符")
     for i, (moves, frame, checksum) in enumerate(log["moves"], 1):

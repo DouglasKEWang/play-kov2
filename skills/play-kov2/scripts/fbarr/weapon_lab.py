@@ -85,6 +85,10 @@ def start(g):
     require(g.frame == 0 and g.fps == 60 and g.region == 0, "开机设置")
     play(g, duo.TITLE + duo.ROSTER + ((4, "down"), (20,)) * 2 + duo.JOIN)
     require(g.frame == 2282 and crc32(g.screen()) == 0x95386BF7, "C 模式选人")
+    # Leave both cursors at their starting portraits so each hero and pair
+    # comparison still begins from the same state, with all three codes set.
+    play(g, duo.selection.sequence(2, partner="stay") + ((4, "left"), (4,)) * 4)
+    duo.selection.verify(g.frame, g.ram())
     g.save(0)
 
 
@@ -93,8 +97,8 @@ def select(g, hero):
     base, hidden = hero % 9, hero >= 9
     if base in CURSOR:
         if hidden:
-            play(g, ((4, "up"), (20,)))
-        play(g, ((4, "right"), (20,)) * CURSOR[base])
+            play(g, ((4, "up"), (8,)))
+        play(g, ((4, "right"), (8,)) * CURSOR[base])
     elif base == 5:
         g.step(4, "left", "up" if hidden else "")
     elif base in (7, 8):
@@ -106,6 +110,7 @@ def select(g, hero):
         if hidden:
             g.step(4, "up", "up")
     until(g, 2606)
+    duo.selection.verify(g.frame, g.ram())
     play(g, duo.TO_BATTLE[:-1] + ((240,),))
     p = player(g, seat_of(hero))
     require(g.frame == 4297 and p["character_id"] == hero, f"选人 {CHARACTERS[hero]}")
@@ -359,10 +364,11 @@ def shared_pickup(g, key, pos):
 
 def pair_start(g, n):
     g.load(0)
-    play(g, ((4, "", "up"), (20,)))
+    play(g, ((4, "", "up"), (8,)))
     for i in range(max(n, 8-n)):
-        play(g, ((4, "right" if i < n else "", "left" if i < 8-n else ""), (20,)))
+        play(g, ((4, "right" if i < n else "", "left" if i < 8-n else ""), (8,)))
     until(g, 2606)
+    duo.selection.verify(g.frame, g.ram())
     play(g, duo.TO_BATTLE[:-1] + ((240,),))
 
 

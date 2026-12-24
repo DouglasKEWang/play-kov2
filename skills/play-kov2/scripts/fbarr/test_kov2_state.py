@@ -8,14 +8,29 @@ import tempfile
 import unittest
 
 if __package__:
+    from .kov2_state import _xinye_fire
     from .kov2_state import (cave_flashes, compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                              read_screen_hits, read_visual_cues)
 else:
+    from kov2_state import _xinye_fire
     from kov2_state import (cave_flashes, compare_frames, item_ready, main, read_hit_labels, read_hud, read_ram,
                             read_screen_hits, read_visual_cues)
 
 
 class Snapshot(unittest.TestCase):
+    def test_xinye_roof_is_observed_separately_from_the_route_request(self):
+        intact = (0, 0, 224, 48, 20, 0, 0x742EBA)
+        self.assertIsNone(_xinye_fire([], 2, 0))
+        self.assertIs(_xinye_fire([intact], 2, 0), False)
+        for w, start, stride in ((208, 0x73FBEA, 0x414), (224, 0x741462, 0x464)):
+            for i in range(6):
+                shape = start + i*stride
+                flame = (0, 0, w, 80, 20, 0, shape)
+                self.assertIs(_xinye_fire([intact, flame], 2, 0), True)
+                self.assertIsNone(_xinye_fire([flame], 2, 5))
+                self.assertIsNone(_xinye_fire([flame], 3, 0))
+                self.assertIsNone(_xinye_fire([(*flame[:-1], shape+1)], 2, 0))
+
     def setUp(self):
         self.data = bytearray(0x20000)
         self.cur = 0

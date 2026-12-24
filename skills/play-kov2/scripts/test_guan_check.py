@@ -29,9 +29,11 @@ class Practice(unittest.TestCase):
             keys = tuple(map(pgm.keymask, pair_keys)) + (0,) * (2 - len(pair_keys))
             pads.extend([keys] * n)
         self.assertEqual(len(pads), 4479)
-        self.assertEqual(set(p1 for p1, p2 in pads[2234:2558]), {0})
-        self.assertEqual(pads[2234], (0, pgm.LEFT))
+        for end in drill.duo.UNLOCKS:
+            self.assertEqual(pads[end-48:end], ([(pgm.B | pgm.C | pgm.D, 0)]*4 + [(0, 0)]*4)*6)
+        self.assertEqual(pads[2234], (pgm.RIGHT, pgm.LEFT))
         self.assertEqual(pads[2258], (0, pgm.UP))
+        self.assertEqual([pads[f] for f in range(2506, 2546, 10)], [(pgm.LEFT, 0)]*4)
         self.assertEqual(pads[2558], (pgm.A, pgm.A))
         s, c, _ = pair()
         self.assertTrue(live_duo.alive(1, s["players"][1], c))

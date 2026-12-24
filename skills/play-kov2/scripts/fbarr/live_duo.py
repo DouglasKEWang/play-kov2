@@ -2,6 +2,7 @@
 if __package__:
     from . import live_items as items
     from .live_armory import Armory, walk
+    from .live_longban import Changban
     from .live_combo import Relay, can_spend, motion_a, on_line, toward
     from .live_water import FirstBottle
     from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
@@ -9,6 +10,7 @@ if __package__:
 else:
     import live_items as items
     from live_armory import Armory, walk
+    from live_longban import Changban
     from live_combo import Relay, can_spend, motion_a, on_line, toward
     from live_water import FirstBottle
     from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
@@ -70,6 +72,8 @@ class Controller(Armory):
         self.xinye = xinye
         self.opening_at = None
         self.opening_seen = False
+        self.xinye_fire = self.cao_arrival = None
+        self.changban = Changban()
         self.roof_at = self.armory_at = None
         self._reset_vault()
         self.gate_state = self.gate_since = None
@@ -254,6 +258,10 @@ class Controller(Armory):
             if on_line(p, obj, 65) and (f // 4 + i) % 2:
                 walk |= toward(p, obj) | A
             return walk, "宝箱"
+        recovery = self.changban.edge.poll(f, s, p, i)
+        if recovery is not None:
+            self.route_note = recovery[1]
+            return recovery
         blocked = f - self.travel_from
         if (s.get("chapter") and not s.get("boss") and not s.get("second_boss")
                 and not s.get("enemies") and not s.get("drops") and p["center_x"] < 410):
@@ -273,7 +281,17 @@ class Controller(Armory):
         if blocked >= 120 and offset < 36 and p["center_x"] >= 330:
             return LEFT, "回到屏内"
         lane = (150 if i == 1 else 175) if blocked < 150 else (116 if offset < 136 else 196)
-        return items.go(p, 470, lane, 0, 9), "分线推进"
+        key = items.go(p, 470, lane, 0, 9)
+        if (self.roster == ROSTER and s.get("chapter") == 2 and s.get("phase_byte") == 0
+                and s.get("section_signal") == 0 and self.xinye_fire is not True
+                and key & UP and (s.get("camera") or {}).get("x") is not None):
+            # Do not keep pushing into the closed roof alley on the ground route.
+            world_x = s["camera"]["x"] + p["center_x"]
+            if 235 < world_x < 322:
+                return RIGHT | DOWN, "绕过武器库出口上方的墙"
+            if 535 <= world_x <= 645:
+                return RIGHT, "街道直行，略过未开放的屋顶入口"
+        return key, "分线推进"
 
     def _armory(self, f, s, p, i):
         boxes = s.get("chests", ())
@@ -314,6 +332,10 @@ class Controller(Armory):
         cx = (s.get("camera") or {}).get("x")
         if self.xinye != "roof" or not self.opening_seen or cx is None:
             return None
+        if self.xinye_fire is not True:
+            if 308 <= cx <= 440:
+                self.route_note = "未确认新野起火，沿街推进"
+            return None
         if self.roof_at is None and 308 <= cx <= 440:
             self.roof_at = f
         if self.roof_at is not None and f - self.roof_at < 380:
@@ -325,7 +347,42 @@ class Controller(Armory):
                 keys[i-1] = UP if abs(dx) <= 17 else RIGHT if dx > 0 else LEFT
             return tuple(keys)
 
+    def _cao_entry(self, f, s, combat, pair, motion):
+        # The first leap locks onto the old lane before landing. Going for the
+        # gate immediately takes both seats into the landing zone. Slot 2 has
+        # no motion record on v007, so also check the boss bar and combat role.
+        if self.cao_arrival is None:
+            boss = s["boss"]
+            slot = boss.get("slot")
+            if boss.get("hp_pixels") != 704 or slot not in (None, 1, 2):
+                return None
+            idx = next((n for n in (28, 29) if slot in (None, n-27)
+                        and combat.get(n, {}).get("role") == 26 and combat[n].get("hp") == 704), None)
+            if idx is None:
+                return None
+            if idx == 28 and (motion.get(idx, {}).get("mode") != 1
+                              or (motion[idx].get("vertical_offset") or 0) >= 0):
+                return None
+            self.cao_arrival = f
+            self.cao_escape = {i: DOWN if (motion.get(i+35, {}).get("world_y") or 180) < 200 else UP
+                               for i in SEATS}
+        age = f - self.cao_arrival
+        if age < 29:
+            return self._act("曹仁入场，等起跳锁定原位置")
+        if age < 58:
+            return self._act("避开曹仁落地攻击", *(self.cao_escape[i] if i in pair else 0 for i in SEATS))
+
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
+        if (s.get("chapter") == 3 and self.roster == ROSTER and not avoid
+                and all(combat.get(35+i, {}).get("role") == ROLE[i] and combat[35+i].get("hp")
+                        for i in SEATS)):
+            action = self.changban.poll(f, s, combat, motion, pair)
+            if action is not None:
+                return self._act(*action)
+        if active_gate(s) and not avoid:
+            keys = self._cao_entry(f, s, combat, pair, motion)
+            if keys is not None:
+                return keys
         if self.roster == ROSTER and s.get("chapter") == 2 and not avoid:
             if (s.get("phase_byte") == 6 and self.xinye == "armory"
                     and all(alive(i, s["players"].get(i), combat, self.roster)
@@ -356,6 +413,9 @@ class Controller(Armory):
         free = {i: p for i, p in pair.items() if i not in avoid}
         fire = self.powder.decide(f, s, free, boss, combat, motion)
         loot = items.allocate({i: p for i, p in free.items() if i not in fire}, s["drops"], targets)
+        if 2 in loot and s.get("chapter") == 3 and self.changban.reserve(free[2], loot[2]):
+            self.route_note = "血赵云为红缨梨花枪预留最后一格"
+            del loot[2]
         # The first rice ball and the seal can land within one pickup radius.
         seal = loot.get(1, {}).get("item_id") == items.XIAHOU_SEAL
         for i in SEATS:
@@ -425,6 +485,7 @@ class Controller(Armory):
                 self._reset_vault()
             if gap or s.get("phase_byte") != 2:
                 self.gate_state = self.gate_since = None
+                self.cao_arrival = None
         hp = {i: combat[35+i]["hp"] for i in SEATS if 35+i in combat}
         body = combat.get(28, {})
         xiahou = (s.get("chapter") == 1 and (s.get("boss") or {}).get("name") == "夏侯惇"
@@ -447,6 +508,16 @@ class Controller(Armory):
             self.relay.cancel()
         route = self.exit.poll(s)
         self.route_note = None
+        if self.roster == ROSTER:
+            if gap or (self.changban.plan is not None and s.get("chapter") in (1, 2)):
+                self.changban = Changban()
+            self.changban.observe(f, s)
+            if self.changban.switching():
+                safe = (s.get("chapter") == 3 and s.get("phase_byte") == 6 and not s.get("transition")
+                        and not s.get("prompt") and 2 not in hurt
+                        and motion.get(37, {}).get("mode") not in (None, 8)
+                        and alive(2, s["players"].get(2), combat, self.roster))
+                return self._act(*self.changban.change(f, s, safe))
         # After some chapter-one finishes the fire prompt ends before the
         # section counter wraps from 3 to 0. Waiting for 0 misses both doors.
         section = s.get("section_signal")
@@ -458,6 +529,13 @@ class Controller(Armory):
             self.opening_at = None
             self.opening_seen = False
             self.roof_at = self.armory_at = None
+            self.xinye_fire = None
+        if s.get("chapter") == 2:
+            if s.get("phase_byte") == 4 or s.get("xinye_fire") is True:
+                self.xinye_fire = True
+            elif s.get("phase_byte") == 6 or (self.xinye_fire is None and s.get("xinye_fire") is False
+                                              and self.opening_seen and self.opening_at is None):
+                self.xinye_fire = False
         if not start:
             self.opening_at = None
         elif (not self.opening_seen and self.prompt == "dialogue" and not s.get("prompt")

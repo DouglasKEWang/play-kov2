@@ -14,9 +14,9 @@ else:
 
 # 1P 普通孔明、2P 血赵云。先让隐藏十八人出现，再从 N 往下两次。
 OPEN = (duo.TITLE + duo.ROSTER + ((4, "down"), (20,)) * 2 + duo.JOIN +
-        duo.TO_MA_CHAO + duo.BCD * 6 + ((60,),) + duo.TO_KONGMING +
+        duo.KONGMING +
         duo.TO_BATTLE[:-1] + ((240,),))
-SCREENS = {1916: 0x219A711A, 1964: 0x2D47BA53, 2606: 0xD582FAA9, 4297: 0x4BCBA1A5}
+SCREENS = {1916: 0x219A711A, 1964: 0x2D47BA53, 2606: 0xF0137095, 4297: 0x4BCBA1A5}
 # 以第四千二百九十七帧为准。地上实物的编号、横坐标、脚线。
 FLOOR = (
     (0x6F, 85, 170), (0x71, 128, 170), (0x69, 178, 170),
@@ -66,6 +66,8 @@ def start(g):
     require(g.frame == 0 and g.fps == 60 and g.region == 0, "开机设置")
     for row in OPEN:
         g.step(*row)
+        if g.frame == 2606:
+            duo.selection.verify(g.frame, g.ram())
         if g.frame in SCREENS:
             require(crc32(g.screen()) == SCREENS[g.frame], f"F{g.frame} 画面")
     state = read_ram(g.ram())
@@ -207,12 +209,7 @@ def roles(g):
     found = {}
     for index in range(18):
         g.load(0)
-        if index >= 9:
-            g.step(4, "up")
-            g.step(20)
-        for _ in range(index % 9):
-            g.step(4, "right")
-            g.step(20)
+        duo.selection.solo(g, index)
         g.step(2474-g.frame)
         for row in duo.TO_BATTLE:
             g.step(*row[:2])

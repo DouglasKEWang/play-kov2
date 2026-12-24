@@ -50,6 +50,12 @@ class Recorder:
     def ram(self):
         if self.frame == party.PANEL_FRAME:
             return self.panels
+        if self.frame in party.UNLOCKS or self.frame in (4003, 4027):
+            ram = bytearray(0x14000)
+            for f, pos in zip(party.UNLOCKS, (0x139F1, 0x139EF, 0x139ED)):
+                if self.frame >= f:
+                    ram[pos] = 255
+            return ram
         if self.frame not in party.END.values():
             raise AssertionError("Unexpected state check during the BIOS menu")
         return self.data
@@ -63,10 +69,22 @@ class StartTests(unittest.TestCase):
             ctx.start()
             self.addCleanup(ctx.stop)
 
-    def test_full_input_stream_and_handoff(self):
+    def test_legacy_schedule_for_existing_records(self):
         expected = {
             3: "d0cca1dad4231c6fee2a82165259dc30dd6aa0c2ac048198778f125fa6fd2961",
             4: "eb4c2d84b81e55dfe3cebcd571584d2184cda40f7b710767f2f9db7a2e059c17",
+        }
+        for n in (3, 4):
+            g = Recorder(n)
+            g.signatures = {**party.MENU, **party.LEGACY_PICTURES[n]}
+            party.start(g, n, legacy=True)
+            data = json.dumps(g.inputs, separators=(",", ":")).encode("ascii")
+            self.assertEqual(sha256(data).hexdigest(), expected[n])
+
+    def test_full_input_stream_and_handoff(self):
+        expected = {
+            3: "4e3c6bcfbe39ac1ef0b9ebf65d337d19f633a2d0df5981174d08b05a65110f1f",
+            4: "73272ca59fd88565536680ffce452554b04ee2925c7c38becabc86c7df51a696",
         }
         for n in (3, 4):
             for stride in (None, 1, 4):
@@ -121,20 +139,18 @@ class StartTests(unittest.TestCase):
             rows = g.inputs
             self.assertEqual(rows[3341:3401], [masks for count, masks in party._steps(*party.duo.ROSTER)
                                                for _ in range(count)])
-            self.assertEqual(rows[3719:3767],
-                             [(32, 16, 0, 0)]*4 + [party.RELEASED]*20
-                             + [(32, 4, 0, 0)]*4 + [party.RELEASED]*20)
-            first = 3791 if n == 3 else 3767
-            if n == 3:
-                self.assertEqual(rows[3767:first], [(32, 0, 0, 0)]*4 + [party.RELEASED]*20)
-            self.assertEqual(rows[first:first+92],
-                             ([(896, 0, 0, 0)]*4 + [party.RELEASED]*4)*6 + [party.RELEASED]*44)
-            selected = 3979 if n == 3 else 3931
+            self.assertEqual(rows[3719:3743], [(32, 16, 0, 0)]*4 + [party.RELEASED]*8
+                             + [(32 if n == 3 else 0, 4, 0, 0)]*4 + [party.RELEASED]*8)
+            for frame in party.UNLOCKS:
+                self.assertEqual(rows[frame-48:frame], ([(896, 0, 0, 0)]*4 + [party.RELEASED]*4)*6)
+            self.assertEqual([rows[f][0] for f in (3791, 3803)], [16, 4] if n == 3 else [4, 16])
+            selected = 3979 if n == 3 else 3971
             ready = 4003 if n == 3 else 4027
-            self.assertEqual(rows[first+92:selected],
-                             ([(16, 0, 0, 0)]*4 + [party.RELEASED]*20)*(4 if n == 3 else 3))
+            self.assertEqual(rows[3947:selected],
+                             ([(16, 0, 0, 0)]*4 + [party.RELEASED]*4)*(4 if n == 3 else 3))
             self.assertEqual(rows[selected:ready],
-                             ([(0, 0, 32, 0)]*4 + [party.RELEASED]*20)*(1 if n == 3 else 4))
+                             ([(0, 0, 32, 0)]*4 + [party.RELEASED]*4)*(1 if n == 3 else 4)
+                             + [party.RELEASED]*(16 if n == 3 else 24))
             self.assertEqual(rows[ready:ready+4], [tuple([64]*n+[0]*(4-n))]*4)
 
     def test_fail_before_next_menu_action_or_player_input(self):

@@ -45,6 +45,12 @@ def capacity(p, code):
 
 def allocate(players, drops, threats):
     """Match each visible drop at most once. Only eligible seats are supplied."""
+    # The seal, water troops and food can land one pickup apart. Leave the
+    # first approach to Kongming before either seat spends a slot on a scroll.
+    seal = next((d for d in drops if d.get("item_id") == CAO_REN_SEAL
+                 and d.get("center_x") is not None and d.get("lane_y") is not None), None)
+    if seal and 1 in players and capacity(players[1], CAO_REN_SEAL):
+        return {1: seal}
     free = dict(players)
     result = {}
     for obj in sorted(drops, key=lambda d: (d.get("item_id") != XIAHOU_SEAL,
@@ -82,6 +88,8 @@ def allocate(players, drops, threats):
 
 
 def pickup(p, obj, tick):
+    if obj.get("item_id") == CAO_REN_SEAL:
+        return go(p, obj["center_x"], obj["lane_y"], 5, 4) or (A if tick % 2 else 0)
     return go(p, obj["center_x"], obj["lane_y"]) or (A if tick % 2 else 0)
 
 

@@ -45,6 +45,9 @@ class FakeGame:
 
     def ram(self):
         data = bytearray(0x20000)
+        for f, pos in ((2294, 0x139F1), (2346, 0x139EF), (2406, 0x139ED)):
+            if self.frame >= f:
+                data[pos] = 255
         data[0] = self.arm + 2 if 4570 <= self.frame < 4575 else 0
         data[0x13DD6] = 1
         data[0x13DDE:0x13DE2] = (123456 + self.arm).to_bytes(4, "big")
@@ -110,9 +113,11 @@ class DataTest(unittest.TestCase):
             g.slots[0] = (2234, 0)
             p.select_hero(g, i, ROUTE.TO_BATTLE)
             self.assertEqual(g.frame, 4395)
-            path = [(4, "up"), (20, 0)] * (i // 9) + [(4, "right"), (20, 0)] * (i % 9)
-            self.assertEqual(g.moves[:-2], path)
-            self.assertEqual(g.moves[-2:], [(240 - 12 * len(path), 0), (1921, "a")])
+            d = i % 9 - 4
+            path = [(4, "up"), (8, 0)] * (i // 9) + [(4, "left" if d < 0 else "right"), (8, 0)]*abs(d)
+            self.assertEqual(g.moves[-2-len(path):-2], path)
+            self.assertEqual(g.moves.count((3, "b+c+d")), 18)
+            self.assertEqual(g.moves[-2:], [(68 - 6 * len(path), 0), (1921, "a")])
 
     def test_preview_and_argument_checks(self):
         stdout = io.StringIO()

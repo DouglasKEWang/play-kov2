@@ -33,13 +33,24 @@ MENU = {
 }
 # Measured pictures for the two lines. Verify the actual seats independently
 # once the fight starts. A fourth JOIN IN sign does not count as a fourth player.
-PICTURES = {
+LEGACY_PICTURES = {
     3: {2859: 0x91517f6a, 3719: 0x34993cc3, 3791: 0x380033ef, 3883: 0x0f986f42,
         3979: 0x8195b50c, 4003: 0x04457784, 4237: 0x8461ad74},
     4: {2859: 0x79cb4afa, 3341: 0xbbe9afa8, 3401: 0x79b5768b, 3719: 0xf9208201,
         3767: 0xa9f88ea1, 3859: 0x5517c16a, 3931: 0x939d4125, 4027: 0x2fb2a635,
         4261: 0x3b84ee4d},
 }
+
+
+PICTURES = {
+    3: {2859: 0x91517f6a, 3719: 0x34993cc3, 3743: 0xf88cf890, 3791: 0x718bd4f5,
+        3815: 0x0f9a562e, 3863: 0xdd7ff69f, 3899: 0x98ae7fa8, 3947: 0x011630ec,
+        4003: 0x8b1806e6, 4237: 0xf5b022dd},
+    4: {2859: 0x79cb4afa, 3341: 0xbbe9afa8, 3401: 0x79b5768b, 3719: 0xf9208201,
+        3743: 0xb5e8947a, 3791: 0x3cefb81f, 3815: 0xc223e8ec, 3863: 0xb7daa9b0,
+        3899: 0x5517c16a, 3947: 0x6bb36fc3, 4027: 0xa0efd757, 4261: 0xc85a585e},
+}
+UNLOCKS = dict(zip((3791, 3863, 3947), duo.selection.ITEMS))
 
 
 @dataclass(frozen=True)
@@ -55,26 +66,38 @@ def _steps(*rows):
                  for n, *seats in rows)
 
 
-def schedule(players=4):
+def schedule(players=4, *, legacy=False):
     """Create the input sequence. None denotes the single hardware Diagnostics 1 pulse."""
     if type(players) is not int or players not in TEAMS:
         raise ValueError("开局人数只接受 3 或 4")
     down = _steps((4, "down"), (15,))
     select = _steps((4, "a"), (15,))
-    left = _steps((4, "left"), (20,))
-    right = _steps((4, "right"), (20,))
-    right3 = _steps((4, 0, 0, "right"), (20,))
-    bcd = _steps((4, "b+c+d"), (4,))
 
     def together(n, key):
         return _steps((n, *([key]*players)))
 
     join = together(4, "start")
     three = players == 3
-    first = 3791 if three else 3767
-    unlocked = first + 92
-    kongming = 3979 if three else 3931
     ready = 4003 if three else 4027
+    if legacy:
+        first = 3791 if three else 3767
+        portraits = (
+            Stage(first, "旧记录定位普通马超", _steps((4, "right", "left"), (20,),
+                  (4, "right", "up"), (20,)) + _steps((4, "right"), (20,))*int(three)),
+            Stage(first+92, "旧记录仅输入真方天画戟", _steps(*duo.BCD)*6 + _steps((44,))),
+            Stage(3979 if three else 3931, "普通孔明", _steps((4, "left"), (20,))*(4 if three else 3)),
+            Stage(ready, "参战席就位", _steps((4, 0, 0, "right"), (20,))*(1 if three else 4)),
+        )
+    else:
+        entries = []
+        for (moves, chord), hero, (end, item) in zip(duo.selection.groups(players),
+                                                     duo.selection.CURSORS, UNLOCKS.items()):
+            entries.append(Stage(end-48, f"1P 移到{hero}", _steps(*moves)))
+            entries.append(Stage(end, f"1P 六次 B+C+D，核对{item}", _steps(*chord)))
+        portraits = (*entries, Stage(ready, "1P 选普通孔明，3P 定位，其余席位保持",
+                     _steps((4, "left"), (4,))*(4 if three else 3)
+                     + _steps((4, 0, 0, "right"), (4,))*(1 if three else 4)
+                     + _steps((16 if three else 24,))))
     stages = (
         Stage(1300, "等待本地机台启动", _steps((1300,))),
         Stage(1304, "所有玩家松手，触发一次 Diagnostics 1", ((4, None),)),
@@ -93,14 +116,7 @@ def schedule(players=4):
         Stage(3401, "1P 输入隐藏角色指令，选择 N 模式多人连段", _steps(*duo.ROSTER)),
         Stage(3719, "1P 确认模式，参战席再次按开始加入",
               _steps((4, "a"), (120,)) + join + _steps((146,)) + join + _steps((40,))),
-        Stage(first, "1P 移到马超，2P 左再上选血赵云",
-              _steps((4, "right", "left"), (20,), (4, "right", "up"), (20,))
-              + right*int(three)),
-        Stage(unlocked, "1P 在马超处按 B+C+D 六次，每次按 4 帧、松 4 帧",
-              bcd*6 + _steps((44,))),
-        Stage(kongming, "1P 向左选普通孔明，2P 保持血赵云", left*(4 if three else 3)),
-        Stage(ready, "3P 向右选张飞，4P 全程空席" if three else "3P 向右选四次到黄忠，4P 留在张飞",
-              right3*(1 if three else 4)),
+        *portraits,
         Stage(ready+234, "所有参战席同时按 A 确认", together(4, "a") + _steps((230,))),
         Stage(END[players], "等待第一章，核对实际参战玩家",
               _steps((125,)) + together(20, "a") + _steps((990,)) + together(6, "a")
@@ -162,18 +178,18 @@ def _preflight(g, at, every):
         raise RuntimeError("需要配套的 kov2_state.py 验证参战席位")
 
 
-def start(g, players=4, *, preview=None, every=4, checkpoint=None):
+def start(g, players=4, *, preview=None, every=4, checkpoint=None, legacy=False):
     """Advance an unused, private China M204 session, then return the verified live state.
 
     The caller retains g. No closing, saving or loading here. Both callbacks must
     be read-only. preview(g, (mask1, mask2, mask3, mask4), label) sees the inputs,
     and checkpoint(g, record) receives one record per stage.
     """
-    stages = schedule(players)
+    stages = schedule(players, legacy=legacy)
     _preflight(g, 0, every)
     if not callable(getattr(g, "diagnostics", None)):
         raise RuntimeError("缺少 diagnostics()，请使用配套的 pgm.py 和新构建的机台程序")
-    return _run(g, players, stages, preview, every, checkpoint)
+    return _run(g, players, stages, preview, every, checkpoint, legacy=legacy)
 
 
 def open_panels(g, *, preview=None, every=4, checkpoint=None):
@@ -183,8 +199,8 @@ def open_panels(g, *, preview=None, every=4, checkpoint=None):
     return _run(g, 4, PANEL_STEPS, preview, every, checkpoint)
 
 
-def _run(g, players, stages, preview, every, checkpoint):
-    pictures = {**MENU, **PICTURES[players]}
+def _run(g, players, stages, preview, every, checkpoint, *, legacy=False):
+    pictures = {**MENU, **(LEGACY_PICTURES if legacy else PICTURES)[players]}
     state = None
     for stage in stages:
         for duration, masks in stage.rows:
@@ -206,6 +222,10 @@ def _run(g, players, stages, preview, every, checkpoint):
                         if actual != pictures[g.frame]:
                             raise RuntimeError(f"第 {g.frame} 帧画面与参考不同，已停止输入。{stage.label}")
                         record["signature"] = f"{actual:08x}"
+                    if not legacy and (g.frame in UNLOCKS or g.frame == END[players]-1921):
+                        count = sum(at <= g.frame for at in UNLOCKS)
+                        duo.selection.verify(g.frame, g.ram(), count)
+                        record["unlocked"] = duo.selection.ITEMS[:count]
                     if g.frame == END[players]:
                         state = _verify_team(spectate.replay.read_ram(g.ram()), players)
                         record["team"] = tuple(name for _, name in TEAMS[players])
@@ -225,7 +245,7 @@ def _lesson(players, panels=False):
     cues = tuple((s.end, caption) for s, caption in zip(checkpoints, (
         "诊断键之前", "", "主菜单", "机台设置", "检查原设置", "四人模式", "", "",
         "退出设置", "", "投币前", "检查点数", "选模式", "隐藏武将", "选人",
-        "马超处", "六次 B+C+D", "定位孔明", "全队就位", "确认", "首战",
+        "普通庞统", "令旗", "莽张飞", "虎符", "普通马超", "真方天画戟", "全队就位", "确认", "首战",
     )) if caption)
     if panels:
         if players != 4:

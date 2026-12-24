@@ -10,10 +10,12 @@ else:
     import duo
 
 
-# F3511 已选择 PLAYER SELECT。只改变第一位选中目标，后续七位顺选。
+# With all three codes the intro lasts longer. Skip it at F3277 so the
+# original PLAYER SELECT menu and both measured armor layouts still match.
 MENU = (duo.TITLE + duo.ROSTER + ((4, "down"), (20,)) * 2 + duo.JOIN +
-        duo.TO_MA_CHAO + duo.BCD * 6 + ((60,),) + duo.TO_KONGMING +
-        duo.TO_BATTLE[:2] + ((490,), (4, "right"), (10,), (4, "a"), (38,)))
+        duo.KONGMING +
+        duo.TO_BATTLE[:2] + ((312,), (20, "a", "a"), (158,),
+                             (4, "right"), (10,), (4, "a"), (38,)))
 SETUPS = {
     "黄盖": (2, 6, 4111, 0x815BF576, 37, "火", (4731, 4743)),
     "沙摩柯": (1, 5, 4083, 0xA6B413DB, 43, "爆", (4600, 4600)),
@@ -79,6 +81,8 @@ def run(g):
     lab.require(g.frame == 0 and g.region == 0 and g.fps == 60, "开机设置")
     for row in MENU:
         g.step(*row)
+        if g.frame == 2606:
+            duo.selection.verify(g.frame, g.ram())
         if g.frame in lab.SCREENS:
             lab.require(crc32(g.screen()) == lab.SCREENS[g.frame], f"F{g.frame} 画面")
     lab.require(g.frame == 3511 and crc32(g.screen()) == 0xB634DB6D, "手选首领")

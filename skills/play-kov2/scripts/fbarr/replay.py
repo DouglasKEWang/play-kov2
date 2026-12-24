@@ -5,10 +5,10 @@ from pathlib import Path
 from zlib import crc32
 
 if __package__:
-    from .duo import CHECKS
+    from .duo import LEGACY_CHECKS as CHECKS
     from .pgm import PGM, keymask
 else:
-    from duo import CHECKS
+    from duo import LEGACY_CHECKS as CHECKS
     from pgm import PGM, keymask
 
 try:

@@ -30,6 +30,23 @@ class Cabinet:
 
 
 class JiangxiaTest(unittest.TestCase):
+    def test_book_armor_and_water_are_counted_separately(self):
+        for items in (jiangxia.DUO[63421][-1], jiangxia.TRIO[71573][-1]):
+            self.assertIn("0x0225", items)
+            self.assertIn("0x0274", items)
+        self.assertNotIn("0x0225", jiangxia.TRIO[71600][-1])
+        self.assertIn(jiangxia.WATER, jiangxia.TRIO[71600][-1])
+        self.assertNotIn(jiangxia.WATER, jiangxia.TRIO[71628][-1])
+        self.assertIn("0x0274", jiangxia.TRIO[71740][-1])
+
+    def test_both_historical_branches_use_the_recorded_three_seat_opening(self):
+        for players in (3, 4):
+            g = Cabinet()
+            with patch.object(jiangxia.party, "start") as opening, patch.object(jiangxia, "_through"), \
+                    patch.object(jiangxia, "_run"):
+                jiangxia.play(g, players)
+            opening.assert_called_once_with(g, 3, legacy=True)
+
     def test_durations_and_seats(self):
         rows = jiangxia.read_inputs()
         self.assertEqual(sum(r[0] for r in rows["shared"]), 32918 - 5924)

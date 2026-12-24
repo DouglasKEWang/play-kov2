@@ -67,12 +67,62 @@ class Xinye(unittest.TestCase):
         for f in range(1, 337):
             self.assertEqual(self.go(f), (pgm.A if (f-1) % 8 < 4 else 0,) * 2)
         self.s["camera"]["x"] = 308
+        self.s["xinye_fire"] = True
         self.one["center_x"], self.two["center_x"] = 284, 355
         self.assertEqual(self.go(337), (pgm.UP, pgm.LEFT))
         self.s.update(phase_byte=4, transition="scene")
         self.assertEqual(self.go(338), (0, 0))
         with self.assertRaises(ValueError):
             live_duo.Controller("unknown")
+
+    def test_closed_or_unknown_roof_keeps_both_seats_on_the_street(self):
+        self.ai = live_duo.Controller("roof")
+        self.ai.opening_seen = True
+        self.s.update(prompt=None, camera=dict(x=320, y=0))
+        self.one.update(center_x=270, lane_y=180)
+        self.two.update(center_x=280, lane_y=195)
+        for f, actual in enumerate((None, False, None)):
+            self.s["xinye_fire"] = actual
+            self.assertEqual(self.go(f), (pgm.RIGHT, pgm.RIGHT))
+            self.assertIsNone(self.ai.roof_at)
+        self.s["xinye_fire"] = True
+        self.assertEqual(self.go(3), (pgm.UP, pgm.UP))
+        self.s["xinye_fire"] = None
+        self.assertEqual(self.go(4), (pgm.UP, pgm.UP))
+        self.assertTrue(self.ai.xinye_fire)
+        self.assertNotIn(pgm.UP, self.go(6))
+        self.assertIsNone(self.ai.xinye_fire)
+
+    def test_bypass_the_wall_instead_of_holding_up_after_the_armory(self):
+        self.ai.opening_seen = True
+        self.s.update(prompt=None, camera=dict(x=0, y=0), xinye_fire=False)
+        self.one.update(center_x=285, lane_y=185)
+        self.two.update(center_x=305, lane_y=208)
+        self.assertEqual(self.go(0), (pgm.RIGHT | pgm.DOWN,)*2)
+        self.s["camera"]["x"] = 300
+        self.assertEqual(self.go(1), (pgm.RIGHT,)*2)
+        self.assertIsNone(self.ai.roof_at)
+
+    def test_cao_ren_entry_tracks_two_slots_without_restarting_after_landing(self):
+        self.s.update(phase_byte=2, section_signal=4, prompt=None, dam=dict(stage=1, xywh=[233, 17, 320, 200]))
+        self.m[36].update(world_y=182)
+        self.m[37].update(world_y=214)
+        self.m[28].update(mode=1, vertical_offset=-62)
+        for slot in (1, 2):
+            self.ai = live_duo.Controller()
+            self.s["boss"] = dict(name="曹仁", slot=slot, hp_pixels=704)
+            self.c[27+slot] = dict(role=26, form=26, hp=704)
+            for f in range(29):
+                self.assertEqual(self.go(f), (0, 0))
+            for f in range(29, 58):
+                self.assertEqual(self.go(f), (pgm.DOWN, pgm.UP))
+            self.go(58)
+            self.assertIn("水闸", self.ai.label)
+            self.assertEqual(self.ai.cao_arrival, 0)
+        self.m[28].update(mode=2, vertical_offset=0)
+        self.s["boss"]["slot"] = 1
+        self.go(70)
+        self.assertIsNone(self.ai.cao_arrival)
 
     def test_opening_requires_observed_dialogue_and_valid_players(self):
         self.s["prompt"] = None

@@ -1324,6 +1324,22 @@ def xinye_exit(rows, camera, chapter, phase, section):
     return None
 
 
+def _xinye_fire(rows, chapter, phase):
+    """Street decorations in China 204. The intact roof also appears during the vote."""
+    if (chapter, phase) != (2, 0):
+        return None
+    intact = None
+    for x, y, w, h, pal, flip, shape in rows:
+        if (pal, flip) != (20, 0):
+            continue
+        if h == 80 and ((w == 208 and shape in range(0x73FBEA, 0x741462, 0x414))
+                        or (w == 224 and shape in range(0x741462, 0x742EBA, 0x464))):
+            return True
+        if (w, h, shape) == (224, 48, 0x742EBA):
+            intact = False
+    return intact
+
+
 def _scene(ram, rows, players, queue, labels):
     lanes = _draw_lanes(ram)
     cx, cy = struct.unpack_from(">H4xH", ram, 0xF5CC)
@@ -1515,7 +1531,8 @@ def _scene(ram, rows, players, queue, labels):
             "hit_lanes": _hit_lanes(ram, rows, queue, lanes, players, cy, labels),
             "phase_byte": phase, "chapter_signal": chapter, "position_suspended": suspended,
             "fire_cave": _fire_cave(rows, phase, section, cx, cy) if chapter == 6 and camera else None,
-            "fire_sites": fires, "chests": chests, "dam": dam, "refuge_cart": cart,
+            "fire_sites": fires, "xinye_fire": _xinye_fire(rows, chapter, phase),
+            "chests": chests, "dam": dam, "refuge_cart": cart,
             "road_carts": road, "well": well, "horse_race": race, "wei_ship": ship, "wu_ship": wu,
             "section_signal": section if camera else None, "enemies": enemies, "drops": drops,
             "exit_hint": xinye_exit(rows, camera, chapter, phase, section) if not pause else None,

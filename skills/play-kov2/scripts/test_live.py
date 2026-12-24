@@ -354,6 +354,20 @@ class Live(unittest.TestCase):
         self.assertEqual(pads[1300], (pgm.COIN, pgm.COIN))
         self.assertEqual(pads[-1], (0, 0))
         self.assertTrue(all(len(p) == 2 for p in pads))
+        self.assertEqual(pads[2258], (0, pgm.UP))
+        for f in duo.UNLOCKS:
+            self.assertEqual(pads[f-48:f], ([(pgm.B | pgm.C | pgm.D, 0)] * 4 + [(0, 0)] * 4) * 6)
+        with live.Record() as rec:
+            ram = bytearray(0x14000)
+            for f, offset in zip(duo.UNLOCKS, (0x139F1, 0x139EF, 0x139ED)):
+                with self.assertRaisesRegex(RuntimeError, "隐藏物品"):
+                    rec.check_unlocks(f, ram)
+                ram[offset] = 255
+                rec.check_unlocks(f, ram)
+            self.assertEqual(rec.unlocks, {v: k for k, v in duo.UNLOCKS.items()})
+            ram[0x139F1] = 0
+            with self.assertRaisesRegex(RuntimeError, "隐藏物品"):
+                rec.check_unlocks(2558, ram)
 
     def test_fresh_duos_resolve_goals_before_boot(self):
         for team, option, expected, jobs in (
