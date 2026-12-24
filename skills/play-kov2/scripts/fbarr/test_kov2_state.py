@@ -1695,6 +1695,21 @@ class Snapshot(unittest.TestCase):
         self.word(0x1124E,306)
         self.assertIsNone(read_ram(self.data)["boss"])
 
+    def test_baihe_soldier_holds_first_slot_when_cao_ren_arrives(self):
+        self.boss(352)
+        self.word(0x13AD0, 0x0202)
+        self.word(0x1124C, 0x0202)
+        self.word(0x1124E, 694)
+        self.number(0x11088, 0x905AD4)
+        self.data[0x11084] = 6
+        self.draw(0x16E1C, 20, 98, 96, 58, 12, 0x4E7B07, 164)
+        self.draw(0x16E80, 179, 18, 144, 132, 13, 0x253D2C, 169)
+        s = read_ram(self.data)
+        self.assertEqual(s["boss"]["slot"], 2)
+        self.assertEqual([a["is_boss"] for a in s["enemies"]], [False, True])
+        self.word(0x1124E, 693)
+        self.assertIsNone(read_ram(self.data)["boss"])
+
     def test_second_chapter_double_boss_bar(self):
         self.boss(352)
         self.word(0x13AD0, 0x0202)

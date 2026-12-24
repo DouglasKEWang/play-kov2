@@ -421,6 +421,29 @@ class Live(unittest.TestCase):
         self.assertIn("已进入新野屋顶", review.observe(13, s, ai, (0, 0)))
         self.assertFalse(review.observe(14, s, ai, (0, 0)))
 
+    def test_review_confirms_armory_books_and_flood_only_from_observed_state(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        review = live.live_review.Review(io.StringIO())
+        s.update(chapter=2, phase_byte=6, section_signal=0, boss=None,
+                 drops=[dict(item_id="0x0225")])
+        for p, code in zip(s["players"].values(), ("0x0228", "0x0225")):
+            p.update(inventory_slot_count=2, item_candidates=[dict(id=code, count=1)])
+        self.assertNotIn("背包确认", " ".join(review.observe(20, s, ai, (0, 0))))
+        for p in s["players"].values():
+            p.update(inventory_slot_count=1)
+        notes = review.observe(21, s, ai, (0, 0))
+        self.assertIn("1P 背包确认道家密本", notes)
+        self.assertIn("2P 背包确认孙子兵法", notes)
+        self.assertFalse(review.observe(22, s, ai, (0, 0)))
+        s.update(phase_byte=2, boss=dict(name="曹仁", slot=2), dam=dict(stage=2))
+        self.assertNotIn("洪水", " ".join(review.observe(23, s, ai, (0, 0))))
+        s["dam"]["stage"] = 3
+        self.assertIn("水闸已破，确认洪水", review.observe(24, s, ai, (0, 0)))
+        self.assertFalse(review.observe(25, s, ai, (0, 0)))
+        s["players"][1].update(inventory_slot_count=1, item_candidates=[dict(id="0x023A", count=1)])
+        self.assertIn("1P 背包确认将军印（曹仁）", review.observe(26, s, ai, (0, 0)))
+        self.assertFalse(review.observe(27, s, ai, (0, 0)))
+
     def test_fire_review_uses_the_frame_before_ignition_and_confirms_vote_and_seal(self):
         ai, s = live.live_duo.Controller(), self.g.s
         s["boss"].update(hp_width=352)

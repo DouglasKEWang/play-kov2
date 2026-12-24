@@ -284,7 +284,8 @@ def _drive(g, view, record, limit=None):
                 if issue:
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
-            need_motion = (s.get("boss") or {}).get("name") == "夏侯惇" or (practice and s.get("chapter") == 2)
+            need_motion = ((s.get("boss") or {}).get("name") == "夏侯惇"
+                           or s.get("chapter") == 2 and (practice or s["phase_byte"] in (5, 6)))
             motion = g.motion() if need_motion else {}
             if g.frame != f:
                 raise RuntimeError("观察期间帧号改变")

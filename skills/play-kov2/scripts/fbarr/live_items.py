@@ -13,10 +13,11 @@ else:
 FIRE, WATER = "0x022B", "0x021B"
 HERB = "0x021E"
 XIAHOU_SEAL = "0x0230"
+CAO_REN_SEAL = "0x023A"
 # Keep weapons and key recruits with their intended user. Never throw away an
 # item, change equipment via the menu, or assume an unidentified item is food.
 OWNERS = {"0x0243": 2, "0x025C": 2, "0x023F": 2, "0x0262": 1, "0x0261": 1,
-          "0x024D": 1, "0x022E": 1, XIAHOU_SEAL: 1, "0x0231": 2, "0x023A": 1}
+          "0x024D": 1, "0x022E": 1, XIAHOU_SEAL: 1, "0x0231": 2, CAO_REN_SEAL: 1}
 
 
 def distance(p, obj):

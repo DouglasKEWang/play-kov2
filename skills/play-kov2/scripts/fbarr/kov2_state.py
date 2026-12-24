@@ -174,6 +174,7 @@ BAG_DROPS = {
     (7, 0x5E031C, 32, 11): "0x023A",
     (7, 0x5E037D, 32, 14): "0x0223",
     (6, 0x5E039D, 32, 14): "0x0224",
+    (6, 0x5E03BD, 32, 14): "0x0225",
     (6, 0x5E03DD, 32, 14): "0x0226",
     (5, 0x5E03FD, 32, 14): "0x0227",
     (6, 0x5E041D, 32, 14): "0x0228",
@@ -1403,6 +1404,10 @@ def _scene(ram, rows, players, queue, labels):
             continue
         group = actor["shape"] >> 16
         matched = boss if n == 0 and group in boss_shapes else None
+        # In Baihe a surviving soldier can still occupy the first slot
+        # when Cao Ren arrives. His bar and sprite group are unchanged.
+        if (chapter, phase, n) == (2, 2, 1) and group in boss_shapes and boss and boss["slot"] is None:
+            matched = boss
         if n == 1 and (chapter, phase) == (4, 15) and group in (0x29, 0x2A, 0x2B):
             matched = boss
         if n == 1 and (chapter, phase) == (6, 2) and group in (0x44, 0x45):

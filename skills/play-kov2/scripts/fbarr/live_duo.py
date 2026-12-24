@@ -1,12 +1,14 @@
 """Local China 204 N duo controller. Every decision consumes only the current observation."""
 if __package__:
     from . import live_items as items
+    from .live_armory import Armory, walk
     from .live_combo import Relay, can_spend, motion_a, on_line, toward
     from .live_water import FirstBottle
     from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from .reactions import Defense, StreetExit, face_left, inward, ready
 else:
     import live_items as items
+    from live_armory import Armory, walk
     from live_combo import Relay, can_spend, motion_a, on_line, toward
     from live_water import FirstBottle
     from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
@@ -55,7 +57,7 @@ def clear_chest_room(s, p, targets):
             and len(targets) >= 3 and not any(e["is_boss"] for e in targets) and can_spend(p))
 
 
-class Controller:
+class Controller(Armory):
     """Defense may preempt either seat between any two steps of a move."""
 
     roster = ROSTER
@@ -69,8 +71,11 @@ class Controller:
         self.opening_at = None
         self.opening_seen = False
         self.roof_at = self.armory_at = None
+        self._reset_vault()
+        self.gate_state = self.gate_since = None
         self.route_note = None
         self.stuck = {}
+        self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
         self.guard, self.exit = Defense(), StreetExit()
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
@@ -162,14 +167,73 @@ class Controller:
         # The damaged gate keeps its left anchor until the flood. Align in its
         # lane before starting a new directional sequence, never mash A at it.
         x = s["dam"]["xywh"][0]
-        step = items.go(p, x - (34 if i == 1 else 58), 134 - s["camera"]["y"], 23, 10)
+        # The graphic is sorted at 134. Both players stop at world Y=152.
+        step = items.go(p, x - (28 if i == 1 else 54), 152 - s["camera"]["y"], 19, 8)
         if step:
             return step, "水闸对线"
         if face_left(s, p):
             return RIGHT, "面向水闸"
         if f < self.next_move[i]:
             return 0, "观察水闸"
-        return self._start(f, i, "技能破闸", motion_a(i, RIGHT) + (0,) * 10, "gate", 1)
+        return self._start(f, i, "技能破闸", motion_a(i, RIGHT) + (0,) * 7, "gate", 1)
+
+    def _street_tail(self, f, s, combat, motion, targets):
+        if s.get("section_signal") not in (2, 3) or s.get("boss") or s.get("prompt"):
+            return None
+        cam = s.get("camera") or {}
+        if cam.get("x") is None or cam.get("y") is None:
+            return None
+        actors = [motion.get(35+i, {}) for i in SEATS]
+        if any(p.get("world_x") is None or p.get("world_y") is None
+               or not alive(i, s["players"].get(i), combat, self.roster)
+               for i, p in enumerate(actors, 1)):
+            return None
+        # A soldier can still fight with his feet below the visible 224 lines.
+        # A nonzero combat record alone is not proof he is still on screen.
+        sprites = s.get("sprites", ())
+        body, enemy = combat.get(28, {}), motion.get(28, {})
+        x, y = enemy.get("world_x"), enemy.get("world_y")
+        if (s["section_signal"] == 2 and self.street_frames["敌兵"] < 240
+                and body.get("role") == 59 and body.get("hp")
+                and x is not None and y is not None and cam["x"] - 20 <= x <= 1250 and 220 <= y <= 250
+                and any(pal == 12 and h >= 16 and sx < 448 and sx + w > 0
+                        and sy < 224 and sy + h > 0 and abs(sx + w//2 + cam["x"] - x) <= 55
+                        for sx, sy, w, h, pal, _, _ in sprites)):
+            keys = []
+            for i, p in enumerate(actors, 1):
+                if 0 < p["world_x"] - x < 155 and abs(p["world_y"] - y) < 20:
+                    keys.append(LEFT | (A if (f//4 + i) % 2 else 0))
+                else:
+                    keys.append(walk(p, x+52, y, 6))
+            self.street_frames["敌兵"] += 1
+            return self._act("回身清理新野街尾下方敌兵", *keys)
+        if targets:
+            return None
+        # The crew and launcher are scenery sprites, outside the enemy slots.
+        # Match them by lane. Exclude exploding wrecks and the running crew.
+        for sx, sy, w, h, pal, _, shape in sprites:
+            if (pal != 8 or not 0x77A000 <= shape < 0x77DD97 or sx + cam["x"] < 1180
+                    or not -w < sx < 448 or not -h < sy < 224):
+                continue
+            if not any(color == 25 and code >> 16 == 0x4D and height > 25
+                       and abs(ax + width//2 - (sx + w)) <= 38
+                       and abs(ay + height - (sy + h - 7)) <= 6
+                       for ax, ay, width, height, color, _, code in sprites):
+                continue
+            x, y = cam["x"] + sx + w - 58, cam["y"] + sy + h - 7
+            lane = "下方" if y > 210 else "上方"
+            if self.street_frames[lane] >= 240:
+                continue
+            self.street_frames[lane] += 1
+            keys = []
+            for i, p in enumerate(actors, 1):
+                dx, dy = x - p["world_x"], y - p["world_y"]
+                side = RIGHT if dx > 0 else LEFT
+                if abs(dy) > 6:
+                    keys.append((UP if dy < 0 else DOWN) | (side if abs(dx) > 105 else 0))
+                else:
+                    keys.append(side | (A if abs(dx) <= 100 and (f//4 + i) % 2 else 0))
+            return self._act(f"回身攻击新野街尾{lane}弩车", *keys)
 
     def _advance(self, f, s, p, i):
         if s.get("chapter") == 2 and s.get("phase_byte") == 6:
@@ -262,9 +326,27 @@ class Controller:
             return tuple(keys)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
+        if self.roster == ROSTER and s.get("chapter") == 2 and not avoid:
+            if (s.get("phase_byte") == 6 and self.xinye == "armory"
+                    and all(alive(i, s["players"].get(i), combat, self.roster)
+                            and motion.get(i+35, {}).get("world_x") is not None
+                            and motion[i+35].get("world_y") is not None for i in SEATS)):
+                action = self._vault(f, s, motion[36], motion[37], targets)
+                if action is not None:
+                    return action
+            if s.get("phase_byte") == 5 and not any(e["slot"] != 1 for e in targets):
+                action = self._street_tail(f, s, combat, motion, targets)
+                if action is not None:
+                    return action
+        stage = s["dam"]["stage"] if active_gate(s) else None
+        if stage != self.gate_state:
+            self.gate_state, self.gate_since = stage, f
+        gate = stage is not None and f - self.gate_since < 300
+        if stage is not None and not gate:
+            self.route_note = "水闸没有变化，恢复对敌作战"
         keys, labels, taken = [0, 0], [], set()
         boss = next((e for e in targets if e["is_boss"] and e["slot"] == (s["boss"] or {}).get("slot")), None)
-        if self.roster == ROSTER and not avoid and not active_gate(s):
+        if self.roster == ROSTER and not avoid and not gate:
             combo = self.relay.poll(f, s, pair, boss, not self.plans and not items.fire_room(s))
             if combo is not None:
                 self.label = self.relay.stage
@@ -297,18 +379,18 @@ class Controller:
                 if i in self.plans:
                     start, action, plan, slot, beat = self.plans[i]
                     idx = (f - start) // beat
-                    present = active_gate(s) if slot == "gate" else any(e["slot"] == slot for e in targets)
+                    present = gate if slot == "gate" else any(e["slot"] == slot for e in targets)
                     if action == "格挡后试撞" and (self.guard.group or not boss or boss["slot"] != slot):
                         present = False
                     if action == "落雷术" and idx == 2 and not clear_chest_room(s, p, targets):
                         present = False
-                    if idx < len(plan) and present and active_gate(s) == (slot == "gate"):
+                    if idx < len(plan) and present and gate == (slot == "gate"):
                         keys[i-1] = plan[idx]
                         labels.append(action)
                         taken.add(slot)
                         continue
                     self.plans.pop(i)
-                if active_gate(s):
+                if gate:
                     key, label = self._gate(f, s, p, i)
                 elif targets:
                     def cost(e):
@@ -329,6 +411,8 @@ class Controller:
         gap = self.last_frame is not None and f != self.last_frame + 1
         if gap or self.room != room:
             self.stuck.clear()
+            if gap or s.get("phase_byte") != 5:
+                self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
             self._release()
             self.powder = items.Powder()
             self.water = FirstBottle()
@@ -337,6 +421,10 @@ class Controller:
             self.travel = None
             if gap:
                 self.exit = StreetExit()
+            if gap or s.get("phase_byte") != 6:
+                self._reset_vault()
+            if gap or s.get("phase_byte") != 2:
+                self.gate_state = self.gate_since = None
         hp = {i: combat[35+i]["hp"] for i in SEATS if 35+i in combat}
         body = combat.get(28, {})
         xiahou = (s.get("chapter") == 1 and (s.get("boss") or {}).get("name") == "夏侯惇"

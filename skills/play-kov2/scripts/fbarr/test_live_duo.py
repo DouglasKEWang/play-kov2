@@ -164,6 +164,85 @@ class Xinye(unittest.TestCase):
         for f in range(100, 200):
             self.assertFalse(any(k & pgm.A for k in self.go(f)))
 
+    def test_street_last_soldier_partly_below_screen_requires_matching_body(self):
+        self.s.update(phase_byte=5, section_signal=2, prompt=None, camera=dict(x=1146, y=1))
+        self.c[28].update(role=59, hp=26)
+        self.m[28].update(world_x=1158, world_y=247, mode=2)
+        for i in (36, 37):
+            self.m[i].update(world_x=1527, world_y=187)
+        self.assertFalse(any(k & pgm.LEFT for k in self.go(0)))  # stale slot
+        self.s["sprites"].append((-24, 191, 96, 58, 12, 0, 0x4DD282))
+        self.assertEqual(self.go(1), (pgm.LEFT | pgm.DOWN,) * 2)
+        for i in (36, 37):
+            self.m[i].update(world_x=1299, world_y=242)
+        self.assertEqual(self.go(2), (pgm.LEFT | pgm.A, pgm.LEFT))
+        self.c[28]["hp"] = 0
+        self.assertFalse(any(k & pgm.LEFT for k in self.go(3)))
+
+    def test_last_cart_requires_both_operator_and_live_launcher_in_same_lane(self):
+        self.s.update(phase_byte=5, section_signal=2, prompt=None, camera=dict(x=1146, y=1))
+        self.c[28].update(role=59, hp=0)
+        for i in (36, 37):
+            self.m[i].update(world_x=1434, world_y=230)
+        self.s["sprites"] = [(84, 164, 160, 72, 8, 0, 0x77B8E4)]
+        self.go(0)
+        self.assertNotIn("弩车", self.ai.label)
+        self.s["sprites"].append((209, 118, 64, 74, 25, 0, 0x4D4A7D))
+        self.go(1)
+        self.assertNotIn("弩车", self.ai.label)
+        self.s["sprites"][1] = (209, 155, 64, 74, 25, 0, 0x4D4A7D)
+        self.go(2)
+        self.assertIn("下方弩车", self.ai.label)
+        for i in (36, 37):
+            self.m[i]["world_x"] = 1380
+        self.assertEqual(self.go(3), (pgm.LEFT | pgm.A, pgm.LEFT))
+        self.s["sprites"][0] = (84, 164, 160, 72, 8, 0, 0x77DD97)
+        self.go(4)
+        self.assertNotIn("弩车", self.ai.label)
+        self.s["sprites"][0] = (84, 164, 160, 72, 8, 0, 0x77A268)
+        self.ai.street_frames["下方"] = 240
+        self.go(5)
+        self.assertNotIn("弩车", self.ai.label)
+
+    def test_armory_restarts_after_writ_only_with_two_closed_heads(self):
+        self.s.update(phase_byte=6, prompt=None, drops=[], sprites=[])
+        stack(self.one, live_items.XIAHOU_SEAL, 2)
+        self.m[36].update(world_x=337, world_y=162)
+        self.m[37].update(world_x=179, world_y=162)
+        self.go(0)
+        self.assertIsNone(self.ai.vault_at)
+        self.s["sprites"] = [(0, 0, 64, 40, 19, 0, z) for z in (0x7A3AED, 0x7A5721)]
+        self.assertEqual(self.go(1), (pgm.RIGHT, pgm.LEFT))
+        self.ai.vault_issue = "武器库两侧龙嘴未开"
+        self.assertEqual(self.go(2), (pgm.LEFT, pgm.RIGHT))
+        self.m[36]["world_x"] = self.m[37]["world_x"] = 225
+        self.assertEqual(self.go(3), (pgm.DOWN, pgm.DOWN))
+
+    def test_armory_uses_spear_reach_then_walks_in_and_checks_bags(self):
+        self.s.update(phase_byte=6, prompt=None, drops=[dict(kind="seal_refill")])
+        stack(self.one, live_items.XIAHOU_SEAL)
+        self.m[36].update(world_x=398, world_y=193)
+        self.m[37].update(world_x=311, world_y=201)
+        self.assertEqual(self.go(10), (pgm.A, pgm.UP))
+        stack(self.one, live_items.XIAHOU_SEAL, 2)
+        self.m[36].update(world_x=337, world_y=162)
+        self.m[37].update(world_x=179, world_y=162)
+        self.assertEqual(self.go(11), (pgm.RIGHT, pgm.LEFT))
+        self.s["sprites"] += [(0, 0, 64, 40, 19, 0, z) for z in (0x7A4171, 0x7A5DA5)]
+        self.s["sprites"].append((216, 173, 64, 32, 8, 0, 0x779E43))
+        for f in range(12, 540):
+            self.go(f)
+        self.m[37].update(world_x=197, world_y=193)
+        self.assertEqual(self.go(540)[1], pgm.A)
+        self.s["drops"] = [dict(kind="inventory", item_id="0x0225")]
+        self.assertEqual(self.go(541)[1], pgm.RIGHT | pgm.DOWN)
+        self.assertIsNone(self.ai.books)
+        stack(self.one, "0x0228")
+        stack(self.two, "0x0225")
+        for f in range(542, 566):
+            self.assertEqual(self.go(f), (0, 0))
+        self.assertEqual(self.go(566), (pgm.DOWN, pgm.DOWN))
+
 
 class Control(unittest.TestCase):
     def setUp(self):
@@ -295,8 +374,8 @@ class Control(unittest.TestCase):
     def test_party_attacks_gate_only_after_boss(self):
         self.s.update(chapter=2, chapter_signal=2, phase_byte=2, boss=None, camera={"y": 0},
                       dam=dict(stage=1, xywh=[280, 17, 320, 200]), enemies=[])
-        self.p[1].update(center_x=245, lane_y=134)
-        self.p[2].update(center_x=224, lane_y=134)
+        self.p[1].update(center_x=245, lane_y=152)
+        self.p[2].update(center_x=224, lane_y=152)
         self.assertNotEqual(self.go(10), (pgm.DOWN, pgm.DOWN))
         self.s.update(boss={"name": "曹仁"})
         self.assertEqual(self.go(11), (pgm.DOWN, pgm.DOWN))
@@ -309,6 +388,18 @@ class Control(unittest.TestCase):
         self.s["dam"]["stage"] = 3
         self.go(20)
         self.assertFalse(self.ai.plans)
+
+    def test_gate_does_not_starve_combat_when_alignment_is_impossible(self):
+        self.s.update(chapter=2, chapter_signal=2, phase_byte=2, boss=dict(name="曹仁"),
+                      camera={"y": 10}, dam=dict(stage=2, xywh=[280, 7, 320, 200]), enemies=[])
+        for p in self.p.values():
+            p.update(center_x=235, lane_y=190)
+        for f in range(300):
+            self.assertTrue(all(k & pgm.UP for k in self.go(f)))
+        self.s["enemies"] = [dict(slot=1, is_boss=True, center_x=260, lane_y=190,
+                                 xywh=[220, 135, 80, 54])]
+        self.assertEqual(self.go(300), (pgm.DOWN, pgm.DOWN))
+        self.assertNotIn("水闸对线", self.ai.label)
 
     def test_frame_gap_discards_interrupted_move(self):
         self.go(10)

@@ -217,14 +217,18 @@ class Practice(unittest.TestCase):
         self.m[36].update(world_x=359, world_y=160)
         self.assertEqual(self.go(11), (RIGHT, LEFT))
         self.assertEqual(self.ai.refilled, 11)
-        self.assertEqual(self.go(28), (A, 0))   # Right head is on 1P's side here.
-        self.assertEqual(self.go(100), (0, A))
-        self.assertEqual(self.go(266), (0, 0))
+        first = {f: self.go(f) for f in range(12, 267)}
+        self.assertEqual(first[28], (A, 0))   # Right head is on 1P's side here.
+        self.assertEqual(first[100], (0, A))
+        self.assertEqual(first[266], (0, 0))
+        self.assertEqual([sum(k == A for k in seat) for seat in zip(*first.values())], [8, 12])
         self.assertIsNone(self.ai.opened)
         self.s["sprites"] = [(1, 1, 16, 16, 19, 0, shape) for shape in (0x7A4171, 0x7A5DA5)]
-        self.assertEqual(self.go(267), (A, 0))
-        self.assertEqual(self.go(303), (0, A))
-        self.assertEqual(self.go(542), (0, 0))
+        second = {f: self.go(f) for f in range(267, 543)}
+        self.assertEqual(second[267], (A, 0))
+        self.assertEqual(second[303], (0, A))
+        self.assertEqual(second[542], (0, 0))
+        self.assertEqual([sum(k == A for k in seat) for seat in zip(*second.values())], [16, 8])
         self.assertIsNone(self.ai.books)
         self.s["sprites"].append((1, 1, 64, 32, 8, 0, 0x779E43))
         self.go(543)
