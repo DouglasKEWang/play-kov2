@@ -21,6 +21,29 @@ else:
     from fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, xinye as city
 
 
+def recording_path():
+    return play.config_path().with_name("recording.json")
+
+
+def set_recording(enabled):
+    path = recording_path()
+    previous = path.read_bytes() if path.is_file() else None
+    update.replace_one(path, previous, json.dumps({"enabled": enabled}).encode("utf-8"))
+
+
+def recording_enabled():
+    try:
+        data = play._read(recording_path(), 1024)
+        if type(data) is dict and set(data) == {"enabled"} and type(data["enabled"]) is bool:
+            return data["enabled"]
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, RecursionError):
+        pass
+    print("本机记录配置无效，本局默认不保存。", file=sys.stderr)
+    return False
+
+
 def selection(team, mode):
     """Resolve the cold-start equipment goals before the first input."""
     names = tuple("普通" + n if n in ("孔明", "貂蝉", "庞统") else n for n in team)
@@ -66,24 +89,26 @@ def sample(f, s, controller, keys):
 
 
 class Record:
-    """Append-only local control log. No frame dumps, ROM data or network calls."""
+    """Keep checks and counters in memory. A path explicitly enables file output."""
 
-    def __init__(self, path, *, review=False, xinye="auto", team=live_duo.Controller.names):
+    def __init__(self, path=None, *, review=False, xinye="auto", team=live_duo.Controller.names):
         self.team, self.plan = selection(team, xinye)
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
         self.unlocks = {}
         self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
-        self.path = Path(path).resolve()
+        self.path = Path(path).resolve() if path is not None else None
         self.stack = ExitStack()
-        self.with_review = review
+        self.with_review = review and self.path is not None
         self.review = None
         self.keys = self.last_event = None
         self.count = self.frame = self.decisions = self.slow = 0
         self.longest = 0
 
     def __enter__(self):
+        if self.path is None:
+            return self
         self.path.mkdir(parents=True, exist_ok=False)
         try:
             def writer(name):
@@ -118,17 +143,20 @@ class Record:
     def frame_done(self, f, keys, pixels):
         if f != self.frame + 1:
             raise RuntimeError("输入日志帧号不连续")
-        if self.keys != keys:
-            self.drain()
-        self.keys, self.frame, self.count = keys, f, self.count + 1
+        if self.path is not None:
+            if self.keys != keys:
+                self.drain()
+            self.keys, self.count = keys, self.count + 1
+        self.frame = f
         check = self.program.CHECKS.get(f)
-        if check or f % 600 == 0:
+        if check or (self.path is not None and f % 600 == 0):
             actual = crc32(pixels)
             name = check[1] if check else "sample"
-            self.checks.write(f"{f},{actual:08x},{name}\n")
+            if self.path is not None:
+                self.checks.write(f"{f},{actual:08x},{name}\n")
             if check and check[0] != actual:
                 raise RuntimeError(f"开场 F{f} {name} 不匹配，画面 {actual:08x}，期望 {check[0]:08x}")
-        if f % 60 == 0 or check:
+        if self.path is not None and (f % 60 == 0 or check):
             self.drain()
             self.inputs.flush()
             self.checks.flush()
@@ -140,6 +168,8 @@ class Record:
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
+        if self.path is None:
+            return
         notes = self.review.observe(f, s, controller, keys) if self.review else None
         event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
                  s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
@@ -175,12 +205,14 @@ class Record:
                      weapons_in_bag_at=self.receipts, unlocked_at=self.unlocks,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
-        with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
-            if self.regression:
-                result = stats["regression"] = self.regression.result(self.unlocks)
-                if self.review:
-                    self.review.regression(result)
-            json.dump(stats, fp, ensure_ascii=False, indent=2)
+        stats["recording"] = self.path is not None
+        if self.regression:
+            result = stats["regression"] = self.regression.result(self.unlocks)
+            if self.review:
+                self.review.regression(result)
+        if self.path is not None:
+            with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
+                json.dump(stats, fp, ensure_ascii=False, indent=2)
         return stats
 
     def __exit__(self, *exc):
@@ -324,30 +356,43 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="仅检查文件、前端和媒体依赖，默认行为")
     mode.add_argument("--start", action="store_true", help="从开机选人开始一局，退出按 Esc")
+    mode.add_argument("--set-recording", choices=("on", "off"), help="只设置本机默认记录开关，不启动游戏")
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--exe", type=Path)
-    parser.add_argument("--output", type=Path, help="全新本地目录，默认在用户配置目录下按时间建目录")
+    parser.add_argument("--output", type=Path, help="仅在开启记录时使用的全新目录，单独指定不会开启记录")
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
     parser.add_argument("--team", nargs=2, default=live_duo.Controller.names, metavar=("1P", "2P"),
                         help="默认普通孔明 血赵云，普通貂蝉 普通庞统回归至新野密室出口木箱")
     parser.add_argument("--xinye", choices=city.OPTIONS, default="auto",
                         help="按武器目标决定新野路线，armory 强制不点火进武器库，roof 强制放火走屋顶")
-    parser.add_argument("--review", action="store_true", help="写入 review.md，记录留气、冲撞和拾取，补充事件日志")
+    saving = parser.add_mutually_exclusive_group()
+    saving.add_argument("--review", action="store_true", default=None, help="仅本局开启记录和中文复盘")
+    saving.add_argument("--no-record", action="store_false", dest="review", help="仅本局关闭所有实战记录")
     parser.add_argument("--frames", type=int, help="最多运行多少帧，含开场")
     args = parser.parse_args(argv)
     if args.frames is not None and args.frames <= 0:
         parser.error("--frames 需要正整数")
     try:
+        if args.set_recording:
+            if args.review is not None:
+                parser.error("设置本机默认值时请勿同时指定单局开关")
+            enabled = args.set_recording == "on"
+            set_recording(enabled)
+            print(json.dumps(dict(started=False, recording=enabled, config=str(recording_path())), ensure_ascii=False))
+            return 0
+        recording = recording_enabled() if args.review is None else args.review
         roms, exe, info = prepare(args)
-        info["review"] = args.review
+        info["review"] = info["recording"] = recording
         if not args.start:
             print(json.dumps(info, ensure_ascii=False))
             return 0
-        output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
-            raise ValueError("实测目录请放在技能包之外")
-        with Record(output, review=args.review, xinye=args.xinye, team=args.team) as log, \
+        output = None
+        if recording:
+            output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+                raise ValueError("实测目录请放在技能包之外")
+        with Record(output, review=recording, xinye=args.xinye, team=args.team) as log, \
                 live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team)) as view:
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
@@ -359,7 +404,7 @@ def main(argv=None):
                 why = "手动停止"
             finally:
                 result = log.finish(view, why, info["skill_version"])
-        print(json.dumps(dict(output=str(output), **result), ensure_ascii=False))
+        print(json.dumps(dict(output=str(output) if output else None, **result), ensure_ascii=False))
         return 0
     except play.ERRORS as exc:
         print(json.dumps(dict(error=str(exc)), ensure_ascii=False), file=sys.stderr)

@@ -269,6 +269,71 @@ class Live(unittest.TestCase):
         d = TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.out = Path(d.name) / "实测"
+        config = patch.object(live.play, "config_path", return_value=self.out.parent / "settings" / "paths.json")
+        config.start()
+        self.addCleanup(config.stop)
+
+    def cli(self, *args):
+        self.g, self.view = FakeGame(), FakeView()
+        with patch.object(live, "prepare", return_value=("roms", "exe", {"skill_version": "test"})), \
+             patch.object(duo, "CHECKS", {2: (crc32(b"rgb"), "opening")}), \
+             patch.object(duo, "STEPS", [(1, "coin", "coin"), (1,)]), \
+             patch.object(live.coach, "stop_reason", return_value=""), \
+             patch.object(live.kov2_state, "read_ram", return_value=self.g.s), \
+             patch.object(pgm, "PGM", return_value=contextlib.nullcontext(self.g)), \
+             patch.object(live_view, "View", return_value=contextlib.nullcontext(self.view)), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(live.main(args), 0)
+        return json.loads(output.getvalue())
+
+    def test_default_session_writes_nothing_even_with_output_path(self):
+        for extra in ([], ["--output", str(self.out)]):
+            with patch.object(live, "sample", side_effect=AssertionError):
+                result = self.cli("--start", "--frames", "7", *extra)
+            self.assertFalse(result["recording"])
+            self.assertIsNone(result["output"])
+            self.assertEqual((result["frame"], result["decisions"]), (7, 5))
+            self.assertEqual(list(self.out.parent.iterdir()), [])
+
+    def test_local_default_and_overrides_are_independent(self):
+        args = ("--start", "--frames", "7", "--output", str(self.out))
+        with patch.object(live, "prepare", side_effect=AssertionError):
+            self.assertTrue(self.cli_setting("on"))
+        self.assertTrue(self.cli("--check")["recording"])
+        self.assertFalse(self.cli(*args, "--no-record")["recording"])
+        moves = self.g.moves
+        self.assertFalse(self.out.exists())
+        result = self.cli(*args)
+        self.assertTrue(result["recording"] and result["review"])
+        self.assertEqual(self.g.moves, moves)
+        self.assertEqual({p.name for p in self.out.iterdir()},
+                         {"summary.json", "checks.csv", "events.jsonl", "inputs.csv", "review.md"})
+        self.assertFalse(self.cli_setting("off"))
+        self.assertTrue(self.cli("--start", "--frames", "7", "--review")["recording"])
+        self.assertFalse(self.cli("--check")["recording"])
+        self.assertTrue((self.out / "summary.json").exists())
+
+    def cli_setting(self, value):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(live.main(["--set-recording", value]), 0)
+        return json.loads(output.getvalue())["recording"]
+
+    def test_bad_recording_config_does_not_enable_logging(self):
+        cfg = live.recording_path()
+        cfg.parent.mkdir()
+        for data in ('{"enabled":"false"}', '{"enabled":1}', '{', 'null', '{"enabled":true,"extra":1}'):
+            cfg.write_text(data, encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertFalse(self.cli("--check")["recording"])
+            self.assertEqual(cfg.read_text("utf-8"), data)
+
+    def test_memory_only_checks_opening_and_preserves_regression(self):
+        with live.Record(team=("貂蝉", "庞统")) as rec:
+            with patch.object(rec.program, "CHECKS", {1: (0, "opening")}):
+                with self.assertRaisesRegex(RuntimeError, "不匹配"):
+                    rec.frame_done(1, (0, 0), b"rgb")
+            self.assertFalse(rec.finish(self.view, "error", "test")["regression"]["passed"])
+        self.assertFalse(self.out.exists())
 
     def drive(self, cap=7, *, expected=crc32(b"rgb"), issue="", review=False):
         with patch.object(duo, "CHECKS", {2: (expected, "opening")}), \

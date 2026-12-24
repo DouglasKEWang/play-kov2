@@ -67,7 +67,7 @@ with pgm.PGM(roms, exe=exe) as game:
 ## 从自己的对局建库
 
 1. 按[构建说明](../scripts/fbarr/README.md#构建本地程序)把当前版前端编到**新目录**。`build.json` 的 `features` 需要含 `practice-state-v1`。保留原来的可执行文件和构建标记供旧快照使用。
-2. 先正常运行实时双打，建议打开 `--review`。等日志写完，选定 `$run` 为含 `inputs.csv`、`checks.csv` 的对局目录。用 `review.md` 找到出手前、结果确认和风险发生前的帧。`$folder` 应是技能与代码仓库之外尚不存在的新目录。
+2. 确定要为本局建库时，先开启实时双打记录（单局加 `--review`，预检确认 `recording=true`）。等日志写完，选定 `$run` 为含 `inputs.csv`、`checks.csv` 的对局目录。用 `review.md` 找到出手前、结果确认和风险发生前的帧。`$folder` 应是技能与代码仓库之外尚不存在的新目录。
 3. 在另一台本地实例复现原输入。每个 `--point` 是帧号和名称。工具自动关闭采集实例，另起进程逐个验证。不会在原局播放时为了保存而停帧。
 
 ```powershell

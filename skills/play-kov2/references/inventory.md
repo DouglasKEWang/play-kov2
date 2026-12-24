@@ -19,6 +19,6 @@
 
 ## 自动操作的范围
 
-[实时控制器](realtime.md)在普通貂蝉、普通庞统练习结束时，把逐格建议写入 `summary.json` 的 `regression.bag_priority`。`--review` 另给中文列表。默认保留夏侯惇令、单瓶神龙古水和后续龟房所需的薤叶芸香。改变目标后重排。用 [live_pack.rank](../scripts/fbarr/live_pack.py) 时，`fire=True` 保护火焰弹，`turtle=True` 保护薤叶芸香，`required` 传入剧情必需品的编号。未识别物品只标待核对。榜单只建议，不触发按键。
+[实时控制器](realtime.md)在普通貂蝉、普通庞统练习结束时，在终端结算的 `regression.bag_priority` 列出逐格建议。开启记录才另存 `summary.json`。`--review` 另给中文列表。默认保留夏侯惇令、单瓶神龙古水和后续龟房所需的薤叶芸香。改变目标后重排。用 [live_pack.rank](../scripts/fbarr/live_pack.py) 时，`fire=True` 保护火焰弹，`turtle=True` 保护薤叶芸香，`required` 传入剧情必需品的编号。未识别物品只标待核对。榜单只建议，不触发按键。
 
 自动腾格只用于上述两席的匕首换血匕首、弯刀换巫刀。先按 C 核对放射盘的实际方向，选中收盘后核对 HUD、物品和数量，单按 D。再核对新武器在手、初始武器回包且被选中、其余库存不变，才按一次 B+C。**普通盘的 B+C 会丢出整叠选中物。** 读数冲突、漏帧、未确认换装或没腾出格时停止。留意脚下的旧件，不要连按 A 又捡回来。
