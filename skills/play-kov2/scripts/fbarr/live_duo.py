@@ -60,7 +60,15 @@ class Controller:
 
     roster = ROSTER
 
-    def __init__(self):
+    def __init__(self, xinye="armory"):
+        if xinye not in ("armory", "roof"):
+            raise ValueError("未知新野路线")
+        self.xinye = xinye
+        self.opening_at = None
+        self.opening_seen = False
+        self.roof_at = self.armory_at = None
+        self.route_note = None
+        self.stuck = {}
         self.guard, self.exit = Defense(), StreetExit()
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
@@ -121,6 +129,14 @@ class Controller:
                 return
 
     def _attack(self, f, s, p, i, e, targets):
+        # On the first street the spear wave can surround Kongming while
+        # Zhao Yun pursues a much more distant target on the other side.
+        if (i == 2 and s.get("chapter") == 2 and s.get("phase_byte") == 0
+                and s.get("section_signal") == 1 and not s.get("boss") and len(targets) >= 4):
+            friend = s["players"].get(1)
+            if ready(friend) and abs(friend["center_x"] - p["center_x"]) > 100:
+                self.route_note = "新野街道敌人密集，血赵云靠拢普通孔明"
+                return toward(p, friend), "靠拢普通孔明"
         side = toward(p, e)
         dx = e["center_x"] - p["center_x"]
         front = abs(dx) < 13 or face_left(s, p) == (dx < 0)
@@ -154,6 +170,17 @@ class Controller:
         return self._start(f, i, "技能破闸", motion_a(i, RIGHT) + (0,) * 10, "gate", 1)
 
     def _advance(self, f, s, p, i):
+        if s.get("chapter") == 2 and s.get("phase_byte") == 6:
+            return self._armory(f, s, p, i)
+        if s.get("chapter") == 2 and s.get("phase_byte") == 5:
+            # The two rows of spiked barricades are scenery, absent from enemies.
+            for x, y, w, h, pal, flip, shape in s.get("sprites", ()):
+                if (w, h, pal, shape) != (128, 86, 8, 0x78BF9C):
+                    continue
+                if (8 <= x + 64 - p["center_x"] <= 100
+                        and abs(y + 74 - p["lane_y"]) <= 22):
+                    self.route_note = "前方有木栅栏，向前连按 A"
+                    return RIGHT | (A if (f // 4 + i) % 2 else 0), "攻击木栅栏"
         chests = [o for o in s.get("chests", ()) if o.get("center_x") is not None and o.get("lane_y") is not None]
         if chests:
             obj = min(chests, key=lambda o: items.distance(p, o))
@@ -162,12 +189,75 @@ class Controller:
                 walk |= toward(p, obj) | A
             return walk, "宝箱"
         blocked = f - self.travel_from
+        if (s.get("chapter") and not s.get("boss") and not s.get("second_boss")
+                and not s.get("enemies") and not s.get("drops") and p["center_x"] < 410):
+            # A scene entrance can hold a player still for almost a second.
+            # Require continuous empty-lane travel. Moving the camera or
+            # interrupting travel for other actions restarts the wait.
+            old = self.stuck.get(i)
+            cx = (s.get("camera") or {}).get("x")
+            if not old or f != old[0] + 1 or cx != old[1] or abs(p["center_x"] - old[2]) > 8:
+                old = (f, cx, p["center_x"], f)
+            self.stuck[i] = (f, *old[1:])
+            if cx is not None and 60 <= (f - old[3]) % 144 < 108:
+                self.route_note = "镜头和角色横向位置停滞，向前试打"
+                return RIGHT | (A if (f // 4 + i) % 2 else 0), "受阻向前试打"
         # The camera cannot advance if one seat has wedged itself at the edge.
         offset = blocked % 240
         if blocked >= 120 and offset < 36 and p["center_x"] >= 330:
             return LEFT, "回到屏内"
         lane = (150 if i == 1 else 175) if blocked < 150 else (116 if offset < 136 else 196)
         return items.go(p, 470, lane, 0, 9), "分线推进"
+
+    def _armory(self, f, s, p, i):
+        boxes = s.get("chests", ())
+        cam = s.get("camera")
+        if not cam:
+            return 0, "等待武器库位置"
+        if self.armory_at is None:
+            self.armory_at = f
+        if boxes and f - self.armory_at < 1450:
+            obj = min(boxes, key=lambda b: abs(b["world_y"] - (193 if i == 1 else 232)))
+            dx = obj["world_x"] - cam["x"] - p["center_x"]
+            dy = obj["world_y"] - cam["y"] - p["lane_y"]
+            if abs(dy) > 9:
+                return DOWN if dy > 0 else UP, "武器库对准木箱"
+            side = RIGHT if dx >= 0 else LEFT
+            self.route_note = "武器库尝试开箱"
+            return side | (A if abs(dx) < 84 and (f // 4 + i) % 2 else 0), "武器库开箱"
+        dx = 225 - cam["x"] - p["center_x"]
+        self.route_note = "武器库向下离开" if not boxes else "开箱超时，向下离开武器库"
+        return (DOWN if abs(dx) <= 22 else RIGHT if dx > 0 else LEFT), "武器库下行离开"
+
+    def _xinye(self, f, s, combat, pair):
+        # The first dialogue is followed by the fire prompt. The later UP
+        # arrow at the far end of the street does not select the rooftop.
+        if self.opening_at is not None:
+            age = f - self.opening_at
+            if self.xinye == "armory" and age < 148:
+                self.label = self.route_note = "不点火，向上进武器库"
+                key = UP
+            elif self.xinye == "roof" and age < 336:
+                self.label = self.route_note = "两席连续按 A 放火，走屋顶"
+                key = A if age % 8 < 4 else 0
+            else:
+                self.opening_at = None
+            if self.opening_at is not None:
+                self._release()
+                return tuple(key if alive(i, s["players"].get(i), combat, self.roster) else 0 for i in SEATS)
+        cx = (s.get("camera") or {}).get("x")
+        if self.xinye != "roof" or not self.opening_seen or cx is None:
+            return None
+        if self.roof_at is None and 308 <= cx <= 440:
+            self.roof_at = f
+        if self.roof_at is not None and f - self.roof_at < 380:
+            self._release()
+            self.label = self.route_note = "向上进屋顶小巷"
+            keys = [0, 0]
+            for i, p in pair.items():
+                dx = 592 - cx - p["center_x"]
+                keys[i-1] = UP if abs(dx) <= 17 else RIGHT if dx > 0 else LEFT
+            return tuple(keys)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
         keys, labels, taken = [0, 0], [], set()
@@ -236,6 +326,7 @@ class Controller:
         room = (s["chapter_signal"], s["phase_byte"], s["section_signal"])
         gap = self.last_frame is not None and f != self.last_frame + 1
         if gap or self.room != room:
+            self.stuck.clear()
             self._release()
             self.powder = items.Powder()
             self.water = FirstBottle()
@@ -265,6 +356,19 @@ class Controller:
             self.guarded.pop(i, None)
             self.relay.cancel()
         route = self.exit.poll(s)
+        self.route_note = None
+        start = (s.get("chapter") == 2 and s.get("phase_byte") == 0
+                 and s.get("section_signal") == 0 and not s.get("boss"))
+        if gap or s.get("chapter") == 1:
+            self.opening_at = None
+            self.opening_seen = False
+            self.roof_at = self.armory_at = None
+        if not start:
+            self.opening_at = None
+        elif (not self.opening_seen and self.prompt == "dialogue" and not s.get("prompt")
+              and not gap and (s.get("camera") or {}).get("x") == 0):
+            self.opening_seen = True
+            self.opening_at = f
         if s.get("prompt") != self.prompt:
             self.prompt, self.since = s.get("prompt"), f
         if self.prompt:
@@ -295,6 +399,10 @@ class Controller:
             self.label = "新野上行"
             return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat, self.roster)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
+        if start:
+            keys = self._xinye(f, s, combat, pair)
+            if keys is not None:
+                return keys
         self._counter(f, s, combat, motion, pair)
         counter = any(plan[1] == "格挡后试撞" for plan in self.plans.values())
         opening = self.water.poll(f, s, pair, combat, motion, self.reaction or counter)

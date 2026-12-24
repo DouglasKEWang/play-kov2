@@ -293,6 +293,8 @@ class Live(unittest.TestCase):
     def test_every_step_has_video_audio_and_a_logged_input(self):
         result = self.drive()
         self.assertEqual((result["frame"], result["decisions"], result["presented"]), (7, 5, 7))
+        self.assertEqual((result["controller"], result["opening_frames"], result["xinye"]),
+                         ("local_rules", 2, "armory"))
         self.assertEqual(self.view.seen, [(b"rgb", b"pcm")] * 7)
         self.assertEqual(self.g.moves[:2], [(1, 1), (0, 0)])
         reconstructed = []
@@ -358,6 +360,24 @@ class Live(unittest.TestCase):
         s["prompt"] = "surrender"
         self.assertEqual(review.observe(16, s, ai, (0, pgm.B)), ["2P 计划投票，surrender"])
         self.assertEqual(out.getvalue().count("计划耗气"), 1)
+
+    def test_xinye_plan_and_reached_area_are_separate_events(self):
+        ai, s = live.live_duo.Controller("roof"), self.g.s
+        review = live.live_review.Review(io.StringIO())
+        s.update(chapter=2, phase_byte=0, section_signal=0, boss=None)
+        ai.route_note = "两席连续按 A 放火，走屋顶"
+        keys = (pgm.A, pgm.A)
+        notes = review.observe(10, s, ai, keys)
+        self.assertIn(ai.route_note, notes)
+        self.assertNotIn("已进入新野屋顶", notes)
+        self.assertFalse(review.observe(11, s, ai, keys))
+        ai.route_note = None
+        s.update(phase_byte=4)
+        s["players"][1]["position_valid"] = s["players"][2]["position_valid"] = False
+        self.assertNotIn("已进入新野屋顶", review.observe(12, s, ai, (0, 0)))
+        s["players"][1]["position_valid"] = True
+        self.assertIn("已进入新野屋顶", review.observe(13, s, ai, (0, 0)))
+        self.assertFalse(review.observe(14, s, ai, (0, 0)))
 
     def test_fire_review_uses_the_frame_before_ignition_and_confirms_vote_and_seal(self):
         ai, s = live.live_duo.Controller(), self.g.s

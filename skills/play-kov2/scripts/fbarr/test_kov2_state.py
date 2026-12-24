@@ -927,6 +927,21 @@ class Snapshot(unittest.TestCase):
         self.word(0xF5CC, 50)
         self.assertEqual(read_ram(self.data)["fire_sites"], [])
 
+    def test_xinye_armory_and_sixth_street_enemy(self):
+        self.word(0xF5CC, 30)
+        self.word(0xF5D2, 33)
+        self.word(0x13AD0, 0x0602)
+        self.draw(0x17C6C, 345, 139, 48, 25, 8, 0x779F93, 193)
+        self.draw(0x17C76, 364, 178, 48, 25, 8, 0x779F93, 232)
+        self.assertEqual([(b["world_x"], b["world_y"]) for b in read_ram(self.data)["chests"]],
+                         [(399, 193), (418, 232)])
+        self.word(0x13AD0, 0x0502)
+        self.draw(0x16E1C + 500, 184, 132, 96, 79, 17, 4821954, 241)
+        s = read_ram(self.data)
+        self.assertFalse(s["chests"])
+        self.assertEqual([(e["slot"], e["center_x"], e["lane_y"]) for e in s["enemies"]],
+                         [(6, 232, 208)])
+
     def test_second_chapter_room_objects(self):
         self.word(0xF5CC, 9)
         self.word(0xF5D2, 4)

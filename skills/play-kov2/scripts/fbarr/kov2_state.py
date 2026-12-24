@@ -210,6 +210,7 @@ FIRE_POINTS = {(104, 200): "left", (304, 200): "right",
 CHEST_SHAPES = {(0x779F93, 48, 25): "wood", (0x77A1AA, 48, 22): "silver",
                 (0x779E43, 64, 32): "large"}
 CHEST_LAYOUTS = {
+    (2, 6): {(399, 193): "wood", (418, 232): "wood"},
     (2, 8): {(106, 196): "wood", (111, 240): "wood", (394, 194): "silver", (255, 200): "large"},
     (3, 0): {(736, 193): "wood", (1051, 196): "large"},
     (3, 5): {(792, 120): "wood"},
@@ -1380,7 +1381,8 @@ def _scene(ram, rows, players, queue, labels):
                        6: (0x36, 0x37)}.get(phase, ()),
                    5: {0: (0x38, 0x39, 0x3A), 4: (0x23, 0x24), 5: (0x30, 0x31),
                        7: (0x2B, 0x2C, 0x2D), 8: (0x26, 0x27, 0x28)}.get(phase, ())}.get(chapter, ())
-    for n in range(5):
+    # Xinye can put a live spearman in slot 6 (combat record 33, palette 17).
+    for n in range(6 if chapter == 2 else 5):
         actor = locate(0x16E1C + 100 * n)
         if not actor or suspended:
             continue

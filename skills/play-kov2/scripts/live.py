@@ -56,7 +56,8 @@ def sample(f, s, controller, keys):
 class Record:
     """Append-only local control log. No frame dumps, ROM data or network calls."""
 
-    def __init__(self, path, *, review=False):
+    def __init__(self, path, *, review=False, xinye="armory"):
+        self.xinye = xinye
         self.path = Path(path).resolve()
         self.stack = ExitStack()
         self.with_review = review
@@ -112,7 +113,7 @@ class Record:
         event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
                  s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
                  controller.xiahou_hp, tuple((s.get("choice_marks") or {}).items()),
-                 controller.exit.world_x, controller.relay.stage, controller.guard.group,
+                 controller.exit.world_x, controller.relay.stage, controller.guard.group, controller.route_note,
                  tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("gauge_full"), p.get("open_panel"),
                         tuple((x["id"], x["count"]) for x in p["item_candidates"]))
                        for i, p in s["players"].items()),
@@ -121,6 +122,8 @@ class Record:
         if notes or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
+            if s.get("chapter") == 2:
+                row["xinye"] = self.xinye
             if self.review:
                 row["review"] = notes
                 row["drops"] = [{name: d.get(name) for name in ("kind", "item_id", "center_x", "lane_y")}
@@ -131,7 +134,8 @@ class Record:
     def finish(self, view, why, release):
         self.drain()
         stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
-                     review=self.with_review,
+                     controller="local_rules", opening_frames=min(self.frame, max(duo.CHECKS)),
+                     review=self.with_review, xinye=self.xinye,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
@@ -216,7 +220,7 @@ def _drive(g, view, record, limit=None):
     """A single owner advances the game. Audio never drives inputs or reads game state."""
     if g.frame != 0 or g.region != 0 or g.fps != 60:
         raise ValueError("需要全新大陆 204 实例，帧率 60")
-    pilot = live_duo.Controller()
+    pilot = live_duo.Controller(record.xinye)
     frames = opening()
     absent = 0
     opening_end = max(duo.CHECKS)
@@ -274,6 +278,8 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="全新本地目录，默认在用户配置目录下按时间建目录")
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
+    parser.add_argument("--xinye", choices=("armory", "roof"), default="armory",
+                        help="新野开场，armory 不点火进武器库，roof 连按 A 放火走屋顶")
     parser.add_argument("--review", action="store_true", help="写入 review.md，记录留气、冲撞和拾取，补充事件日志")
     parser.add_argument("--frames", type=int, help="最多运行多少帧，含开场")
     args = parser.parse_args(argv)
@@ -282,13 +288,14 @@ def main(argv=None):
     try:
         roms, exe, info = prepare(args)
         info["review"] = args.review
+        info["xinye"] = args.xinye
         if not args.start:
             print(json.dumps(info, ensure_ascii=False))
             return 0
         output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("实测目录请放在技能包之外")
-        with Record(output, review=args.review) as log, live_view.View(args.scale, sound=not args.mute) as view:
+        with Record(output, review=args.review, xinye=args.xinye) as log, live_view.View(args.scale, sound=not args.mute) as view:
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
             why = "运行错误"

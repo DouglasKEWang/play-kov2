@@ -27,6 +27,121 @@ def stack(p, code, count=1):
              panel_closed=True, selected_slot=1, hud_item_id=code, hud_item_count=count)
 
 
+class Xinye(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.s.update(chapter=2, chapter_signal=2, phase_byte=0, section_signal=0,
+                      boss=None, enemies=[], camera={"x": 0, "y": 33}, prompt="dialogue")
+        self.one, self.two = self.s["players"].values()
+        self.one.update(center_x=222, lane_y=153)
+        self.two.update(center_x=223, lane_y=163)
+        self.ai = live_duo.Controller()
+
+    def go(self, frame):
+        return self.ai.decide(frame, self.s, self.c, self.m)
+
+    def test_default_skips_fire_and_leaves_after_boxes(self):
+        self.assertEqual(self.go(0), (pgm.A, 0))
+        self.s["prompt"] = None
+        for f in range(1, 146):
+            self.assertEqual(self.go(f), (pgm.UP, pgm.UP))
+        self.s.update(phase_byte=6, chests=[dict(world_x=399, world_y=193),
+                                            dict(world_x=418, world_y=232)])
+        self.one.update(center_x=345, lane_y=160)
+        self.two.update(center_x=380, lane_y=199)
+        keys = [self.go(f) for f in range(146, 154)]
+        for stream in zip(*keys):
+            self.assertEqual(set(stream), {pgm.RIGHT, pgm.RIGHT | pgm.A})
+        self.s["chests"] = []
+        self.one["center_x"] = self.two["center_x"] = 225
+        self.assertEqual(self.go(154), (pgm.DOWN, pgm.DOWN))
+        self.s.update(phase_byte=0, prompt="dialogue")
+        self.go(155)
+        self.s["prompt"] = None
+        self.assertTrue(all(k & pgm.RIGHT for k in self.go(156)))
+
+    def test_roof_uses_both_attack_buttons_then_early_alley(self):
+        self.ai = live_duo.Controller("roof")
+        self.go(0)
+        self.s["prompt"] = None
+        for f in range(1, 337):
+            self.assertEqual(self.go(f), (pgm.A if (f-1) % 8 < 4 else 0,) * 2)
+        self.s["camera"]["x"] = 308
+        self.one["center_x"], self.two["center_x"] = 284, 355
+        self.assertEqual(self.go(337), (pgm.UP, pgm.LEFT))
+        self.s.update(phase_byte=4, transition="scene")
+        self.assertEqual(self.go(338), (0, 0))
+        with self.assertRaises(ValueError):
+            live_duo.Controller("unknown")
+
+    def test_opening_requires_observed_dialogue_and_valid_players(self):
+        self.s["prompt"] = None
+        self.assertTrue(all(k & pgm.RIGHT for k in self.go(1)))
+        self.s["prompt"] = "dialogue"
+        self.go(2)
+        self.c[37]["hp"] = 0
+        self.s["prompt"] = None
+        self.assertEqual(self.go(3), (pgm.UP, 0))
+        self.s["pause_combat"] = True
+        self.assertEqual(self.go(4), (0, 0))
+        self.s["pause_combat"] = False
+        self.assertTrue(self.go(6)[0] & pgm.RIGHT)
+
+    def test_fence_needs_matching_lane_and_ahead_and_no_enemy(self):
+        self.s.update(prompt=None, phase_byte=5, section_signal=2,
+                      sprites=[[210, 79, 128, 86, 8, 0, 0x78BF9C]])
+        self.two["lane_y"] = 195
+        self.assertEqual(self.go(0)[0], pgm.RIGHT | pgm.A)
+        self.assertEqual(self.ai.label, "攻击木栅栏 / 分线推进")
+        self.one["center_x"] = 301
+        self.assertFalse(self.go(1)[0] & pgm.A)
+        self.one["center_x"] = 222
+        self.s["enemies"] = [dict(center_x=198, lane_y=153, xywh=[150, 70, 96, 79],
+                                  shape=4821954, slot=6, is_boss=False)]
+        self.c[33] = dict(hp=21)
+        self.go(2)
+        self.assertNotIn("木栅栏", self.ai.label)
+        self.assertIn("对线", self.ai.label)
+
+    def test_zhao_yun_closes_the_gap_in_the_xinye_spear_wave(self):
+        self.s.update(prompt=None, section_signal=1)
+        self.one["center_x"], self.two["center_x"] = 135, 315
+        self.s["enemies"] = [
+            dict(center_x=433, lane_y=186, xywh=[385, 90, 96, 79],
+                 shape=4821954, slot=k, is_boss=False) for k in (1, 2, 3, 6)]
+        self.assertEqual(self.go(0)[1], pgm.LEFT)
+        self.assertIn("靠拢普通孔明", self.ai.label)
+        self.one["center_x"] = 215
+        self.assertTrue(self.go(1)[1] & pgm.RIGHT)
+        self.assertNotIn("靠拢普通孔明", self.ai.label)
+        self.one.update(center_x=135, hp_pixels=0)
+        self.assertTrue(self.go(2)[1] & pgm.RIGHT)
+        self.one["hp_pixels"] = 76
+        self.s["enemies"].pop()
+        self.assertTrue(self.go(3)[1] & pgm.RIGHT)
+
+    def test_try_attack_is_bounded_and_resets_after_movement(self):
+        self.s.update(prompt=None, phase_byte=5)
+        for f in range(60):
+            self.assertFalse(any(k & pgm.A for k in self.go(f)))
+        keys = [self.go(f) for f in range(60, 108)]
+        self.assertEqual(sum(bool(k & pgm.A) for row in keys for k in row), 48)
+        self.assertFalse(any(k & pgm.A for k in self.go(108)))
+        for f in range(109, 225):
+            self.s["camera"]["x"] += 1
+            self.assertFalse(any(k & pgm.A for k in self.go(f)))
+
+    def test_unseen_obstacle_fallback_ignores_screen_edge_and_boss(self):
+        self.s.update(prompt=None, phase_byte=5)
+        self.one["center_x"] = self.two["center_x"] = 415
+        for f in range(100):
+            self.assertFalse(any(k & pgm.A for k in self.go(f)))
+        self.s["boss"] = dict(name="曹仁", hp_pixels=220)
+        self.one["center_x"] = self.two["center_x"] = 222
+        for f in range(100, 200):
+            self.assertFalse(any(k & pgm.A for k in self.go(f)))
+
+
 class Control(unittest.TestCase):
     def setUp(self):
         self.s, self.c, self.m = pair()

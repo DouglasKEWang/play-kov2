@@ -38,6 +38,8 @@ class Review:
         self.previous = (0, 0)
         self.ground = False
         self.area = None
+        self.route_seen = {}
+        self.xinye_place = None
         self.water_action = None
         self.phase = None
         self.lit = set()
@@ -85,6 +87,18 @@ class Review:
             if area[0] == 1 and self.area is None:
                 notes.append("第一章两席留气，用普通攻击和方向 A 招式")
             self.area = area
+        if (area[0] == 2 and not s.get("transition")
+                and any(p.get("position_valid") for p in s["players"].values())):
+            place = {6: "武器库", 4: "屋顶", 5: "地面街道"}.get(area[1])
+            if place and place != self.xinye_place:
+                notes.append(f"已进入新野{place}")
+            self.xinye_place = place
+        if controller.route_note:
+            # Do not repeat a note every time a sprite flickers off and on.
+            last = self.route_seen.get(controller.route_note)
+            if last is None or f - last > 60:
+                notes.append(controller.route_note)
+            self.route_seen[controller.route_note] = f
         for i, values in enumerate(state):
             # The animated HUD may count down by one pixel for many frames after one hit.
             hp = controller.previous_hp.get(i + 1)
