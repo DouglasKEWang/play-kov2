@@ -1,0 +1,117 @@
+"""Optional receipts for actual resource changes, planned inputs and observed loot."""
+if __package__:
+    from .live_combo import LAST_BAR_FIGHTS
+    from .live_items import FIRE, WATER, quantity
+    from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
+else:
+    from live_combo import LAST_BAR_FIGHTS
+    from live_items import FIRE, WATER, quantity
+    from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
+
+
+def buttons(mask):
+    directions = ((UP, "↑"), (DOWN, "↓"), (LEFT, "←"), (RIGHT, "→"))
+    actions = ((A, "A"), (B, "B"), (C, "C"), (D, "D"))
+    return "+".join(name for bit, name in directions + actions if mask & bit) or "松开"
+
+
+def stores(player):
+    """Don't silently turn an unreadable inventory into a loss or a new pickup."""
+    if not player:
+        return None, None, None
+    gauge = player.get("gauge_full")
+    slots = len(player["item_candidates"]) + len(player.get("spent_seals", ()))
+    if player.get("inventory_slot_count") != slots:
+        return gauge, None, None
+    return gauge, quantity(player, WATER), quantity(player, FIRE)
+
+
+def pair_text(values):
+    return " / ".join("?" if v is None else str(v) for v in values)
+
+
+class Review:
+    def __init__(self, stream):
+        self.stream = stream
+        self.last = [[None] * 3 for _ in range(2)]
+        self.hp = [None, None]
+        self.previous = (0, 0)
+        self.ground = False
+        self.area = None
+        self.water_action = None
+        self.phase = None
+        self.lit = set()
+        self.stream.write("# 双打复盘\n\n"
+                          "按 1P 普通孔明、2P 血赵云排列。气量只列整格，? 代表未读到。"
+                          "观察帧之后才提交预定按键。耗气和拾取看后续实际变化。体力按画面血条读数。\n\n"
+                          "| 观察帧 | 事件 | 气 | 神龙古水 | 火焰弹 | 下帧按键 |\n"
+                          "|---|---|---|---|---|---|\n")
+
+    def observe(self, f, s, controller, keys):
+        notes = []
+        state = [stores(s["players"].get(i)) for i in (1, 2)]
+        boss = (s.get("boss") or {}).get("name")
+        area = (s.get("chapter"), s.get("phase_byte"), s.get("section_signal"), boss)
+        if area != self.area and area[0] and area[2] is not None:
+            notes.append(f"第{area[0]}章，区域 {area[1]}/{area[2]}" + (f"，{boss}" if boss else ""))
+            if area[0] == 1 and self.area is None:
+                notes.append("第一章两席留气，用普通攻击和方向 A 招式")
+            self.area = area
+        for i, values in enumerate(state):
+            player = s["players"].get(i+1) or {}
+            hp = player.get("hp_pixels")
+            if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
+                notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
+            self.hp[i] = hp
+            for col, (name, value) in enumerate(zip(("气", "神龙古水", "火焰弹"), values)):
+                if value is None:
+                    continue
+                prior = self.last[i][col]
+                if prior is not None and prior != value:
+                    notes.append(f"{i+1}P {name} {prior} → {value}")
+                self.last[i][col] = value
+            key = keys[i]
+            if key & B and not self.previous[i] & B:
+                if s.get("prompt"):
+                    notes.append(f"{i+1}P 计划投票，{s['prompt']}")
+                elif key & (LEFT | RIGHT | UP | DOWN):
+                    notes.append(f"{i+1}P 计划耗气，{controller.label}")
+            if key & D and not self.previous[i] & D:
+                notes.append(f"{i+1}P 计划使用道具，{controller.label}")
+            if key & C and not self.previous[i] & C and key & (LEFT | RIGHT):
+                notes.append(f"{i+1}P 尝试朝来敌格挡")
+        self.previous = keys
+        drops = [d for d in s.get("drops", ()) if d.get("item_id") == WATER]
+        if bool(drops) != self.ground:
+            notes.append("看见地面神龙古水" if drops else "地面神龙古水离开视野")
+            self.ground = bool(drops)
+        for site in s.get("fire_sites", ()):
+            point = site["point"]
+            if site["burning"] and point not in self.lit:
+                self.lit.add(point)
+                where = {"left": "左", "right": "右", "upper": "上", "lower": "下"}.get(point, point)
+                notes.append(f"{where}方火药起火，已见 {len(self.lit)} 处")
+        if controller.relay.stage != self.phase:
+            self.phase = controller.relay.stage
+            if self.phase:
+                notes.append(f"{boss}合击，{self.phase}")
+                if self.phase == "八阵图":
+                    notes.append("限时招降或终战，允许用最后一格气" if boss in LAST_BAR_FIGHTS
+                                 else "两席各保留最后一格气")
+        if controller.water.note != self.water_action:
+            self.water_action = controller.water.note
+            if self.water_action:
+                notes.append(self.water_action)
+        for i, (start, name, _, _, _) in controller.plans.items():
+            if f != start:
+                continue
+            if name == "落雷术":
+                notes.append("1P 新野密室清兵，有余气且宝箱仍在")
+            elif name == "格挡后试撞":
+                notes.append(f"{i}P 格挡后试撞夏侯惇")
+        if notes:
+            fields = [str(f), "。".join(notes), *(pair_text(v) for v in zip(*state)),
+                      pair_text(buttons(k) for k in keys)]
+            self.stream.write("| " + " | ".join(fields) + " |\n")
+            self.stream.flush()
+        return notes

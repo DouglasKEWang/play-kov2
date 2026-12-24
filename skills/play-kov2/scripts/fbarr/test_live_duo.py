@@ -194,6 +194,139 @@ class Control(unittest.TestCase):
         for f in range(32):
             self.assertFalse(self.go(f)[0] & pgm.A)
 
+    def crowd(self, bars, *, chest=False, boss=False):
+        e = self.s["enemies"][0]
+        self.s["enemies"] = [dict(e, slot=j, is_boss=boss and j == 1, center_x=421, lane_y=164)
+                             for j in (1, 2, 3)]
+        self.s["boss"] = self.s["boss"] if boss else None
+        if chest:
+            self.s.update(chapter=2, chapter_signal=2, phase_byte=8, chests=[{}])
+        self.m[28].update(mode=2, attack_group=0)
+        for p in self.p.values():
+            p["gauge_full"] = bars
+
+    def test_first_chapter_mobs_and_boss_crowd_always_keep_both_bars(self):
+        for boss in (False, True):
+            for bars in (1, 2, 5):
+                with self.subTest(boss=boss, bars=bars):
+                    self.setUp()
+                    self.crowd(bars, boss=boss)
+                    masks = [self.go(f) for f in range(36)]
+                    self.assertFalse(any(k & pgm.B for row in masks for k in row))
+                    self.assertIn(pgm.RIGHT | pgm.A, [k[0] for k in masks])
+
+    def test_spare_bar_only_in_new_room_with_chests_and_three_mobs(self):
+        self.crowd(2, chest=True)
+        self.assertEqual([self.go(f)[0] for f in range(12)],
+                         [0]*4 + [pgm.LEFT]*4 + [pgm.RIGHT | pgm.B]*4)
+        for bars in (1, 0, None, 6, True, "2"):
+            self.assertFalse(live_combo.can_spend(dict(gauge_full=bars)))
+
+    def test_recheck_before_lightning(self):
+        for change in ("last", "missing", "boss", "chest", "crowd"):
+            with self.subTest(change=change):
+                self.setUp()
+                self.crowd(2, chest=True)
+                for f in range(8):
+                    self.go(f)
+                self.assertEqual(self.ai.plans[1][1], "落雷术")
+                if change == "last":
+                    self.p[1]["gauge_full"] = 1
+                if change == "missing":
+                    self.p[1]["gauge_full"] = None
+                if change == "boss":
+                    self.s["enemies"][2]["is_boss"] = True
+                if change == "chest":
+                    self.s["chests"] = []
+                if change == "crowd":
+                    self.s["enemies"].pop()
+                self.assertFalse(any(self.go(f)[0] & pgm.B for f in range(8, 13)))
+
+
+class Bottle(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = pair()
+        self.p = self.s["players"]
+        self.m[28].update(mode=1, world_x=2040, world_y=186, attack_group=0)
+        self.bottle = dict(kind="inventory", item_id=live_items.WATER, center_x=306, lane_y=165)
+        self.ai = live_duo.Controller()
+        self.water = self.ai.water
+
+    def poll(self, f, avoid=None):
+        return self.water.poll(f, self.s, self.p, self.c, self.m, avoid)
+
+    def ready(self):
+        self.assertIsNotNone(self.poll(10))
+        self.m[28].update(mode=3, attack_group=6)
+        self.assertEqual(self.poll(11), (pgm.UP, 0))
+        self.m[28].update(mode=2, attack_group=0)
+
+    def test_charge_pickup_and_actual_receipt_are_separate(self):
+        self.ready()
+        masks = [self.poll(f) for f in range(12, 23)]
+        self.assertEqual([k[1] for k in masks], [pgm.RIGHT]*2 + [0]*2 + [pgm.RIGHT]*4
+                         + [pgm.RIGHT | pgm.A]*2 + [0])
+        self.assertFalse(any(k[0] for k in masks))
+        self.s["drops"] = [self.bottle]
+        self.assertEqual(self.poll(23), (0, pgm.A))
+        self.assertFalse(self.water.done)
+        stack(self.p[2], live_items.WATER)
+        self.assertIsNone(self.poll(24))
+        self.assertTrue(self.water.done)
+
+    def test_left_charge_and_interrupts(self):
+        self.ready()
+        self.m[28]["world_x"] = 1774
+        self.assertEqual(self.poll(12), (0, pgm.LEFT))
+        self.assertIsNone(self.poll(13, {1: pgm.UP}))
+        self.assertIsNone(self.water.charge)
+        self.assertEqual(self.poll(14), (0, pgm.LEFT))
+        self.m[28]["mode"] = 3
+        self.assertIsNone(self.poll(15))
+        self.assertIsNone(self.water.charge)
+
+    def test_last_moment_lane_change_cancels_attack(self):
+        self.ready()
+        for f in range(12, 20):
+            self.poll(f)
+        self.m[28]["world_y"] += 25
+        self.assertIsNone(self.poll(20))
+        self.assertIsNone(self.water.charge)
+
+    def test_entrance_required_and_bombs_first(self):
+        self.s["drops"] = [dict(self.bottle, item_id=live_items.FIRE)]
+        self.assertIsNone(self.poll(0))
+        self.s["drops"] = []
+        self.m[28]["mode"] = 2
+        self.assertIsNone(self.poll(1))
+        self.m[28]["mode"] = 1
+        self.p[2].update(inventory_slot_count=None)
+        self.assertIsNone(self.poll(2))
+        self.p[2].update(inventory_slot_count=0)
+        self.s["camera"] = None
+        self.assertIsNone(self.poll(3))
+
+    def test_no_endless_alignment_or_pickup(self):
+        self.ready()
+        self.assertIsNone(self.poll(490))
+        self.assertTrue(self.water.done)
+        self.water = live_duo.FirstBottle()
+        self.s["drops"] = [self.bottle]
+        self.assertEqual(self.poll(20), (0, pgm.A))
+        self.assertIsNone(self.poll(170))
+        self.assertTrue(self.water.done)
+
+    def test_no_charge_into_hurt_or_missing_partner(self):
+        self.ai.decide(10, self.s, self.c, self.m)
+        self.m[28].update(mode=2, attack_group=0)
+        self.assertEqual(self.ai.decide(11, self.s, self.c, self.m), (0, pgm.RIGHT))
+        self.c[36]["hp"] -= 1
+        self.ai.decide(12, self.s, self.c, self.m)
+        self.assertIsNone(self.ai.water.charge)
+        del self.m[37]
+        self.ai.decide(13, self.s, self.c, self.m)
+        self.assertIsNone(self.ai.water.charge)
+
 
 class Items(unittest.TestCase):
     def setUp(self):
@@ -287,12 +420,30 @@ class Relay(unittest.TestCase):
         return self.relay.poll(f, self.s, self.p, self.e, True)
 
     def test_reject_unknown_immune_and_halberd(self):
-        for name in ("真吕布", "左慈", "大象", "司马懿", "未确认"):
+        for name in ("夏侯惇", "真吕布", "左慈", "大象", "司马懿", "未确认"):
             self.s["boss"]["name"] = name
             self.assertIsNone(self.poll(2))
         self.s["boss"]["name"] = "孙权"
         self.p[2]["weapon_id_hint"] = "0x025C"
         self.assertIsNone(self.poll(4))
+
+    def test_each_seat_keeps_a_bar_before_timed_fight(self):
+        self.s["boss"]["name"] = "牛金"
+        for i in (1, 2):
+            self.p[i]["gauge_full"], self.p[3-i]["gauge_full"] = 1, 2
+            self.assertIsNone(self.poll(1))
+        self.p[2]["gauge_full"] = 2
+        self.assertEqual(self.poll(2), (pgm.UP, 0))
+        self.p[2]["gauge_full"] = 1
+        self.assertIsNone(self.poll(6))
+
+    def test_final_fight_rechecks_ally_before_phoenix(self):
+        self.lifted()
+        self.e["center_x"] += 15
+        self.assertEqual(self.poll(130), (0, pgm.DOWN))
+        self.p[2]["gauge_full"] = None
+        self.assertIsNone(self.poll(134))
+        self.assertIsNone(self.relay.stage)
 
     def test_no_resource_or_bad_line(self):
         self.p[1]["gauge_full"] = 0

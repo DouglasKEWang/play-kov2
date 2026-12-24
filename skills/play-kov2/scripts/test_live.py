@@ -270,12 +270,12 @@ class Live(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.out = Path(d.name) / "实测"
 
-    def drive(self, cap=7, *, expected=crc32(b"rgb"), issue=""):
+    def drive(self, cap=7, *, expected=crc32(b"rgb"), issue="", review=False):
         with patch.object(duo, "CHECKS", {2: (expected, "opening")}), \
              patch.object(duo, "STEPS", [(1, "coin", "coin"), (1,)]), \
              patch.object(live.coach, "stop_reason", return_value=issue), \
              patch.object(live.kov2_state, "read_ram", return_value=self.g.s), \
-             live.Record(self.out) as rec:
+             live.Record(self.out, review=review) as rec:
             reason = "error"
             try:
                 reason = live.run(self.g, self.view, rec, cap)
@@ -304,6 +304,60 @@ class Live(unittest.TestCase):
         state = json.loads((self.out / "events.jsonl").read_text("utf8").splitlines()[0])
         self.assertEqual(state["frame"], 2)
         self.assertEqual(state["next_input"], list(reconstructed[2]))
+        self.assertNotIn("review", state)
+        self.assertFalse(result["review"])
+        self.assertFalse((self.out / "review.md").exists())
+
+    def test_review_is_opt_in_and_does_not_change_controls(self):
+        self.drive()
+        expected = (self.out / "inputs.csv").read_bytes()
+        self.out = self.out.parent / "复盘"
+        self.view, self.g = FakeView(), FakeGame()
+        self.assertTrue(self.drive(review=True)["review"])
+        self.assertEqual((self.out / "inputs.csv").read_bytes(), expected)
+        first = json.loads((self.out / "events.jsonl").read_text("utf8").splitlines()[0])
+        self.assertEqual(first["drops"], [])
+        self.assertTrue(first["review"])
+        self.assertIn("两席留气", (self.out / "review.md").read_text("utf8"))
+
+    def test_events_include_short_unusual_inputs_and_gauge_change_without_review(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        with live.Record(self.out) as rec:
+            rec.decision(31, s, ai, (0, 0), 0)
+            rec.decision(32, s, ai, (pgm.RIGHT | pgm.B, 0), 0)
+            rec.decision(33, s, ai, (0, pgm.D), 0)
+            s["players"][1]["gauge_full"] = 1
+            rec.decision(34, s, ai, (0, 0), 0)
+            rec.decision(35, s, ai, (0, 0), 0)
+        data = [json.loads(x) for x in (self.out / "events.jsonl").read_text("utf8").splitlines()]
+        self.assertEqual([x["frame"] for x in data], [31, 32, 33, 34])
+
+    def test_review_separates_plan_cost_drop_and_pickup(self):
+        out = io.StringIO()
+        review = live.live_review.Review(out)
+        ai, s = live.live_duo.Controller(), self.g.s
+        p, q = s["players"].values()
+        p.update(gauge_full=1, inventory_slot_count=0)
+        q.update(inventory_slot_count=0)
+        ai.label = "落雷术 / 大鹏展翅"
+        keys = (pgm.RIGHT | pgm.B, pgm.UP | pgm.A)
+        first = review.observe(11, s, ai, keys)
+        self.assertIn("1P 计划耗气", " ".join(first))
+        self.assertNotIn("2P 计划耗气", " ".join(first))
+        self.assertFalse(review.observe(12, s, ai, keys))
+        p.update(gauge_full=0)
+        s["drops"] = [dict(item_id="0x021B")]
+        change = review.observe(13, s, ai, (0, 0))
+        self.assertIn("1P 气 1 → 0", change)
+        self.assertIn("看见地面神龙古水", change)
+        s["drops"] = []
+        q.update(inventory_slot_count=1)
+        self.assertEqual(review.observe(14, s, ai, (0, 0)), ["地面神龙古水离开视野"])
+        q.update(item_candidates=[dict(id="0x021B", count=1)])
+        self.assertEqual(review.observe(15, s, ai, (0, 0)), ["2P 神龙古水 0 → 1"])
+        s["prompt"] = "surrender"
+        self.assertEqual(review.observe(16, s, ai, (0, pgm.B)), ["2P 计划投票，surrender"])
+        self.assertEqual(out.getvalue().count("计划耗气"), 1)
 
     def test_buffer_flushes_final_frames(self):
         self.view = QueueView(self.g, limit=100)
@@ -378,10 +432,11 @@ class Live(unittest.TestCase):
              patch.object(live_view, "media_modules", return_value=(SimpleNamespace(version=version), None)), \
              patch.object(pgm, "PGM", side_effect=AssertionError), \
              patch.object(live_view, "View", side_effect=AssertionError):
-            for args in ([], ["--check", "--output", str(self.out)]):
+            for args in ([], ["--check", "--output", str(self.out), "--review"]):
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(live.main(args), 0)
                 self.assertFalse(json.loads(output.getvalue())["started"])
+                self.assertEqual(json.loads(output.getvalue())["review"], "--review" in args)
         self.assertFalse(self.out.exists())
 
 

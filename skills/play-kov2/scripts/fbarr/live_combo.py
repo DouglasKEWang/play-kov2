@@ -34,9 +34,19 @@ def spear(p):
                                                for v in p["item_candidates"]))
 
 
+LAST_BAR_FIGHTS = {"徐晃", "孙权", "曹操"}
+
+
+def can_spend(player, boss=None):
+    """A timed recruitment or a final fight can use the last bar of this seat."""
+    reserve = 0 if boss in LAST_BAR_FIGHTS else 1
+    bars = player.get("gauge_full")
+    return type(bars) is int and reserve < bars <= 5
+
+
 class Relay:
     # A positive list avoids assuming every boss can be lifted.
-    candidates = {"夏侯惇", "曹仁", "牛金", "徐晃", "孙权", "曹操", "沙摩柯", "黄盖"}
+    candidates = {"曹仁", "牛金", "徐晃", "孙权", "曹操", "沙摩柯", "黄盖"}
 
     def __init__(self):
         self.stage = None
@@ -57,7 +67,7 @@ class Relay:
         one, two = pair[1], pair[2]
         if not self.stage:
             if (not allow_start or name not in self.candidates or f < self.retry
-                    or not all((p.get("gauge_full") or 0) > 0 for p in pair.values())
+                    or not all(can_spend(p, name) for p in pair.values())
                     or not spear(two) or not on_line(one, e, 84) or not on_line(two, e, 140)
                     or not 60 < e["center_x"] < 388 or s["effects"].get("bagua")):
                 return None
@@ -66,6 +76,9 @@ class Relay:
         side = toward(one, e)
         if self.stage == "八阵图":
             age = f - self.start
+            if age == 4 and (not all(can_spend(p, name) for p in pair.values()) or not spear(two)):
+                self.cancel()
+                return None
             if age < 8:
                 return (UP if age < 4 else DOWN | B, 0)
             if not s["effects"].get("bagua"):
@@ -94,11 +107,14 @@ class Relay:
                 return 0, toward(two, e)
             if age < 10 or not moved or not lifted(e):
                 return 0, 0
-            if not (two.get("gauge_full") or 0) or not spear(two):
+            if not can_spend(two, name) or not spear(two):
                 self.cancel()
                 return None
             self.stage, self.launch, self.until = "子龙朱雀", f, f + 108
         age = f - self.launch
+        if age == 4 and (not can_spend(two, name) or not spear(two)):
+            self.cancel()
+            return None
         if age < 8:
             return 0, DOWN if age < 4 else UP | B
         hits = any(h["value"] >= 2 for h in s.get("hit_labels", ()))

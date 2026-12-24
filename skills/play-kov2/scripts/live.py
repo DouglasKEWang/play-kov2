@@ -14,11 +14,11 @@ from zlib import crc32
 
 if __package__:
     from . import play, update
-    from .fbarr import coach, duo, kov2_state, live_duo, live_view, pgm
+    from .fbarr import coach, duo, kov2_state, live_duo, live_review, live_view, pgm
 else:
     import play
     import update
-    from fbarr import coach, duo, kov2_state, live_duo, live_view, pgm
+    from fbarr import coach, duo, kov2_state, live_duo, live_review, live_view, pgm
 
 
 def opening():
@@ -55,9 +55,11 @@ def sample(f, s, controller, keys):
 class Record:
     """Append-only local control log. No frame dumps, ROM data or network calls."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, review=False):
         self.path = Path(path).resolve()
         self.stack = ExitStack()
+        self.with_review = review
+        self.review = None
         self.keys = self.last_event = None
         self.count = self.frame = self.decisions = self.slow = 0
         self.longest = 0
@@ -71,6 +73,8 @@ class Record:
             self.inputs.write("frame,frames,p1,p2\n")
             self.checks = writer("checks.csv")
             self.events = writer("events.jsonl")
+            if self.with_review:
+                self.review = live_review.Review(writer("review.md"))
         except BaseException:
             self.stack.close()
             raise
@@ -103,23 +107,29 @@ class Record:
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
+        notes = self.review.observe(f, s, controller, keys) if self.review else None
         event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
                  s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
                  controller.exit.world_x, controller.relay.stage, controller.guard.group,
-                 tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("open_panel"),
+                 tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("gauge_full"), p.get("open_panel"),
                         tuple((x["id"], x["count"]) for x in p["item_candidates"]))
                        for i, p in s["players"].items()),
                  tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
                  (s.get("dam") or {}).get("stage"))
-        if event != self.last_event or f % 30 == 0 or any(k & pgm.D for k in keys):
+        if notes or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
+            if self.review:
+                row["review"] = notes
+                row["drops"] = [{name: d.get(name) for name in ("kind", "item_id", "center_x", "lane_y")}
+                                for d in s.get("drops", ())]
             self.events.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
             self.events.flush()
 
     def finish(self, view, why, release):
         self.drain()
         stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
+                     review=self.with_review,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
@@ -262,19 +272,21 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="全新本地目录，默认在用户配置目录下按时间建目录")
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
+    parser.add_argument("--review", action="store_true", help="写入 review.md，记录留气、冲撞和拾取，补充事件日志")
     parser.add_argument("--frames", type=int, help="最多运行多少帧，含开场")
     args = parser.parse_args(argv)
     if args.frames is not None and args.frames <= 0:
         parser.error("--frames 需要正整数")
     try:
         roms, exe, info = prepare(args)
+        info["review"] = args.review
         if not args.start:
             print(json.dumps(info, ensure_ascii=False))
             return 0
         output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("实测目录请放在技能包之外")
-        with Record(output) as log, live_view.View(args.scale, sound=not args.mute) as view:
+        with Record(output, review=args.review) as log, live_view.View(args.scale, sound=not args.mute) as view:
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
             why = "运行错误"

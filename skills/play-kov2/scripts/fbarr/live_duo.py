@@ -1,12 +1,14 @@
 """Local China 204 N duo controller. Every decision consumes only the current observation."""
 if __package__:
     from . import live_items as items
-    from .live_combo import Relay, motion_a, on_line, toward
+    from .live_combo import Relay, can_spend, motion_a, on_line, toward
+    from .live_water import FirstBottle
     from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from .reactions import Defense, StreetExit, face_left, inward, ready
 else:
     import live_items as items
-    from live_combo import Relay, motion_a, on_line, toward
+    from live_combo import Relay, can_spend, motion_a, on_line, toward
+    from live_water import FirstBottle
     from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from reactions import Defense, StreetExit, face_left, inward, ready
 
@@ -45,12 +47,19 @@ def active_gate(s):
             and bool(s.get("dam")) and s["dam"]["stage"] < 3)
 
 
+def clear_chest_room(s, p, targets):
+    return (s.get("chapter") == 2 and s.get("phase_byte") == 8
+            and s.get("chests") and not s.get("boss") and not s.get("second_boss")
+            and len(targets) >= 3 and not any(e["is_boss"] for e in targets) and can_spend(p))
+
+
 class Controller:
     """Defense may preempt either seat between any two steps of a move."""
 
     def __init__(self):
         self.guard, self.exit = Defense(), StreetExit()
         self.powder, self.relay = items.Powder(), Relay()
+        self.water = FirstBottle()
         self.plans = {}
         self.guarded = {}
         self.previous_hp = {}
@@ -65,6 +74,7 @@ class Controller:
         self.plans.clear()
         self.guarded.clear()
         self.relay.cancel()
+        self.water.cancel()
 
     def _start(self, f, i, action, keys, target, hold=0, *, beat=4):
         self.plans[i] = (f, action, keys, target, beat)
@@ -104,7 +114,7 @@ class Controller:
                 self.guarded.clear()
                 return
 
-    def _attack(self, f, s, p, i, e, many):
+    def _attack(self, f, s, p, i, e, targets):
         side = toward(p, e)
         dx = e["center_x"] - p["center_x"]
         front = abs(dx) < 13 or face_left(s, p) == (dx < 0)
@@ -112,14 +122,15 @@ class Controller:
         walk = items.go(p, e["center_x"], e["lane_y"], distance - 12, 9)
         if not front:
             walk |= side
-        if (i == 1 and many and not e["is_boss"] and (p.get("gauge_full") or 0)
+        # Spend a spare bar only for the Xinye chest room, never in a boss crowd.
+        if (i == 1 and clear_chest_room(s, p, targets)
                 and f >= self.next_special[i] and f >= self.next_move[i]):
             self.next_special[i] = f + 165
             return self._start(f, i, "落雷术", (0, LEFT, RIGHT | B, 0, 0), e["slot"], 50)
         if not front or not on_line(p, e, distance + 7):
             return walk, "对线"
-        if f >= self.next_move[i] and (e["is_boss"] or many):
-            return self._start(f, i, "下前攻击" if i == 1 else "大鹏展翅",
+        if f >= self.next_move[i] and (e["is_boss"] or len(targets) >= 3):
+            return self._start(f, i, "迎风掸尘" if i == 1 else "大鹏展翅",
                                (*motion_a(i, side), 0, 0), e["slot"], 58)
         return walk | (A if (f // 4 + i) % 2 else 0), "普通攻击"
 
@@ -186,6 +197,8 @@ class Controller:
                     present = active_gate(s) if slot == "gate" else any(e["slot"] == slot for e in targets)
                     if action == "格挡后试撞" and (self.guard.group or not boss or boss["slot"] != slot):
                         present = False
+                    if action == "落雷术" and idx == 2 and not clear_chest_room(s, p, targets):
+                        present = False
                     if idx < len(plan) and present and active_gate(s) == (slot == "gate"):
                         keys[i-1] = plan[idx]
                         labels.append(action)
@@ -200,7 +213,7 @@ class Controller:
                                 + 60 * (e["xywh"][3] < 28), e["slot"])
                     e = min(targets, key=cost)
                     taken.add(e["slot"])
-                    key, label = self._attack(f, s, p, i, e, len(targets) >= 3)
+                    key, label = self._attack(f, s, p, i, e, targets)
                 else:
                     key, label = self._advance(f, s, p, i)
             keys[i-1] = key
@@ -214,6 +227,7 @@ class Controller:
         if gap or self.room != room:
             self._release()
             self.powder = items.Powder()
+            self.water = FirstBottle()
             self.guard.reset()
             self.room = room
             self.travel = None
@@ -260,6 +274,13 @@ class Controller:
             return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
         self._counter(f, s, combat, motion, pair)
+        counter = any(plan[1] == "格挡后试撞" for plan in self.plans.values())
+        opening = self.water.poll(f, s, pair, combat, motion, self.reaction or counter)
+        if opening is not None:
+            self.plans.clear()
+            self.guarded.clear()
+            self.label = self.water.note
+            return opening
         targets = foes(s, combat)
         position = ((s.get("camera") or {}).get("x"), bool(targets), bool(s["drops"]))
         if position != self.travel:
