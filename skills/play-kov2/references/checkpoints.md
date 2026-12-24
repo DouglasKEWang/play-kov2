@@ -54,3 +54,52 @@ with pgm.PGM(roms, exe=exe) as game:
 **边界。** 当前覆盖 Windows、中国版 204、双人实时输入记录，最多 360000 帧。采集过程核对从 F1856 开始的画面校验点。恢复时先重放原局的八帧以稳定调色板，核对目标帧的画面、章节、场景、人物与背包，验证时再按原操作前进最多 45 帧。日志不足 45 帧就核对到末帧。遇到版本、校验值或背包不符就停止，保留失败记录，改用原始日志另建新目录。
 
 `.kovsave` 用 Windows 用户数据保护机制封装，绑定保存时的前端可执行文件。只在原本机用户下使用。不要把游戏、BIOS、快照、截图或个人日志上传到仓库，也不要加载别人提供的存档。技能更新不会替换这些本地资料。
+
+## 直接从教学记录准备场景
+
+普通孔明和血赵云的教学路线已有完整按键与画面检查点。用 [lesson_checkpoints.py](../scripts/lesson_checkpoints.py) 按原输入在自己电脑上重建。先运行 `--list` 查看名称与帧号，不需要启动游戏。生成目录时会用本机游戏从开机开始复现，可能需要几分钟。每条路线会再开一个进程逐个复验。自己另开的实时对局用上一节的 `--capture`。
+
+```powershell
+& $py -B scripts/lesson_checkpoints.py twin --list
+& $py -B scripts/lesson_checkpoints.py twin "$root/twin" --exe "$exe"
+& $py -B scripts/lesson_checkpoints.py win214 "$root/win214" --main "$root/twin" --exe "$exe"
+& $py -B scripts/lesson_checkpoints.py duel "$root/duel" --main "$root/twin" --exe "$exe"
+& $py -B scripts/lesson_checkpoints.py wuend "$root/wuend" --main "$root/twin" --exe "$exe"
+```
+
+`$root` 为仓库之外的本机练习目录。上例先建主线，再从同一个选择点改走各自的历史路线。省略 `--main` 时各自从头开始。加 `--main` 会核对分路前的原始按键和画面，复用共同前段，单独保存分路点及其后场景。已有目录不会覆盖。分路前的场景回主线找。
+
+| 记录 | 采用上面命令后可选的范围 | 适合重测 |
+|---|---|---|
+| `twin` | F1856～195438 | 博望坡、白河、下井、张郃、牛金、徐晃、许褚、普通吕布与终战。例 F53780 等血赵云下井再让普通孔明捡阿斗 |
+| `win214` | F96527～101241 | 徐晃战 95 连处调整时机，214 连后收将，到第五章分路截止 |
+| `duel` | F100959～171866 | 改走江陵道，F157489 观察左慈，F159239 确认真吕布入场 |
+| `wuend` | F74252～176048 | 吴船与城后路线，军令状补将、孙权和曹操终战 |
+
+这四组是**历史教学复现**。即使另试按键取得更高分，也要单列分支结果。未包含的其他结局、其他阵容与多人玩法需要各自的记录。
+
+## 在两帧之间重试
+
+默认指定的必须是清单中的快照。加 `--seek` 时，先验证最近的前一个快照，再按原输入推进到所选帧，可以比较同一动作早一帧、晚一帧的区别。目标须在首个快照与记录末帧之间。Python 中对应 `checkpoints.seek(game, folder, frame)`。
+
+```powershell
+& $py -B scripts/checkpoints.py "$root/twin" --exe "$exe" --show 53779 --seek --frames 150
+& $py -B scripts/checkpoints.py "$root/twin" --exe "$exe" --branch 53780 --step "4 a -" --step "21 - -"
+& $py -B scripts/checkpoints.py "$root/twin" --exe "$exe" --branch 53780 --step "25 - -"
+```
+
+**阿斗对照。** 从 F53780 起，血赵云已经下井。普通孔明按 A 四帧后松开 21 帧，F53805 得分从 2,391,600 增至 2,991,600。同样 25 帧都松手时得分不变。两条命令分别恢复原快照，后一条不接在前一条的结尾。
+
+**徐晃对照。** `win214` 的 F96527 已读到 95 连，画面仍显示 94 连。F96959 已读到 214 连，画面仍显示 213 连。预览 F96960 能看到 214 连。这两处画面恰好慢一帧，不把一帧当成所有招式和血条的固定延迟。
+
+## 做一个可搜索的本地目录
+
+把已验证的场景目录交给 [scene_index.py](../scripts/scene_index.py)。`--set` 可以写多次。输出为一个新的 HTML 文件，在本机浏览器里打开即可按路线、章节、道具和帧号查找。可预览原图、核对库存并复制 PowerShell 回放或分支命令。页面只显示选定快照的画面与状态，输入中间帧只改变复测起点。
+
+```powershell
+& $py -B scripts/scene_index.py "$root/场景复测.html" --exe "$exe" --set "魏线主线=$root/twin" --set "徐晃214连=$root/win214" --set "真吕布=$root/duel" --set "吴线城后=$root/wuend"
+```
+
+选中场景后可以收藏当前网址。例如上例的 `#2-F96960` 代表第二组里的 F96960。再次打开时会定位到该快照。手动输入的中间帧和临时试招不随书签保存。
+
+只加入已经生成的目录。若没有配置游戏路径，建页时也给出 `--roms "$roms"`。页面中有本机路径，图片仍从各自目录读取。请勿发布生成的页面或快照。路径改变时重新生成页面，保持各组顺序以沿用书签。

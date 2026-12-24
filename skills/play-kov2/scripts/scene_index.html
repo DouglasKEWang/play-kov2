@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src 'self' file:;script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>群雄争霸 · 场景复测</title>
+<style>
+:root{color-scheme:dark;--ink:#11192a;--panel:#19253b;--line:#354460;--paper:#f7f5eb;--dim:#b1c2da;--jade:#79e3ce;--gold:#ffcb73;--seal:#c93f26}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--paper);font:15px/1.55 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--ink);border-radius:4px;padding:.51em .72em;min-width:0}button,select{cursor:pointer}button:hover,select:hover{border-color:var(--gold)}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--jade);outline-offset:2px}button:active{translate:0 1px}button{font-weight:600}strong,h1,h2,p{margin:0}small,.dim{color:var(--dim);font-size:13px}a{color:var(--jade);text-decoration:none}a:hover{text-decoration:underline}
+header{height:75px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 clamp(18px,3vw,56px)}
+.stamp{background:var(--seal);box-shadow:inset 0 0 0 3px var(--seal),inset 0 0 0 4px #fbd9b6;color:#fff7dc;font:700 28px/42px STKaiti,KaiTi,serif;width:42px;text-align:center;transform:rotate(-5deg)}
+h1{font:700 30px/1.3 STKaiti,KaiTi,serif;letter-spacing:.04em}header>b{color:var(--dim);font-size:16px;font-weight:400;border-left:1px solid #54627b;padding-left:16px}header>small{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(300px,31%) minmax(0,1fr);height:calc(100dvh - 75px);max-width:1800px;margin:auto}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.filters{padding:20px 20px 12px;display:grid;gap:10px}#q{width:100%;font-size:16px}input::placeholder{color:#94a6c4}#result{display:flex;justify-content:space-between;margin:1px 0 0}.filters>div{display:flex;gap:8px}#route{flex:1}#chapter{max-width:38%}#reset{padding:0 4px;color:var(--jade);border:0;background:none;font-size:13px;font-weight:400}
+#list{overflow:auto;padding:3px 10px 18px;scrollbar-color:#526789 var(--panel);scrollbar-width:thin;overscroll-behavior:contain}
+.entry{display:block;text-align:left;width:100%;padding:11px 12px 12px;font-weight:400;background:none;border:none;border-left:3px solid transparent;border-bottom:1px solid #2b3951;border-radius:0;overflow-wrap:anywhere}.entry:hover{background:#253550;border-left-color:var(--dim);border-bottom-color:transparent}.entry[aria-current=true]{background:#30405a;border-left-color:var(--gold);color:var(--gold);font-weight:600}.entry small{display:flex;justify-content:space-between;gap:6px;margin-bottom:3px;font-weight:400}.entry span:last-child{flex-shrink:0}.entry[aria-current=true] small{color:var(--paper)}
+#detail{overflow:auto;scrollbar-color:#526789 var(--ink);scrollbar-width:thin}.inside{max-width:1010px;margin:auto;padding:clamp(18px,2.3vw,42px);display:grid;gap:16px}.focus{display:flex;justify-content:space-between;align-items:center;gap:12px}#where{font-size:14px;color:var(--gold);margin-bottom:3px}h2{font-size:clamp(20px,1.85vw,29px);line-height:1.4;overflow-wrap:anywhere}.arrows{display:flex;gap:6px}.arrows button{font-size:20px;line-height:1;padding:8px 12px}
+#picture{display:block;background:black;line-height:0;box-shadow:0 0 0 1px #47516a;margin:1px 0}img{width:100%;aspect-ratio:2/1;object-fit:contain;image-rendering:pixelated}
+#team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article{padding-left:12px;border-left:3px solid var(--gold);display:grid;gap:5px;align-content:start}article+article{border-color:var(--jade)}article strong{color:var(--gold)}article+article strong{color:var(--jade)}article .status{display:flex;align-items:baseline;gap:6px 13px;flex-wrap:wrap}article p{overflow-wrap:anywhere;font-size:14px;color:var(--dim)}
+.controls{border-top:1px solid var(--line);padding-top:15px;display:flex;align-items:end;flex-wrap:wrap;gap:12px}label{color:var(--dim);font-size:13px}label input,label select{display:block;color:var(--paper);margin-top:4px;font-size:15px}input[type=number]{width:124px}.primary{background:var(--gold);color:#222032;padding:.55em 1.25em;border-color:var(--gold)}.primary:hover{background:#ffda99}#example{resize:vertical;width:100%;display:block;margin:6px 0 10px}details{padding:0 0 8px}summary{cursor:pointer;font-size:14px;color:var(--jade);margin-bottom:8px}#msg{color:var(--jade);font-size:14px;min-height:22px}#fallback{width:100%;font-size:14px}#empty{margin:30px;line-height:1.8;color:var(--dim)}[hidden]{display:none!important}
+@media(min-width:901px) and (max-height:850px){header{height:59px}.stamp{font-size:24px;width:37px;line-height:37px}main{height:calc(100dvh - 59px)}.inside{padding:15px 24px;max-width:min(100%,calc(2 * (100dvh - 400px) + 120px));min-width:min(100%,665px);gap:12px}article p{font-size:13px}}
+@media(max-width:900px){header{height:62px;padding:0 16px;gap:9px}h1{font-size:24px}header>b{padding-left:10px;font-size:14px}header>small{display:none}.stamp{font-size:23px;line-height:36px;width:36px}main{height:auto;grid-template-columns:1fr}aside{border:0;border-bottom:1px solid var(--line)}.filters{padding:12px 14px 6px;gap:7px}.filters select{font-size:14px}#list{height:158px;padding-bottom:2px}.entry{padding:6px 10px}.inside{padding:15px;gap:12px}.arrows button{font-size:17px;padding:8px}#team{gap:10px}article{padding-left:8px}article .status{font-size:14px;gap:4px 9px}article p{font-size:13px}.controls{gap:8px;align-items:end}input[type=number]{width:100px}.primary{padding:.55em .8em}}
+</style>
+</head>
+<body>
+<header><span aria-hidden="true" class="stamp">战</span><h1>群雄争霸</h1><b>场景复测</b><small id="totals"></small></header>
+<main>
+<aside aria-label="场景目录">
+  <div class="filters">
+    <input id="q" type="search" aria-label="搜索场景" placeholder="搜索首领、道具、操作或帧号">
+    <div><select id="route" aria-label="路线"><option value="">全部路线</option></select><select id="chapter" aria-label="章节"><option value="">全部章节</option></select></div>
+    <div id="result"><small id="count"></small><button id="reset">清空筛选</button></div>
+  </div>
+  <nav id="list" aria-label="匹配的快照"></nav>
+</aside>
+<section id="detail" aria-label="场景详情">
+  <p id="empty" hidden>找不到匹配的场景。试试缩短关键词，或清空筛选。</p>
+  <div class="inside" hidden>
+    <div class="focus"><div><p id="where"></p><h2 id="title"></h2></div><div class="arrows"><button id="prev" aria-label="上一个场景">←</button><button id="next" aria-label="下一个场景">→</button></div></div>
+    <a id="picture" target="_blank" rel="noopener" title="查看原图"><img id="screen" alt=""></a>
+    <div id="team"></div>
+    <div class="controls">
+      <label>从哪一帧开始<input id="start" type="number" required></label>
+      <label>回放时长<select id="seconds"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></label>
+      <button id="copy" class="primary">复制回放命令</button>
+      <button id="frame">回到快照帧</button>
+    </div>
+    <div><p id="msg" role="status" aria-live="polite"></p><textarea id="fallback" aria-label="手动复制命令" hidden readonly></textarea></div>
+    <details><summary>从这一帧换按键复测</summary>
+    <label>每行依次填写帧数、1P 和 2P 按键。用 + 同按，用 - 松开。<textarea id="example" spellcheck="false" rows="3">3 b -
+39 - -</textarea></label>
+    <button id="branch">复制分支命令</button></details>
+    <small>在本机 PowerShell 粘贴命令即可运行。分支单独计分，原快照保持不变。预览和背包对应所选快照，连击数字与血条可能晚于状态读数。按 / 搜索，方向键切换场景。收藏当前网址可直达这张快照。</small>
+  </div>
+</section>
+</main>
+<script>
+"use strict";
+const groups=/*LOCAL_SCENES*/[], $=s=>document.getElementById(s);
+const chapters=['选人与过场','第一章','第二章','第三章','第四章','第五章','第六章','其他场景'];
+const rows=[], inside=document.querySelector('.inside');
+let matches=[], selected, buttons=[];
+groups.forEach((g,i)=>{
+  $('route').add(new Option(g.name,String(i)));
+  for(const s of g.entries){
+    s.group=i;
+    s.anchor='#'+(i+1)+'-F'+s.f;
+    s.words=[g.name,s.title,s.f,'F'+s.f,...s.team.flatMap(p=>[p.hero,p.held,...p.bag])].join(' ').toLowerCase();
+    rows.push(s);
+  }
+});
+for(const n of [...new Set(rows.map(s=>s.chapter))].sort((a,b)=>a-b)){
+  $('chapter').add(new Option(chapters[n]||'其他场景',String(n)));
+}
+$('totals').textContent=groups.length+' 条路线，'+rows.length.toLocaleString('zh-CN')+' 个快照';
+function el(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+function nameOf(s){return groups[s.group].name+' · '+(chapters[s.chapter]||'其他场景')}
+function notice(t=''){ $('msg').textContent=t; $('fallback').hidden=true }
+function render(s,scroll){
+  if(!s)return;
+  const old=matches.indexOf(selected), i=matches.indexOf(s);selected=s;
+  if(buttons[old])buttons[old].removeAttribute('aria-current');
+  const active=buttons[i]; active.setAttribute('aria-current','true');
+  if(location.hash!==s.anchor)history.replaceState(null,'',s.anchor);
+  if(scroll)$('list').scrollTop=active.offsetTop-$('list').offsetTop-($('list').clientHeight-active.clientHeight)/2;
+  const g=groups[s.group],url=g.prefix+'/'+s.f+'.png';
+  $('prev').disabled=i===0;$('next').disabled=i===matches.length-1;
+  $('where').textContent=nameOf(s)+' · F'+s.f;
+  $('title').textContent=s.title;$('screen').alt=s.title;$('screen').src=url;$('picture').href=url;
+  $('team').replaceChildren();
+  for(const player of s.team){
+    const a=el('article',''), status=el('div','');status.className='status';
+    status.append(el('strong',player.seat+'P '+player.hero));
+    for(const [label,value] of [['实血',player.hp],['气',player.gauge],['手持',player.held]]){
+      if(value!=null)status.append(el('span',label+' '+value));
+    }
+    a.append(status);
+    const score=[];
+    if(player.lives!=null)score.push('命数 '+player.lives);
+    if(player.score!=null)score.push('得分 '+Number(player.score).toLocaleString('zh-CN'));
+    if(score.length)a.append(el('small',score.join('　')));
+    if(player.bag.length)a.append(el('p',player.bag.join('、')));
+    $('team').append(a);
+  }
+  $('team').hidden=!s.team.length;
+  $('start').min=g.entries[0].f;$('start').max=g.end;$('start').value=s.f;
+  notice('可选 F'+$('start').min+' 至 F'+g.end+'，回放最多到原局末帧。');
+}
+function filter(reset=false,target=null){
+  const tokens=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  matches=rows.filter(s=>(!$('route').value||String(s.group)===$('route').value)&&
+    (!$('chapter').value||String(s.chapter)===$('chapter').value)&&tokens.every(t=>s.words.includes(t)));
+  $('count').textContent='匹配 '+matches.length.toLocaleString('zh-CN')+' 个场景';
+  const frag=document.createDocumentFragment();buttons=[];
+  for(const s of matches){
+    const b=el('button','');b.className='entry';
+    const sub=el('small','');sub.append(el('span',nameOf(s)),el('span','F'+s.f));
+    b.append(sub,document.createTextNode(s.title));b.onclick=()=>render(s,false);
+    frag.append(b);buttons.push(b);
+  }
+  $('list').replaceChildren(frag);inside.hidden=!matches.length;$('empty').hidden=!!matches.length;
+  const chosen=target||(reset?matches.find(s=>s.title.includes('中央大箱')):null);
+  render(chosen||(matches.includes(selected)?selected:matches[0]),true);
+}
+function navigate(n){render(matches[matches.indexOf(selected)+n],true)}
+function step(text){
+  const a=text.trim().toLowerCase().split(/\s+/);
+  if(a.length!==3||!/^\d{1,3}$/.test(a[0])||+a[0]<1||+a[0]>600)throw new Error('每行需填写 1 至 600 帧以及两席按键。');
+  for(const raw of a.slice(1)){
+    if(raw==='-')continue;
+    const keys=raw.split('+');
+    if(keys.some(k=>!['up','down','left','right','a','b','c','d'].includes(k))||
+      keys.includes('up')&&keys.includes('down')||keys.includes('left')&&keys.includes('right')){
+      throw new Error('请使用方向、A、B、C、D 或 -，不要同时按相反方向。');
+    }
+  }
+  return " --step '"+a.join(" ")+"'";
+}
+async function copy(branch){
+  const field=$('start');if(!field.reportValidity())return;
+  let cmd=groups[selected.group].command+' --seek '+(branch?'--branch ':'--show ')+field.valueAsNumber;
+  if(branch){
+    try{cmd+=$('example').value.trim().split(/\r?\n/).map(step).join('')}
+    catch(error){notice(error.message);return}
+  }else cmd+=' --frames '+(60*Number($('seconds').value));
+  try{await navigator.clipboard.writeText(cmd);notice('已复制'+(branch?'分支':'回放')+'命令，请粘贴到 PowerShell。')}
+  catch{notice('请按 Ctrl+C 复制选中的命令。');$('fallback').value=cmd;$('fallback').hidden=false;$('fallback').select()}
+}
+$('prev').onclick=()=>navigate(-1);$('next').onclick=()=>navigate(1);
+$('copy').onclick=()=>copy(false);$('branch').onclick=()=>copy(true);
+$('frame').onclick=()=>render(selected,false);
+$('q').oninput=()=>filter();$('route').onchange=()=>filter();$('chapter').onchange=()=>filter();
+function reset(target){
+  $('route').value=$('chapter').value=$('q').value='';
+  filter(true,target);
+}
+$('reset').onclick=()=>reset();
+document.addEventListener('keydown',ev=>{
+  if(ev.target.matches('input,textarea,select')||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  if(ev.key==='/'){ev.preventDefault();$('q').focus()}
+  if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){ev.preventDefault();navigate(ev.key==='ArrowLeft'?-1:1)}
+});
+function openBookmark(){reset(rows.find(s=>s.anchor===location.hash))}
+window.addEventListener('hashchange',openBookmark);
+openBookmark();
+</script>
+</body>
+</html>

@@ -53,7 +53,7 @@ def advance(g, pads, end):
         g.step(stop - start, *pair)
 
 
-def capture(g, run, folder, points):
+def capture(g, run, folder, points, *, base=None, progress=None):
     """Use a second cold boot. Never interrupt the live game's audio or timing."""
     pads = inputs(run / "inputs.csv")
     if (not points or g.frame or not g.practice_files or min(points) < 1856
@@ -63,6 +63,17 @@ def capture(g, run, folder, points):
               if 1856 <= int(f) <= len(pads)}
     if 1856 not in checks or 1916 not in checks:
         raise ValueError("缺少开场画面校验")
+    if base is not None:
+        # A published fork may share a very long opening with an already
+        # verified main line. Require identical inputs and the new route's
+        # original picture at the boundary before using the shorter path.
+        source, at = base
+        if at not in checks or at > min(points) - 8:
+            raise ValueError("分路起点缺少校验或离首个快照太近")
+        previous = restore(g, source, at)
+        if previous[:at] != pads[:at] or f"{crc32(g.screen()):08x}" != checks[at]:
+            raise ValueError("分路前的输入或画面与主线不符")
+        checks = {f: h for f, h in checks.items() if f >= at}
     folder = folder.resolve()
     if folder.is_relative_to(Path(__file__).resolve().parents[1]):
         raise ValueError("请在技能包之外保存")
@@ -74,7 +85,10 @@ def capture(g, run, folder, points):
     # palette. Reapply the original eight inputs before exposing the scene.
     anchors = {f - 8: f for f in points}
     tails = {f: min(f + 45, len(pads)) for f in points}
-    for at in sorted(set(checks) | set(anchors) | set(points) | set(tails.values())):
+    ends = {}
+    for start, end in tails.items():
+        ends.setdefault(end, []).append(start)
+    for at in sorted(set(checks) | set(anchors) | set(points) | set(ends)):
         advance(g, pads, at)
         if at in checks and f"{crc32(g.screen()):08x}" != checks[at]:
             raise ValueError(f"原局画面不符 F{at}，停止生成快照")
@@ -83,9 +97,12 @@ def capture(g, run, folder, points):
         if at in points:
             scenes[str(at)] = dict(name=points[at], at=signature(g))
             g.snap(folder / f"{at}.png")
-        for start, end in tails.items():
-            if end == at:
-                scenes[str(start)]["after"] = signature(g)
+            if progress:
+                progress(at, len(scenes))
+        if at in ends:
+            after = signature(g)
+            for start in ends[at]:
+                scenes[str(start)]["after"] = after
     manifest = dict(format=2, inputs_sha256=hashlib.sha256(log).hexdigest(), scenes=scenes)
     (folder / "index.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
     return manifest
@@ -124,6 +141,19 @@ def restore(g, folder, frame, *, dataset=None):
     return pads
 
 
+def seek(g, folder, frame, *, dataset=None):
+    """Restore the closest verified predecessor, then run original inputs to frame."""
+    dataset = dataset or open_set(folder)
+    if type(frame) is not int or not 0 <= frame <= len(dataset[1]):
+        raise ValueError("帧号超出原局记录")
+    start = max((int(key) for key in dataset[0] if int(key) <= frame), default=None)
+    if start is None:
+        raise ValueError("指定时间早于第一个快照")
+    pads = restore(g, folder, start, dataset=dataset)
+    advance(g, pads, frame)
+    return pads
+
+
 def verify(g, folder, frame, *, dataset=None):
     dataset = dataset or open_set(folder)
     pads = restore(g, folder, frame, dataset=dataset)
@@ -143,10 +173,10 @@ def actions(steps):
     return result
 
 
-def branch(g, folder, frame, steps):
+def branch(g, folder, frame, steps, *, between=False):
     """Try ordinary arcade inputs from a verified snapshot. Leave the source intact."""
     moves = actions(steps)
-    restore(g, folder, frame)
+    (seek if between else restore)(g, folder, frame)
     before = signature(g)
     for move in moves:
         g.step(*move)
@@ -184,9 +214,12 @@ def main():
     parser.add_argument("--snap", type=Path, help="保存分支末帧到新的本地 PNG 文件")
     parser.add_argument("--point", action="append", default=[], help="帧号=场景名称，可重复")
     parser.add_argument("--frames", type=int, default=600)
+    parser.add_argument("--seek", action="store_true", help="允许从前一个快照按原输入推进到中间帧")
     args = parser.parse_args()
     if args.frames < 1:
         parser.error("--frames 需要正数")
+    if args.seek and args.branch is None and args.show is None:
+        parser.error("--seek 仅用于 --branch 或 --show")
     if (args.branch is None) != (not args.step) or (args.snap and args.branch is None):
         parser.error("请配对使用 --branch 和 --step，仅分支可加 --snap")
     if args.snap and (args.snap.suffix.lower() != ".png" or
@@ -201,7 +234,7 @@ def main():
     roms, exe = play.paths(args.roms, args.exe)
     if args.branch is not None:
         with pgm.PGM(roms, exe=exe) as g:
-            result = branch(g, args.folder, args.branch, args.step)
+            result = branch(g, args.folder, args.branch, args.step, between=args.seek)
             if args.snap:
                 g.snap(args.snap)
             print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -216,8 +249,9 @@ def main():
     scenes = dataset[0]
     if args.show is not None:
         with pgm.PGM(roms, exe=exe) as g:
-            pads = restore(g, args.folder, args.show, dataset=dataset)
-            name = scenes[str(args.show)]["name"]
+            load = seek if args.seek else restore
+            pads = load(g, args.folder, args.show, dataset=dataset)
+            name = scenes.get(str(args.show), {}).get("name", "快照间回放")
             with live_view.View(2, sound=g.frame < len(pads), lineup="练习回放 · " + name) as view:
                 show(g, pads, name, args.frames, view)
         return
