@@ -322,7 +322,10 @@ class _Plan:
         state = _state([self.amount(s, HERB) for s in self.seats], 1)
         self.reserve(5, target, HERB, 1, state, "龟房投喂")
         if state != "ready":
-            source = "新野连 A 放火，不用库存火焰弹。屋顶留兵三跳，出库开弩车旁木箱。"
+            if self.route.get("xinye") == "armory":
+                source = "新野不点火。出武器库走地面街道，查木箱掉落。任一席捡到都算全队有一份。"
+            else:
+                source = "新野连 A 放火，不用库存火焰弹。屋顶留兵原地跳三次，每次落地站稳再跳。出库先破弩车再开旁边木箱。"
             source += ("错过可查江夏第二台炸弹车和末段骑兵。" if self.route["fork"] == "help"
                        else "救少主线不能绕去江夏补。")
             self.add(2, target, HERB, source + "留一份，不按 D 解毒。")
@@ -348,7 +351,8 @@ class _Plan:
                     action += "白河水面别浪费，留一颗井边拖兵。"
                 self.add(3, seat if state == "short" else self.best(SMOKE), SMOKE, action)
         scholar = self.first("孔明", "智孔明", "庞统", "隐庞统")
-        if scholar and self.offers & {BLADE, BOW} and FIRE not in self.lost:
+        if (scholar and self.offers & {BLADE, BOW} and FIRE not in self.lost
+                and self.route.get("xinye") != "armory"):
             self.add(2, scholar, "流马", "新野连 A 点火，上屋顶入库。龙嘴左二右一，开后右三左二右一。军师用后查投掷物余量。")
 
     def corner(self):

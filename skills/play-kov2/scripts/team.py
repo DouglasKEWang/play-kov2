@@ -8,6 +8,7 @@ from typing import NamedTuple
 import allies
 import armor_plan
 import equipment
+from fbarr import xinye as city
 from supplies import ALIASES as SUPPLY_NAMES, ITEMS as SUPPLY_ITEMS, plan_supplies
 
 
@@ -82,8 +83,8 @@ def choices(p, bases, goals, lost, held=()):
     if "夏侯惇" not in lost and "火焰弹" not in lost:
         add(1, "夏侯惇", "压低血量，引到雷区用火攻触发劝降，选劝降后再击败")
     add(1, "青龙偃月刀", "天亮前撞夏侯惇三次，其他人停火")
-    add(2, "血匕首", "放火上屋顶，跳打从左边飞来的鹰")
-    add(2, "巫刀", "屋顶破洞跳三次，出库马上破弩车")
+    add(2, city.DAGGER, city.ROOF_DAGGER)
+    add(2, city.KNIFE, city.ROOF_KNIFE)
     if p.white == "forest":
         add(2, "祝融神火弓", "上游瓦罐处向上，破右上铁箱")
     else:
@@ -151,7 +152,9 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
               end=None, halberd_seat=None, seats=None, stock=(), fire_target=4,
               gear=(), needs=(), ground=(), space=(), handoff=False, *,
               seals=(), seal_drops=(), scores=(), focus=None, gauges=(), water_given=False,
-              sixth=None, refill=None, tablets=None, against=None, threat=None, hp=()):
+              sixth=None, refill=None, tablets=None, against=None, threat=None, hp=(), xinye="auto"):
+    if xinye not in city.OPTIONS:
+        raise ValueError("新野开场请选择 auto、armory 或 roof")
     if sixth not in (None, 'raft', 'cave'):
         raise ValueError('第六章选 raft 下桥，或 cave 走火焰洞')
     if not (1 <= len(team) <= 4):
@@ -202,6 +205,16 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         elsewhere.pop(item, None)
     accounted = fulfilled | pending | set(elsewhere)
     route_goals = [goal for goal in goals if goal not in accounted]
+    # A floor item is still pending. Neither it nor a duplicate already held
+    # justifies a detour. An explicit wish may still request a backup weapon.
+    skip = set()
+    for item, upgrade in ((city.DAGGER, "飞天虎爪"), (city.KNIFE, city.HOOK)):
+        owners = [current[s] for s, base in zip(seats, bases) if base in OWNER[item]]
+        if item not in goals and owners and all(
+                "保武" in r["needs"] or r["weapon"] == upgrade for r in owners):
+            skip.add(item)
+    if xinye == "armory":
+        skip.add(city.DAGGER)
     if not end:
         ends = ["normal"]
         for item, option in (("方天画戟", "cut"), ("吕布令", "spare"), ("真吕布", "true")):
@@ -221,7 +234,8 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
             continue
         if path.fifth in ("left", "right") and "徐晃" in lost:
             continue
-        options[path] = {k: v for k, v in choices(path, bases, route_goals, lost, held).items() if k not in accounted}
+        options[path] = {k: v for k, v in choices(path, bases, route_goals, lost, held).items()
+                         if k not in accounted and k not in skip}
     if not options:
         raise ValueError("已选阵营、第五章路线或已失条件冲突，请检查 --side、--fifth 和 --lost")
 
@@ -270,7 +284,7 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
         notes.append(f"{item} 在 {holder}P 手中，指定给 {halberd_seat}P 的目标未完成。"
                      "先核备用武器、背包空格和能否转交。不要重取或直接丢手上武器。")
     if len(team) >= 3:
-        notes.append("先核全队装备。三四人放火上屋顶，第二屏铁甲兵有额外锁子甲的攻略记录，见到再分。")
+        notes.append("先核全队装备。三四人若走屋顶，第二屏铁甲兵有额外锁子甲的攻略记录，见到再分。")
         if not kit["armor_ready"] or not kit["weapon_ready"]:
             notes.append("未报齐时只列候选路线，用 --gear 配齐每席，用 --ground 报眼前掉落。")
     if len(team) != len(set(bases)):
@@ -333,6 +347,10 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     for goal in goals:
         if goal in offers or goal in accounted:
             continue
+        if goal == city.DAGGER and xinye == "armory":
+            missed.append(dict(goal=goal, reason="不点火进武器库会错过屋顶第一只鹰",
+                               change=[city.ROUTES["roof"]], give_up=["第一间武器库"]))
+            continue
         alternatives = [p for p, items in options.items() if goal in items]
         if not alternatives:
             missed.append(dict(goal=goal, reason="已锁路线或已失条件下无可用分支", change=[], give_up=[]))
@@ -356,8 +374,24 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
     selections = best._asdict()
     if sixth:
         selections["sixth"] = sixth
+    def full_name(hero):
+        return "普通" + hero if BASE[hero] == hero else hero
+
+    targets = {j["item"]: (j["seat"], full_name(current[j["seat"]]["player"])) for j in jobs if j["seat"]}
+    if xinye == "armory" and city.DAGGER not in accounted and "貂蝉" in bases:
+        i = bases.index("貂蝉")
+        targets[city.DAGGER] = (seats[i], full_name(team[i]))
+    horse = (bool({"孔明", "庞统"}.intersection(bases)) and "火焰弹" not in lost
+             and bool({"凤翔烈阳刀", "天火双煞"}.intersection(offers)))
+    selections["xinye"] = city.choose(targets, xinye, horse)
+    if selections["xinye"] == "armory":
+        for job in jobs:
+            if job["item"] == city.KNIFE:
+                job["action"] = city.GROUND_KNIFE
     supplies = plan_supplies(team, seats, route_goals, lost, selections, offers, stock,
                              fire_target, gauges=gauges, water_given=water_given, corner=corner)
+    have_herb = any(v["item"] == "薤叶芸香" and v["count"] for v in supplies["inventory"])
+    opening = city.plan(targets, mode=xinye, turtle=best.fifth == "front", have_herb=have_herb, horse=horse)
     priority = None
     if (refill is not None or tablets is not None or seals or seal_drops or scores or focus or best.end == "true"
             or any(item in allies.PROFILES for item in offers)):
@@ -367,14 +401,15 @@ def recommend(team, goals=(), lost=(), white=None, fork=None, side=None, fifth=N
                 allies=priority,
                 want=list(goals), fulfilled=sorted(fulfilled), pending=sorted(pending), held_elsewhere=elsewhere,
                 lost=list(lost),
-                route=best.route(), selections=selections, jobs=jobs, missed=missed,
+                route=[opening["label"], *best.route()], xinye=opening,
+                selections=selections, jobs=jobs, missed=missed,
                 tradeoffs=tradeoffs, notes=notes, sends_input=False)
 
 
 def human(result):
     lines = [result["mode"] + "　候选路线，掉落看本局结果",
              "　".join(f"{i}P {who}" for i, who in zip(result["seats"], result["team"])),
-             " → ".join(result["route"])]
+             " → ".join(result["route"]), "新野决策　" + result["xinye"]["reason"]]
     if len(result["team"]) >= 3 or result["equipment"]["floor"] or result["equipment"]["armor_profile"] or any(
             row["armor"] != "未知" or row["weapon"] != "未知" or row["needs"] or row["free_slots"] is not None for row in result["equipment"]["roster"]):
         lines.extend(equipment.describe(result["equipment"]))
@@ -442,6 +477,8 @@ def main():
     parser.add_argument("--need", nargs="+", default=[], help="按席指定用途，如 1:防火 2:子龙朱雀 3:兽咬 4:保留五招。可按面右方向指定 3:46B")
     parser.add_argument("--want", nargs="+", default=[], help="按优先级从高到低列出武器和支线目标")
     parser.add_argument("--lost", nargs="+", default=[], help="已无法补救的缺失条件")
+    parser.add_argument("--xinye", choices=city.OPTIONS, default="auto",
+                        help="按英雄、武器和补给选新野入口。armory 强制不点火，roof 强制放火")
     parser.add_argument("--white", choices=WHITE, help="已选白河分支")
     parser.add_argument("--fork", choices=FORK, help="已选长坂分支")
     parser.add_argument("--side", choices=("wei", "wu"), help="已选曹线或吴线")
@@ -471,7 +508,7 @@ def main():
                            seals=args.seal, seal_drops=args.seal_drop, scores=args.score, focus=args.focus,
                            gauges=args.gauge, water_given=args.water_given,
                            sixth=args.sixth, refill=args.refill, tablets=args.tablets,
-                           against=args.against, threat=args.threat, hp=args.hp)
+                           against=args.against, threat=args.threat, hp=args.hp, xinye=args.xinye)
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else human(result))

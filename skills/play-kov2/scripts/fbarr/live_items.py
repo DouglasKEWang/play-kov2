@@ -11,6 +11,7 @@ else:
     from reactions import face_left
 
 FIRE, WATER = "0x022B", "0x021B"
+HERB = "0x021E"
 XIAHOU_SEAL = "0x0230"
 # Keep weapons and key recruits with their intended user. Never throw away an
 # item, change equipment via the menu, or assume an unidentified item is food.

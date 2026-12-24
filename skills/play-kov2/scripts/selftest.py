@@ -99,6 +99,48 @@ class Controls(unittest.TestCase):
 
 
 class Routes(unittest.TestCase):
+    def test_xinye_both_weapons_and_an_independent_forest_vote(self):
+        for duo in (["貂蝉", "庞统"], ["伪貂蝉", "隐庞统"]):
+            r = team.recommend([*duo, "猛黄忠", "智孔明"], ["祝融神火弓", "天罡劈水扇"],
+                               seats=[2, 4, 3, 1], lost=["火焰弹"])
+            self.assertEqual((r["selections"]["xinye"], r["selections"]["white"]), ("roof", "forest"))
+            self.assertEqual([(v["seat"], v["item"]) for v in r["xinye"]["tasks"][:2]],
+                             [(2, "血匕首"), (4, "巫刀")])
+            self.assertTrue(r["xinye"]["reserve_herb"])
+            self.assertIn("三次", team.human(r))
+            self.assertIn("第一只飞鹰", team.human(r))
+            self.assertFalse(r["sends_input"])
+
+    def test_xinye_ground_route_is_not_locked_by_a_later_weapon(self):
+        r = team.recommend(["孔明", "血赵云"], ["红缨梨花枪", "天罡劈水扇"])
+        self.assertEqual(r["selections"]["xinye"], "armory")
+        self.assertTrue(r["xinye"]["reserve_herb"])
+        self.assertIn("地面街道", team.human(r))
+        self.assertNotIn("新野连 A 放火", team.human(r))
+        stocked = team.recommend(["智孔明"], ["天罡劈水扇"], stock=["1:解毒草:1"])
+        self.assertFalse(stocked["xinye"]["reserve_herb"])
+        self.assertEqual(team.recommend(["黄忠"], ["祝融神火弓"])["selections"]["xinye"], "armory")
+
+    def test_xinye_override_removes_impossible_jobs(self):
+        r = team.recommend(["貂蝉", "庞统"], ["血匕首", "巫刀"], xinye="armory")
+        self.assertEqual([m["goal"] for m in r["missed"]], ["血匕首"])
+        self.assertNotIn("血匕首", [j["item"] for j in r["jobs"]])
+        self.assertIn("上方那台", next(j["action"] for j in r["jobs"] if j["item"] == "巫刀"))
+        self.assertFalse(r["xinye"]["fire"])
+        self.assertTrue(team.recommend(["血赵云"], xinye="roof")["xinye"]["fire"])
+        with self.assertRaises(ValueError):
+            team.recommend(["貂蝉"], xinye="bad")
+
+    def test_xinye_existing_and_pending_gear_do_not_request_duplicate_drops(self):
+        for kw in (dict(gear=["1:血匕首:无甲"]), dict(needs=["1:保武"]),
+                   dict(gear=["1:飞天虎爪:无甲"]), dict(ground=["血匕首"])):
+            r = team.recommend(["伪貂蝉"], **kw)
+            self.assertFalse(r["xinye"]["fire"])
+            self.assertNotIn("血匕首", [j["item"] for j in r["jobs"]])
+        self.assertTrue(team.recommend(["庞统"])["xinye"]["fire"])
+        self.assertFalse(team.recommend(["隐庞统"], gear=["1:巫刀:无甲"])["xinye"]["fire"])
+        self.assertTrue(team.recommend(["关羽", "孔明"], ["凤翔烈阳刀"])["xinye"]["fire"])
+
     def test_priorities(self):
         roster = ["孔明", "血赵云", "黄忠", "关羽"]
         for goals, room in ((["天火双煞", "凤翔烈阳刀"], "right"),
@@ -155,6 +197,10 @@ class Routes(unittest.TestCase):
             for roster in itertools.combinations(team.BASE, size):
                 r = team.recommend(roster)
                 items = {j["item"] for j in r["jobs"]}
+                self.assertEqual(r["xinye"]["route"], r["selections"]["xinye"])
+                self.assertEqual(r["route"][0], r["xinye"]["label"])
+                if "血匕首" in items:
+                    self.assertTrue(r["xinye"]["fire"])
                 self.assertEqual(len(items), len(r["jobs"]))
                 self.assertFalse({"天火双煞", "凤翔烈阳刀"} <= items)
                 self.assertFalse({"倚天剑", "玄铁鸳鸯简"} <= items)

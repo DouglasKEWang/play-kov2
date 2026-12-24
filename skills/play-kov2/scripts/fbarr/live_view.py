@@ -204,6 +204,7 @@ class AudioQueue:
 
 class View:
     depth = 5
+    lineup = "普通孔明 × 血赵云"
 
     def __init__(self, scale=2, sound=True):
         self.pg, self.sdl = media_modules()
@@ -246,7 +247,7 @@ class View:
     def caption(self, label):
         audio = ("静音" if self.audio.muted else f"音量 {self.volume}%") if self.device else "无声"
         state = "暂停" if self.paused else label
-        self.pg.display.set_caption(f"群雄争霸 204  ·  普通孔明 × 血赵云  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
+        self.pg.display.set_caption(f"群雄争霸 204  ·  {self.lineup}  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
 
     def pump(self, label):
         pg = self.pg

@@ -45,7 +45,7 @@ def _count_fire(p):
     return sum(v["count"] for v in p["item_candidates"] if v["id"] == FIRE)
 
 
-def stop_reason(state, count, baseline=None, *, check_position=True, collect_fire=False):
+def stop_reason(state, count, baseline=None, *, check_position=True, collect_fire=False, lineup=None):
     """Fail closed when the observed scene no longer matches this narrow exercise."""
     if state.get("chapter") != 1 or state.get("section_signal") != 0:
         return "离开第一章开场或场景字段不完整"
@@ -62,7 +62,7 @@ def stop_reason(state, count, baseline=None, *, check_position=True, collect_fir
     if set(players) != set(range(1, count+1)):
         return "席位有变化或暂时不可见"
     collected = ""
-    for seat, (code, name) in enumerate(TEAMS[count], 1):
+    for seat, (code, name) in enumerate(lineup or TEAMS[count], 1):
         p = players[seat]
         if p.get("character_id") != code:
             return f"{seat}P 未确认是{name}"

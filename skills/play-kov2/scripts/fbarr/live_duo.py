@@ -59,6 +59,8 @@ class Controller:
     """Defense may preempt either seat between any two steps of a move."""
 
     roster = ROSTER
+    names = ("普通孔明", "血赵云")
+    moves = ("迎风掸尘", "大鹏展翅")
 
     def __init__(self, xinye="armory"):
         if xinye not in ("armory", "roof"):
@@ -135,8 +137,8 @@ class Controller:
                 and s.get("section_signal") == 1 and not s.get("boss") and len(targets) >= 4):
             friend = s["players"].get(1)
             if ready(friend) and abs(friend["center_x"] - p["center_x"]) > 100:
-                self.route_note = "新野街道敌人密集，血赵云靠拢普通孔明"
-                return toward(p, friend), "靠拢普通孔明"
+                self.route_note = f"新野街道敌人密集，{self.names[1]}靠拢{self.names[0]}"
+                return toward(p, friend), "靠拢" + self.names[0]
         side = toward(p, e)
         dx = e["center_x"] - p["center_x"]
         front = abs(dx) < 13 or face_left(s, p) == (dx < 0)
@@ -145,14 +147,14 @@ class Controller:
         if not front:
             walk |= side
         # Spend a spare bar only for the Xinye chest room, never in a boss crowd.
-        if (i == 1 and clear_chest_room(s, p, targets)
+        if (i == 1 and self.roster == ROSTER and clear_chest_room(s, p, targets)
                 and f >= self.next_special[i] and f >= self.next_move[i]):
             self.next_special[i] = f + 165
             return self._start(f, i, "落雷术", (0, LEFT, RIGHT | B, 0, 0), e["slot"], 50)
         if not front or not on_line(p, e, distance + 7):
             return walk, "对线"
         if f >= self.next_move[i] and (e["is_boss"] or len(targets) >= 3):
-            return self._start(f, i, "迎风掸尘" if i == 1 else "大鹏展翅",
+            return self._start(f, i, self.moves[i-1],
                                (*motion_a(i, side), 0, 0), e["slot"], 58)
         return walk | (A if (f // 4 + i) % 2 else 0), "普通攻击"
 
@@ -229,7 +231,7 @@ class Controller:
         self.route_note = "武器库向下离开" if not boxes else "开箱超时，向下离开武器库"
         return (DOWN if abs(dx) <= 22 else RIGHT if dx > 0 else LEFT), "武器库下行离开"
 
-    def _xinye(self, f, s, combat, pair):
+    def _xinye(self, f, s, combat, pair, motion=None):
         # The first dialogue is followed by the fire prompt. The later UP
         # arrow at the far end of the street does not select the rooftop.
         if self.opening_at is not None:
@@ -262,7 +264,7 @@ class Controller:
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
         keys, labels, taken = [0, 0], [], set()
         boss = next((e for e in targets if e["is_boss"] and e["slot"] == (s["boss"] or {}).get("slot")), None)
-        if not avoid and not active_gate(s):
+        if self.roster == ROSTER and not avoid and not active_gate(s):
             combo = self.relay.poll(f, s, pair, boss, not self.plans and not items.fire_room(s))
             if combo is not None:
                 self.label = self.relay.stage
@@ -287,7 +289,7 @@ class Controller:
                 key, label = fire[i], self.powder.note or "火焰弹"
             elif i == 2 and seal and not targets:
                 self.plans.pop(i, None)
-                key, label = 0, "让普通孔明先取夏侯惇令"
+                key, label = 0, f"让{self.names[0]}先取夏侯惇令"
             elif i in loot:
                 key = items.pickup(p, loot[i], f // 4 + i)
                 label = "分配拾取"
@@ -400,7 +402,7 @@ class Controller:
             return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat, self.roster)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
         if start:
-            keys = self._xinye(f, s, combat, pair)
+            keys = self._xinye(f, s, combat, pair, motion)
             if keys is not None:
                 return keys
         self._counter(f, s, combat, motion, pair)

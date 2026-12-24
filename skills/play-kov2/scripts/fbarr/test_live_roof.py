@@ -1,0 +1,139 @@
+"""Local controller regressions. No emulator, user game files or UI required."""
+import unittest
+
+if __package__:
+    from . import live_roof as roof
+    from .pgm import A, B, LEFT, RIGHT, UP
+    from .test_live_duo import pair, stack
+else:
+    import live_roof as roof
+    from pgm import A, B, LEFT, RIGHT, UP
+    from test_live_duo import pair, stack
+
+
+class Jumps(unittest.TestCase):
+    def setUp(self):
+        self.jumps = roof.GroundJumps()
+        self.f = 0
+
+    def run_samples(self, count, z=0, mode=2):
+        keys = []
+        for _ in range(count):
+            keys.append(self.jumps.poll(self.f, {"vertical_offset": z, "mode": mode}))
+            self.f += 1
+        return keys
+
+    def test_only_ground_to_air_to_ground_counts(self):
+        # Mode 2 is common to both standing and jumping. Flight duration varies.
+        self.assertEqual(self.run_samples(9), [0]*8 + [B])
+        for n, duration in enumerate((39, 69, 48), 1):
+            self.assertEqual(self.run_samples(2), [B, B])
+            self.assertFalse(any(self.run_samples(duration, -9)))
+            self.assertEqual(self.jumps.landed, n-1)
+            self.assertEqual(self.run_samples(1), [0])
+            self.assertEqual(self.jumps.landed, n)
+            if n != 3:
+                self.assertEqual(self.run_samples(2), [0, B])
+        self.assertFalse(any(self.run_samples(55, -21, 1) + self.run_samples(55)))
+        self.assertEqual(self.jumps.landed, 3)
+
+    def test_already_airborne_and_ignored_input(self):
+        self.assertFalse(any(self.run_samples(90, -188)))
+        self.assertFalse(any(self.run_samples(8)))
+        self.assertEqual(self.run_samples(4), [B, B, B, 0])
+        self.run_samples(96)  # no vertical movement
+        self.assertEqual(self.jumps.landed, 0)
+
+    def test_missing_sample_or_hit_cannot_fake_a_landing(self):
+        self.run_samples(9)
+        self.run_samples(16, -26)
+        self.assertFalse(any(self.run_samples(4, None) + self.run_samples(8)))
+        self.assertEqual(self.run_samples(1), [B])
+        self.assertFalse(any(self.run_samples(9, -4, 6) + self.run_samples(8)))
+        self.assertEqual(self.run_samples(1), [B])
+        self.run_samples(9, -45)
+        self.f += 2
+        self.assertFalse(any(self.run_samples(8)))
+        self.assertEqual(self.jumps.landed, 0)
+
+
+class Practice(unittest.TestCase):
+    def setUp(self):
+        self.ai = roof.WeaponPair()
+        self.s, self.c, self.m = pair()
+        self.s.update(chapter=2, chapter_signal=2, phase_byte=4, section_signal=2, boss=None)
+        self.s["enemies"][0]["is_boss"] = False
+        for i, (hero, role) in self.ai.roster.items():
+            self.s["players"][i].update(character_id=hero, inventory_slot_count=0)
+            self.c[i+35].update(role=role, form=role)
+            self.m[i+35].update(world_x=1210 if i == 1 else 1244, world_y=190, vertical_offset=0)
+        self.one, self.two = self.s["players"].values()
+
+    def go(self, f):
+        return self.ai.decide(f, self.s, self.c, self.m)
+
+    def test_approach_then_independent_cover(self):
+        self.assertEqual(self.go(0), (LEFT, RIGHT | A))
+        self.m[36]["world_x"] = 1150
+        keys = [self.go(i) for i in range(1, 10)]
+        self.assertEqual([k[0] for k in keys], [0]*8 + [B])
+        self.m[36]["vertical_offset"] = -33
+        keys = [self.go(i) for i in range(10, 90)]
+        self.assertFalse(any(a for a, b in keys))
+        self.assertEqual({b for a, b in keys}, {RIGHT, RIGHT | A})
+        self.m[36]["vertical_offset"] = 0
+        self.assertEqual([self.go(i)[0] for i in range(90, 93)], [0, 0, B])
+        self.assertEqual(self.ai.jumps.landed, 1)
+        self.s["transition"] = "scene"
+        self.assertEqual(self.go(93), (0, 0))
+
+    def test_no_keys_on_bad_role_or_missing_motion(self):
+        self.c[37]["form"] = 99
+        self.assertEqual(self.go(0), (0, 0))
+        self.c[37]["form"] = 8
+        del self.m[36]
+        self.assertEqual(self.go(1), (0, 0))
+
+    def test_eagle_shadow_does_not_trigger_and_jump_never_repeats_in_air(self):
+        self.s.update(section_signal=1, enemies=[])
+        self.m[36].update(world_x=438, world_y=160)
+        self.s["sprites"].append([134, 40, 80, 49, 8, 0, 0x54CE1F])
+        self.go(0)
+        self.assertIsNone(self.ai.eagle)
+        self.s["sprites"][-1][4] = 25
+        keys = [self.go(i) for i in range(1, 30)]
+        self.assertEqual(keys[-1], (B, 0))
+        self.m[36]["vertical_offset"] = -15
+        self.assertEqual([self.go(i)[0] for i in range(30, 41)], [0]*9 + [A, A])
+
+    def test_no_receipt_for_partial_read_wrong_owner_or_floor(self):
+        self.s.update(phase_byte=5, enemies=[], drops=[dict(item_id=roof.KNIFE, center_x=280, lane_y=165)])
+        stack(self.two, roof.DAGGER)
+        stack(self.one, roof.KNIFE)
+        self.assertEqual(self.go(0), (0, LEFT))
+        self.assertFalse(self.ai.receipts)
+        stack(self.one, roof.DAGGER)
+        self.one["inventory_slot_count"] = 2
+        self.go(1)
+        self.assertFalse(self.ai.receipts)
+        self.one["inventory_slot_count"] = 1
+        self.go(2)
+        self.assertEqual(self.ai.receipts, {roof.DAGGER: 2})
+        self.assertIsNone(self.ai.finished)
+        stack(self.two, roof.KNIFE)
+        self.assertEqual(self.go(3), (0, 0))
+        self.assertIn("双武器练习完成", self.ai.finished)
+        self.assertEqual(self.ai.receipts, {roof.DAGGER: 2, roof.KNIFE: 3})
+
+    def test_ground_choice_only_reports_knife(self):
+        self.ai = roof.WeaponPair("armory")
+        self.s.update(phase_byte=5, enemies=[])
+        stack(self.two, roof.KNIFE)
+        self.assertEqual(self.go(0), (0, 0))
+        self.assertIn("地面练习完成", self.ai.finished)
+        self.assertNotIn("双武器练习完成", self.ai.finished)
+
+    def test_missed_roof_ends_without_spending_more_credits(self):
+        self.s.update(chapter=3, chapter_signal=3)
+        self.assertEqual(self.go(0), (0, 0))
+        self.assertIn("未确认", self.ai.finished)

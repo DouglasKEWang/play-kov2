@@ -14,16 +14,28 @@ from zlib import crc32
 
 if __package__:
     from . import play, update
-    from .fbarr import coach, duo, kov2_state, live_duo, live_review, live_view, pgm
+    from .fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, xinye as city
 else:
     import play
     import update
-    from fbarr import coach, duo, kov2_state, live_duo, live_review, live_view, pgm
+    from fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, xinye as city
 
 
-def opening():
+def selection(team, mode):
+    """Resolve the cold-start equipment goals before the first input."""
+    names = tuple("普通" + n if n in ("孔明", "貂蝉", "庞统") else n for n in team)
+    if names == live_duo.Controller.names:
+        goals = {city.ICE: (1, names[0])}
+        return names, city.plan(goals, mode=mode, turtle=True)
+    if names == live_roof.WeaponPair.names:
+        goals = {name: (seat, names[seat-1]) for seat, name in live_roof.WEAPONS.values()}
+        return names, city.plan(goals, mode=mode)
+    raise ValueError("实时双打仅支持按席位选择普通孔明 血赵云，或普通貂蝉 普通庞统")
+
+
+def opening(program=duo):
     """Yield only the verified cold opening. Never read scripted battle inputs."""
-    for count, *seats in duo.STEPS:
+    for count, *seats in program.STEPS:
         pair = tuple(map(pgm.keymask, seats)) + (0,) * (2 - len(seats))
         for _ in range(count):
             yield pair
@@ -56,8 +68,11 @@ def sample(f, s, controller, keys):
 class Record:
     """Append-only local control log. No frame dumps, ROM data or network calls."""
 
-    def __init__(self, path, *, review=False, xinye="armory"):
-        self.xinye = xinye
+    def __init__(self, path, *, review=False, xinye="auto", team=live_duo.Controller.names):
+        self.team, self.plan = selection(team, xinye)
+        self.xinye = self.plan["route"]
+        self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
+        self.receipts = {}
         self.path = Path(path).resolve()
         self.stack = ExitStack()
         self.with_review = review
@@ -76,7 +91,7 @@ class Record:
             self.checks = writer("checks.csv")
             self.events = writer("events.jsonl")
             if self.with_review:
-                self.review = live_review.Review(writer("review.md"))
+                self.review = live_review.Review(writer("review.md"), self.team, self.plan)
         except BaseException:
             self.stack.close()
             raise
@@ -93,7 +108,7 @@ class Record:
         if self.keys != keys:
             self.drain()
         self.keys, self.frame, self.count = keys, f, self.count + 1
-        check = duo.CHECKS.get(f)
+        check = self.program.CHECKS.get(f)
         if check or f % 600 == 0:
             actual = crc32(pixels)
             name = check[1] if check else "sample"
@@ -106,6 +121,8 @@ class Record:
             self.checks.flush()
 
     def decision(self, f, s, controller, keys, elapsed):
+        if self.program is live_roof:
+            self.receipts = controller.receipts.copy()
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
@@ -124,6 +141,11 @@ class Record:
             row = sample(f, s, controller, keys)
             if s.get("chapter") == 2:
                 row["xinye"] = self.xinye
+                row["route_note"] = controller.route_note
+                if self.program is live_roof:
+                    row["hole_landings"] = controller.jumps.landed
+                    row["p1_vertical_offset"] = controller.last_offset
+                    row["weapons_in_bag_at"] = self.receipts
             if self.review:
                 row["review"] = notes
                 row["drops"] = [{name: d.get(name) for name in ("kind", "item_id", "center_x", "lane_y")}
@@ -134,8 +156,9 @@ class Record:
     def finish(self, view, why, release):
         self.drain()
         stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
-                     controller="local_rules", opening_frames=min(self.frame, max(duo.CHECKS)),
-                     review=self.with_review, xinye=self.xinye,
+                     controller="local_rules", opening_frames=min(self.frame, max(self.program.CHECKS)),
+                     seats=self.team, review=self.with_review, xinye=self.xinye, xinye_plan=self.plan,
+                     weapons_in_bag_at=self.receipts,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         with (self.path / "summary.json").open("x", encoding="utf-8") as fp:
@@ -220,10 +243,11 @@ def _drive(g, view, record, limit=None):
     """A single owner advances the game. Audio never drives inputs or reads game state."""
     if g.frame != 0 or g.region != 0 or g.fps != 60:
         raise ValueError("需要全新大陆 204 实例，帧率 60")
-    pilot = live_duo.Controller(record.xinye)
-    frames = opening()
+    practice = record.program is live_roof
+    pilot = live_roof.WeaponPair(record.xinye) if practice else live_duo.Controller(record.xinye)
+    frames = opening(record.program)
     absent = 0
-    opening_end = max(duo.CHECKS)
+    opening_end = max(record.program.CHECKS)
     while limit is None or g.frame < limit:
         f = g.frame
         if not view.pump(label(f) if f < opening_end else pilot.label):
@@ -235,14 +259,16 @@ def _drive(g, view, record, limit=None):
             begin = perf_counter()
             s = kov2_state.read_ram(g.ram(), sprites=True)
             if f == opening_end:
-                issue = coach.stop_reason(s, 2)
+                lineup = tuple((pilot.roster[i][0], name) for i, name in enumerate(record.team, 1))
+                issue = coach.stop_reason(s, 2, lineup=lineup)
                 if issue:
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
-            motion = g.motion() if (s.get("boss") or {}).get("name") == "夏侯惇" else {}
+            need_motion = (s.get("boss") or {}).get("name") == "夏侯惇" or (practice and s.get("chapter") == 2)
+            motion = g.motion() if need_motion else {}
             if g.frame != f:
                 raise RuntimeError("观察期间帧号改变")
-            present = any(p.get("character_id") == live_duo.CHARACTER.get(i)
+            present = any(p.get("character_id") == pilot.roster[i][0]
                           for i, p in s["players"].items() if i in (1, 2))
             absent = 0 if present or s.get("horse_race") else absent + 1
             if absent > 2700:
@@ -251,6 +277,8 @@ def _drive(g, view, record, limit=None):
             if len(keys) != 2 or any(pgm.keymask(k) & (pgm.COIN | pgm.START) for k in keys):
                 raise RuntimeError("战斗控制器输入越界")
             record.decision(f, s, pilot, keys, perf_counter() - begin)
+            if practice and pilot.finished:
+                return pilot.finished
             task = f"第{s['chapter']}章 · {pilot.label}" if s["chapter"] else pilot.label
         pixels, pcm = g.step_av(*keys)
         record.frame_done(g.frame, keys, pixels)
@@ -259,12 +287,14 @@ def _drive(g, view, record, limit=None):
 
 
 def prepare(args):
+    names, plan = selection(args.team, args.xinye)
     roms, exe = play.paths(args.roms, args.exe)
     host = pgm.realtime_binary(exe)
     pg, _ = live_view.media_modules()
     details = dict(ready=True, started=False, skill_version=update.verified_version(),
                    audio_mixer="audioop" if live_view.audioop else "python",
-                   media="pygame-ce " + pg.version.ver, seats=["普通孔明", "血赵云"], fps=60)
+                   media="pygame-ce " + pg.version.ver, seats=names, fps=60,
+                   xinye=plan["route"], xinye_plan=plan)
     return roms, host, details
 
 
@@ -278,8 +308,10 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="全新本地目录，默认在用户配置目录下按时间建目录")
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
-    parser.add_argument("--xinye", choices=("armory", "roof"), default="armory",
-                        help="新野开场，armory 不点火进武器库，roof 连按 A 放火走屋顶")
+    parser.add_argument("--team", nargs=2, default=live_duo.Controller.names, metavar=("1P", "2P"),
+                        help="默认普通孔明 血赵云，普通貂蝉 普通庞统为新野取武器专项练习")
+    parser.add_argument("--xinye", choices=city.OPTIONS, default="auto",
+                        help="按武器目标决定新野路线，armory 强制不点火进武器库，roof 强制放火走屋顶")
     parser.add_argument("--review", action="store_true", help="写入 review.md，记录留气、冲撞和拾取，补充事件日志")
     parser.add_argument("--frames", type=int, help="最多运行多少帧，含开场")
     args = parser.parse_args(argv)
@@ -288,14 +320,15 @@ def main(argv=None):
     try:
         roms, exe, info = prepare(args)
         info["review"] = args.review
-        info["xinye"] = args.xinye
         if not args.start:
             print(json.dumps(info, ensure_ascii=False))
             return 0
         output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("实测目录请放在技能包之外")
-        with Record(output, review=args.review, xinye=args.xinye) as log, live_view.View(args.scale, sound=not args.mute) as view:
+        with Record(output, review=args.review, xinye=args.xinye, team=args.team) as log, \
+                live_view.View(args.scale, sound=not args.mute) as view:
+            view.lineup = " × ".join(log.team)
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
             why = "运行错误"

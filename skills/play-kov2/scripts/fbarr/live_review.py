@@ -1,11 +1,13 @@
 """Optional receipts for actual resource changes, planned inputs and observed loot."""
 if __package__:
+    from .live_roof import WEAPONS
     from .live_combo import LAST_BAR_FIGHTS
-    from .live_items import FIRE, WATER, XIAHOU_SEAL, quantity
+    from .live_items import FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
+    from live_roof import WEAPONS
     from live_combo import LAST_BAR_FIGHTS
-    from live_items import FIRE, WATER, XIAHOU_SEAL, quantity
+    from live_items import FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 
 
@@ -31,7 +33,7 @@ def pair_text(values):
 
 
 class Review:
-    def __init__(self, stream):
+    def __init__(self, stream, names=("普通孔明", "血赵云"), plan=None):
         self.stream = stream
         self.last = [[None] * 3 for _ in range(2)]
         self.hp = [None, None]
@@ -45,8 +47,10 @@ class Review:
         self.lit = set()
         self.last_boss = self.fire_action = self.votes = None
         self.seal = [None, None]
-        self.stream.write("# 双打复盘\n\n"
-                          "按 1P 普通孔明、2P 血赵云排列。气量只列整格，? 代表未读到。"
+        self.herb = [None, None]
+        route = f"新野计划为{plan['label']}。{plan['reason']}。\n\n" if plan else ""
+        self.stream.write("# 双打复盘\n\n" + route +
+                          f"按 1P {names[0]}、2P {names[1]}排列。气量只列整格，? 代表未读到。"
                           "观察帧之后才提交预定按键。耗气和拾取看后续实际变化。体力按战斗槽读数。\n\n"
                           "| 观察帧 | 事件 | 气 | 神龙古水 | 火焰弹 | 下帧按键 |\n"
                           "|---|---|---|---|---|---|\n")
@@ -79,6 +83,10 @@ class Review:
 
     def observe(self, f, s, controller, keys):
         notes = []
+        for code, at in getattr(controller, "receipts", {}).items():
+            if at == f:
+                seat, name = WEAPONS[code]
+                notes.append(f"{seat}P 背包确认{name}")
         state = [stores(s["players"].get(i)) for i in (1, 2)]
         boss = (s.get("boss") or {}).get("name")
         area = (s.get("chapter"), s.get("phase_byte"), s.get("section_signal"), boss)
@@ -89,7 +97,7 @@ class Review:
             self.area = area
         if (area[0] == 2 and not s.get("transition")
                 and any(p.get("position_valid") for p in s["players"].values())):
-            place = {6: "武器库", 4: "屋顶", 5: "地面街道"}.get(area[1])
+            place = {6: "武器库", 4: "屋顶", 5: "地面街道", 8: "屋顶密室"}.get(area[1])
             if place and place != self.xinye_place:
                 notes.append(f"已进入新野{place}")
             self.xinye_place = place
@@ -105,6 +113,11 @@ class Review:
             if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
                 notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
             self.hp[i] = hp
+            if values[2] is not None and area[0] == 2:
+                count = quantity(s["players"][i+1], HERB)
+                if count and self.herb[i] != count:
+                    notes.append(f"{i+1}P 背包确认薤叶芸香 ×{count}")
+                self.herb[i] = count
             if values[2] is not None and s.get("chapter") == 1:
                 count = quantity(s["players"][i+1], XIAHOU_SEAL)
                 if count and self.seal[i] == 0:

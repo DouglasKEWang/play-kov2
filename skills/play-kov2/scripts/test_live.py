@@ -290,6 +290,41 @@ class Live(unittest.TestCase):
         self.assertEqual(pads[-1], (0, 0))
         self.assertTrue(all(len(p) == 2 for p in pads))
 
+    def test_fresh_duos_resolve_goals_before_boot(self):
+        for team, option, expected, jobs in (
+            (("孔明", "血赵云"), "auto", "armory", ["天罡劈水扇"]),
+            (("普通孔明", "血赵云"), "roof", "roof", ["天罡劈水扇"]),
+            (("貂蝉", "庞统"), "auto", "roof", ["血匕首", "巫刀"]),
+            (("普通貂蝉", "普通庞统"), "armory", "armory", ["巫刀"]),
+        ):
+            rec = live.Record(self.out, team=team, xinye=option)
+            self.assertEqual(rec.xinye, expected)
+            self.assertEqual([job["item"] for job in rec.plan["tasks"]], jobs)
+            self.assertEqual(rec.plan["fire"], expected == "roof")
+            self.assertFalse(self.out.exists())
+        for wrong in (("伪貂蝉", "隐庞统"), ("庞统", "貂蝉"), ("普通孔明", "赵云")):
+            with self.assertRaises(ValueError):
+                live.Record(self.out, team=wrong)
+
+    def test_weapon_practice_has_its_own_opening_and_review(self):
+        with live.Record(self.out, team=("貂蝉", "庞统"), review=True) as rec:
+            keys = list(live.opening(rec.program))
+            self.assertEqual(len(keys), max(rec.program.CHECKS))
+            self.assertEqual(keys[2234], (pgm.RIGHT, pgm.LEFT))
+            self.assertEqual(keys[2258], (0, pgm.LEFT))
+            self.assertNotEqual(rec.program.CHECKS[4479], duo.CHECKS[4479])
+            ai = live.live_roof.WeaponPair()
+            ai.receipts = {live.live_roof.DAGGER: 9}
+            self.g.s["chapter"] = 2
+            rec.decision(9, self.g.s, ai, (0, 0), 0)
+            report = rec.finish(self.view, "fixture", "fixture")
+        self.assertEqual(report["weapons_in_bag_at"], {"0x024F": 9})
+        review = (self.out / "review.md").read_text("utf8")
+        self.assertIn("1P 普通貂蝉、2P 普通庞统", review)
+        self.assertIn("1P 背包确认血匕首", review)
+        self.assertNotIn("血赵云", review)
+        self.assertNotIn("背包确认巫刀", review)
+
     def test_every_step_has_video_audio_and_a_logged_input(self):
         result = self.drive()
         self.assertEqual((result["frame"], result["decisions"], result["presented"]), (7, 5, 7))
@@ -493,11 +528,13 @@ class Live(unittest.TestCase):
              patch.object(live_view, "media_modules", return_value=(SimpleNamespace(version=version), None)), \
              patch.object(pgm, "PGM", side_effect=AssertionError), \
              patch.object(live_view, "View", side_effect=AssertionError):
-            for args in ([], ["--check", "--output", str(self.out), "--review"]):
+            for args in ([], ["--check", "--output", str(self.out), "--review"],
+                         ["--check", "--team", "貂蝉", "庞统"]):
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(live.main(args), 0)
                 self.assertFalse(json.loads(output.getvalue())["started"])
                 self.assertEqual(json.loads(output.getvalue())["review"], "--review" in args)
+                self.assertEqual(json.loads(output.getvalue())["xinye"], "roof" if "--team" in args else "armory")
         self.assertFalse(self.out.exists())
 
 
