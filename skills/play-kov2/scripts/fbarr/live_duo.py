@@ -2,16 +2,22 @@
 if __package__:
     from . import live_items as items
     from .live_armory import Armory, walk
+    from .live_chain import Chains, HERO
+    from .live_special import BossSpecial
+    from .live_field import Field
     from .live_longban import Changban
-    from .live_combo import Relay, can_spend, motion_a, on_line, toward
+    from .live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
     from .live_water import FirstBottle
     from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from .reactions import Defense, StreetExit, face_left, inward, ready
 else:
     import live_items as items
     from live_armory import Armory, walk
+    from live_chain import Chains, HERO
+    from live_special import BossSpecial
+    from live_field import Field
     from live_longban import Changban
-    from live_combo import Relay, can_spend, motion_a, on_line, toward
+    from live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
     from live_water import FirstBottle
     from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from reactions import Defense, StreetExit, face_left, inward, ready
@@ -65,6 +71,7 @@ class Controller(Armory):
     roster = ROSTER
     names = ("普通孔明", "血赵云")
     moves = ("迎风掸尘", "大鹏展翅")
+    bottom_grace = 45
 
     def __init__(self, xinye="armory"):
         if xinye not in ("armory", "roof"):
@@ -79,11 +86,17 @@ class Controller(Armory):
         self.gate_state = self.gate_since = None
         self.route_note = None
         self.stuck = {}
+        self.bottom_seen = {}
         self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
         self.street_progress = {}
-        self.guard, self.exit = Defense(self.roster), StreetExit()
+        self.guard, self.exit = Defense(self.roster, breakout=True), StreetExit()
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
+        self.chains = Chains()
+        self.crowd = Crowd()
+        self.enemy_hp = {}
+        self.field = Field()
+        self.special = BossSpecial()
         self.plans = {}
         self.guarded = {}
         self.previous_hp = {}
@@ -140,7 +153,7 @@ class Controller(Armory):
                 self.guarded.clear()
                 return
 
-    def _attack(self, f, s, p, i, e, targets):
+    def _attack(self, f, s, p, i, e, targets, combat=None, motion=None):
         # On the first street the spear wave can surround Kongming while
         # Zhao Yun pursues a much more distant target on the other side.
         if (i == 2 and s.get("chapter") == 2 and s.get("phase_byte") == 0
@@ -149,6 +162,15 @@ class Controller(Armory):
             if ready(friend) and abs(friend["center_x"] - p["center_x"]) > 100:
                 self.route_note = f"新野街道敌人密集，{self.names[1]}靠拢{self.names[0]}"
                 return toward(p, friend), "靠拢" + self.names[0]
+        role = self.roster[i][1]
+        if role in HERO and combat and motion:
+            special = self.special.engage(s, combat, motion, i, e)
+            if special is not None:
+                self.chains.cancel(i, "首领招式接管")
+                return special
+            move = self.chains.engage(s, combat, motion, i, e, crowded=len(targets) >= 3)
+            if move is not None:
+                return move
         side = toward(p, e)
         dx = e["center_x"] - p["center_x"]
         front = abs(dx) < 13 or face_left(s, p) == (dx < 0)
@@ -163,7 +185,9 @@ class Controller(Armory):
             return self._start(f, i, "落雷术", (0, LEFT, RIGHT | B, 0, 0), e["slot"], 50)
         if not front or not on_line(p, e, distance + 7):
             return walk, "对线"
-        if f >= self.next_move[i] and (e["is_boss"] or len(targets) >= 3):
+        # A damaged floodgate can outlive the visible enemy body. Preserve
+        # the old short clearing move when that objective cannot be aligned.
+        if (role not in HERO or active_gate(s)) and f >= self.next_move[i] and (e["is_boss"] or len(targets) >= 3):
             return self._start(f, i, self.moves[i-1],
                                (*motion_a(i, side), 0, 0), e["slot"], 58)
         return walk | (A if (f // 4 + i) % 2 else 0), "普通攻击"
@@ -284,13 +308,16 @@ class Controller(Armory):
                     self.route_note = "前方有木栅栏，向前连按 A"
                     return RIGHT | (A if (f // 4 + i) % 2 else 0), "攻击木栅栏"
         chests = [o for o in s.get("chests", ()) if o.get("center_x") is not None and o.get("lane_y") is not None]
-        if chests:
+        # Only Field can pursue a street chest. This fallback is reserved
+        # for rooms with a different mechanism and no street timeout.
+        if chests and s.get("phase_byte") != 0:
             obj = min(chests, key=lambda o: items.distance(p, o))
             walk = items.go(p, obj["center_x"], obj["lane_y"], 35, 9)
             if on_line(p, obj, 65) and (f // 4 + i) % 2:
                 walk |= toward(p, obj) | A
             return walk, "宝箱"
-        recovery = self.changban.edge.poll(f, s, p, i)
+        recovery = self.field.regroup(s, p) or self.changban.edge.poll(
+            f, s, p, i, infantry_seen=self.field.infantry_seen)
         if recovery is not None:
             self.route_note = recovery[1]
             return recovery
@@ -383,6 +410,8 @@ class Controller(Armory):
         # The first leap locks onto the old lane before landing. Going for the
         # gate immediately takes both seats into the landing zone. Slot 2 has
         # no motion record on v007, so also check the boss bar and combat role.
+        if self.guard.air.active:
+            return
         if self.cao_arrival is None:
             boss = s["boss"]
             slot = boss.get("slot")
@@ -403,6 +432,21 @@ class Controller(Armory):
             return self._act("曹仁入场，等起跳锁定原位置")
         if age < 58:
             return self._act("避开曹仁落地攻击", *(self.cao_escape[i] if i in pair else 0 for i in SEATS))
+
+    def _reenter(self, f, i, p, s, motion):
+        # Near the bottom a camera pan can briefly hide just the feet.
+        # Keep aim invalid and don't run into a new lane on the first tick.
+        if self.bottom_grace and p.get("clipped_edge") == "bottom":
+            y = motion.get(35+i, {}).get("world_y")
+            camera_y = (s.get("camera") or {}).get("y")
+            if type(y) is int and type(camera_y) is int and 224 <= y-camera_y < 234:
+                previous, since = self.bottom_seen.get(i, (None, f))
+                if previous != f-1:
+                    since = f
+                self.bottom_seen[i] = (f, since)
+                if f-since < self.bottom_grace:
+                    return 0
+        return inward(p)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
         if s.get("chapter") == 3 and self.roster == ROSTER and not avoid:
@@ -446,20 +490,28 @@ class Controller(Armory):
         free = {i: p for i, p in pair.items() if i not in avoid}
         fire = self.powder.decide(f, s, free, boss, combat, motion)
         loot = items.allocate({i: p for i, p in free.items() if i not in fire}, s["drops"], targets)
+        if 1 in loot and self.changban.reserve_kongming(free[1], loot[1], s):
+            self.route_note = "普通孔明为井下五火神焰扇和神龙古水留格"
+            del loot[1]
         if 2 in loot and s.get("chapter") == 3 and self.changban.reserve(free[2], loot[2]):
             self.route_note = "血赵云为红缨梨花枪预留最后一格"
             del loot[2]
         # The first rice ball and the seal can land within one pickup radius.
         seal = loot.get(1, {}).get("item_id") == items.XIAHOU_SEAL
+        spare = {i: p for i, p in free.items() if i not in fire and i not in loot
+                 and i not in self.plans and i not in self.chains.active and i not in self.special.active}
+        boxes = self.field.chest(s, spare, targets, motion) if not gate else {}
         for i in SEATS:
             p = s["players"].get(i)
             if i in avoid or i not in pair or i in fire or i in loot:
                 self.plans.pop(i, None)
             if i in avoid:
                 key = avoid[i]
-                label = ("换线" if key in (UP, DOWN) else "格挡" if key else "松开防御")
+                label = self.guard.reasons.get(i) or (
+                    "换线" if key in (UP, DOWN) else "格挡" if key else "松开防御")
             elif i not in pair:
-                key = inward(p) if alive(i, p, combat, self.roster) else 0
+                key = (self.powder.recover(s, i, motion) or self._reenter(f, i, p, s, motion)
+                       if alive(i, p, combat, self.roster) else 0)
                 label = "回到屏内" if key else "松手"
             elif i in fire:
                 key, label = fire[i], self.powder.note or "火焰弹"
@@ -469,6 +521,10 @@ class Controller(Armory):
             elif i in loot:
                 key = items.pickup(p, loot[i], f // 4 + i)
                 label = "分配拾取"
+            elif i in boxes:
+                key, label = boxes[i]
+            elif boxes and not targets:
+                key, label = 0, "让队友开箱"
             else:
                 if i in self.plans:
                     start, action, plan, slot, beat = self.plans[i]
@@ -486,13 +542,19 @@ class Controller(Armory):
                     self.plans.pop(i)
                 if gate:
                     key, label = self._gate(f, s, p, i)
+                elif (action := self.chains.obscured(i, s, combat, motion, targets)) is not None:
+                    key, label = action
                 elif targets:
                     def cost(e):
                         return (items.distance(p, e) + 55 * (e["slot"] in taken) - 110 * e["is_boss"]
                                 + 60 * (e["xywh"][3] < 28), e["slot"])
-                    e = min(targets, key=cost)
+                    # Zhang He enters the fight before a boss bar is reliable.
+                    zhang = next((e for e in targets if e["slot"] == 1 and self.roster[i][1] == 13
+                                  and combat.get(28, {}).get("role") == 32
+                                  and on_line(p, e, 153)), None)
+                    e = self.special.target(i, targets) or self.chains.target(i, targets) or zhang or min(targets, key=cost)
                     taken.add(e["slot"])
-                    key, label = self._attack(f, s, p, i, e, targets)
+                    key, label = self._attack(f, s, p, i, e, targets, combat, motion)
                 else:
                     key, label = self._advance(f, s, p, i)
             keys[i-1] = key
@@ -501,6 +563,18 @@ class Controller(Armory):
         return tuple(keys)
 
     def decide(self, f, s, combat, motion):
+        self.enemy_hp = {n-27: {"hp": actor["hp"], "role": actor["role"],
+                                "visible": any(e["slot"] == n-27 for e in s.get("enemies", ()))}
+                         for n, actor in combat.items() if 28 <= n <= 35 and actor.get("hp") and "role" in actor}
+        self.field.observe(f, s, combat, motion)
+        self.chains.begin(f, s, combat, motion)
+        self.special.begin(f, s, combat, motion)
+        keys = self._decide(f, s, combat, motion)
+        self.chains.finish(keys)
+        self.special.finish(keys)
+        return keys
+
+    def _decide(self, f, s, combat, motion):
         self.relay.note = None
         if self.last_frame is not None and f != self.last_frame + 1:
             self.relay = Relay()
@@ -508,6 +582,7 @@ class Controller(Armory):
         gap = self.last_frame is not None and f != self.last_frame + 1
         if gap or self.room != room:
             self.stuck.clear()
+            self.bottom_seen.clear()
             self.street_progress.clear()
             if gap or s.get("phase_byte") != 5:
                 self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
@@ -540,7 +615,10 @@ class Controller(Armory):
             self.rematch = True
         self.reaction = self.guard.poll(f, s, combat, motion, rematch=self.rematch)
         for i in hurt:
-            self.reaction.pop(i, None)
+            # A grounded hit can be interrupted. Keep the one-shot burst and
+            # its neutral release even on the exact frame it costs health.
+            if i not in self.guard.bursting:
+                self.reaction.pop(i, None)
             self.plans.pop(i, None)
             self.guarded.pop(i, None)
             self.relay.cancel()
@@ -550,6 +628,9 @@ class Controller(Armory):
             if gap or (self.changban.plan is not None and s.get("chapter") in (1, 2)):
                 self.changban = Changban()
             self.changban.observe(f, s)
+            task = self.changban.priority(f, s, combat, motion, self.reaction)
+            if task is not None:
+                return self._act(*task)
             if self.changban.switching():
                 safe = (s.get("chapter") == 3 and s.get("phase_byte") == 6 and not s.get("transition")
                         and not s.get("prompt") and 2 not in hurt
@@ -557,9 +638,10 @@ class Controller(Armory):
                         and alive(2, s["players"].get(2), combat, self.roster))
                 return self._act(*self.changban.change(f, s, safe))
         # After some chapter-one finishes the fire prompt ends before the
-        # section counter wraps from 3 to 0. Waiting for 0 misses both doors.
+        # section counter wraps from 3 or 4 to 0. Use the dialogue at
+        # the origin as the anchor, not the previous room's counter.
         section = s.get("section_signal")
-        early = (section == 3 and (s.get("camera") or {}).get("x") == 0
+        early = ((s.get("camera") or {}).get("x") == 0
                  and (self.prompt == "dialogue" or self.opening_at is not None))
         start = (s.get("chapter") == 2 and s.get("phase_byte") == 0
                  and (section == 0 or early) and not s.get("boss"))
@@ -642,6 +724,15 @@ class Controller(Armory):
         if position != self.travel:
             self.travel, self.travel_from = position, f
         keys = self._ordinary(f, s, combat, pair, targets, self.reaction, motion)
+        # Before and during the rescue the escort and the weapon chest own
+        # Kongming's budget. The following road admits a defensive cast.
+        if (self.roster == ROSTER and s.get("chapter") == 3 and s.get("phase_byte") == 1
+                and 1 in pair and not self.changban.well.rim_seen):
+            assist = self.crowd.poll(f, s, combat, motion, 1, self.reaction)
+            if assist is not None:
+                self.plans.pop(1, None)
+                keys = assist, keys[1]
+                self.label = "普通孔明落雷术解围 / " + self.label.split(" / ")[-1]
         if self.reaction:
             keys = tuple(self.reaction.get(i, keys[i-1]) for i in SEATS)
         if self.changban.walker and s.get("phase_byte") == 0 and s.get("section_signal") == 0:
@@ -649,7 +740,7 @@ class Controller(Armory):
             for i in SEATS:
                 reach = 295 if i == 1 and i in self.plans and self.plans[i][1] == "迎风掸尘" else 105
                 if self.changban.crosses_escort(f, pair.get(i), keys[i-1], reach):
-                    safe[i-1] &= ~A
+                    safe[i-1] = 0 if i in self.guard.bursting else safe[i-1] & ~A
                     self.route_note = f"{self.names[i-1]}收手，避开老人撤离方向"
             keys = safe
         # A near a second bottle would grab it even if this seat is attacking.

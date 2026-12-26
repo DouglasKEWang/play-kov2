@@ -175,6 +175,14 @@ class Snapshot(unittest.TestCase):
         self.word(0xF5D2, 65533)
         self.assertFalse(read_ram(self.data)["players"][1]["position_valid"])
 
+    def test_camera_pan_below_the_playfield_releases_attack_aim(self):
+        self.draw(0x1574E, 303, 150, 112, 85, 0, 0x08F6D3, 240)
+        self.data[0x13DD4:0x13DD7] = bytes([2, 0, 11])
+        p = read_ram(self.data)["players"][1]
+        self.assertEqual(p["clipped_edge"], "bottom")
+        self.assertFalse(p["position_valid"])
+        self.assertIsNone(p["lane_y"])
+
     def test_right_edge_hint_is_not_a_combat_position(self):
         self.draw(0x1574E, 380, 104, 144, 72, 0, 0x08F6D3, 182)
         self.data[0x13DD4:0x13DD7] = bytes([2, 0, 11])
@@ -1022,6 +1030,20 @@ class Snapshot(unittest.TestCase):
                          [("left", False), ("right", True), ("upper", True), ("lower", True)])
         self.assertEqual(s["fire_sites"][0]["center_x"],104)
         self.assertEqual(s["fire_sites"][2]["lane_y"],134)
+        self.word(0xF5CC, 50)
+        self.assertEqual(read_ram(self.data)["fire_sites"], [])
+
+    def test_four_fire_sites_in_alternating_slots(self):
+        self.word(0xF5CC, 0)
+        self.word(0xF5D2, 26)
+        self.draw(0x17C6C, -3, 105, 208, 80, 19, 0x740C3A, 200)
+        self.draw(0x17C80, 288, 157, 32, 22, 21, 0x73DFFA, 200)
+        self.draw(0x17C94, 188, 117, 32, 22, 21, 0x73DFFA, 160)
+        self.draw(0x17CA8, 188, 197, 32, 22, 21, 0x73DFFA, 240)
+        sites = read_ram(self.data)["fire_sites"]
+        self.assertEqual([(v["point"], v["burning"], v["lane_y"]) for v in sites],
+                         [("left", True, 174), ("right", False, 174),
+                          ("upper", False, 134), ("lower", False, 214)])
         self.word(0xF5CC, 50)
         self.assertEqual(read_ram(self.data)["fire_sites"], [])
 

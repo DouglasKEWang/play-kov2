@@ -39,10 +39,16 @@ class Armory:
 
     def _dragon_step(self, actor, right):
         if self.strict_vault:
-            return walk(actor, 359 if right else 147, 160, 2)
+            # Reversing a sprint can move the feet twelve pixels between
+            # decisions. Finish the lane first and accept either edge.
+            if actor["world_y"] > 163:
+                return UP
+            return walk(actor, 359 if right else 147, 160, 6)
         # Finish the vertical movement first. A horizontal dash can otherwise
         # oscillate across the target while the player stays below the heads.
-        if actor["world_y"] > 163:
+        # Blood Zhao Yun's spear misses the left head at y=163 even
+        # when he is facing it. Walk one more step toward the upper wall.
+        if actor["world_y"] > (163 if right else 162):
             return UP
         return walk(actor, 337 if right else 179, 160, 5)
 
@@ -118,17 +124,32 @@ class Armory:
         if lore and book:
             if self.books is None:
                 self.books = f
+            if self.strict_vault and targets:
+                # An unobserved reinforcement can arrive while the two
+                # books fall. Let the ordinary combat policy clear the lock.
+                return
             if f - self.books < 24:
                 return self._act("核对道家密本与孙子兵法")
+            if self.strict_vault:
+                if f - self.books > 820:
+                    return self._vault_failure("双书已入包，但未确认武器库出口")
+                return self._act("双书已入包，汇合后向下出武器库", self._door(one), self._door(two))
             return self._act("双书已入包，向下出武器库", DOWN, DOWN)
         self.books = None
         hit = A if (f - self.vault_box) % 10 < 4 else 0
         # Blood Zhao Yun's spear passes over the box from the pickup spot.
         # Approach its left side and wait for the blue book before moving in.
-        if not self.strict_vault and not book and not any(
-                d.get("item_id") == BOOK for d in s["drops"]):
+        blue = next((d for d in s["drops"] if d.get("item_id") == BOOK), None)
+        if book:
+            second = 0
+        elif (self.strict_vault and blue and s.get("camera")
+              and blue.get("center_x") is not None and blue.get("lane_y") is not None):
+            # The same book can land a lane above the striking position.
+            camera = s["camera"]
+            second = walk(two, camera["x"] + blue["center_x"], camera["y"] + blue["lane_y"]) or hit
+        elif not self.strict_vault and not blue:
             second = walk(two, 196, 194) or hit
         else:
-            second = 0 if book else walk(two, 245, 210) or hit
+            second = walk(two, 245, 210) or hit
         return self._act(f"{hero}取道家密本，{partner}打大箱取孙子兵法",
                          0 if lore else walk(one, 259, 180) or hit, second)

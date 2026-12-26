@@ -1,6 +1,6 @@
 """China 204 N. React to the Changban refugees, ambush and spear-room chests."""
 if __package__:
-    from . import live_items as items, live_pack
+    from . import live_items as items, live_pack, live_well
     from .live_armory import held, walk
     from .live_combo import can_spend
     from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
@@ -8,6 +8,7 @@ if __package__:
 else:
     import live_items as items
     import live_pack
+    import live_well
     from live_armory import held, walk
     from live_combo import can_spend
     from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
@@ -33,8 +34,16 @@ class Edge:
         self.waiting = {}
         self.recovered = {}
 
-    def poll(self, f, s, p, seat):
-        if (s.get("chapter"), s.get("phase_byte")) != (3, 0) or s.get("boss"):
+    def poll(self, f, s, p, seat, *, infantry_seen=False):
+        chapter, phase = s.get("chapter"), s.get("phase_byte")
+        if chapter != 3 or phase not in (0, 1) or s.get("boss"):
+            return None
+        bridge = phase == 1
+        # Before the infantry ambush, a camera pause can be the short
+        # crossing after the horsemen. Don't turn around mid-crossing.
+        if bridge and (s.get("section_signal") not in (1, 2, 3) or s.get("well")
+                       or (s.get("section_signal") == 3 and not infantry_seen)
+                       or s.get("chests") or s.get("drops") or s.get("second_boss")):
             return None
         cx = (s.get("camera") or {}).get("x")
         if cx is None or s.get("exit_hint") or not ready(p):
@@ -51,14 +60,14 @@ class Edge:
                 self.recovered.setdefault(seat, f)
                 return 0, "中场观察来敌"
         self.active.pop(seat, None)
-        if x < 375:
+        if x < (345 if bridge else 375):
             self.waiting.pop(seat, None)
             return None
         prev = self.waiting.get(seat)
         if not prev or f != prev[0]+1 or prev[1] != cx:
             self.waiting[seat] = f, cx, f
             return None
-        if f - prev[2] < 12:
+        if f - prev[2] < (6 if bridge else 12):
             self.waiting[seat] = f, cx, prev[2]
             return None
         self.waiting.pop(seat)
@@ -72,7 +81,10 @@ class Changban:
     def __init__(self):
         self.plan = self.elder = self.attack = self.entry = self.inside = None
         self.walker = self.departed = self.thanked = self.gift = self.collected = None
-        self.turn = set()
+        self.last_guard = None
+        self.cast_gauge = self.spent = None
+        self.supplies = live_well.Supplies()
+        self.well = live_well.Well()
         self.gift_counts = {}
         self.cavalry = self.return_from_well = None
         self.rescue = self.adou_score = self.adou_saved = None
@@ -82,8 +94,11 @@ class Changban:
 
     def report(self):
         return dict(planned_at=self.plan, elder_seen_at=self.elder, elder_left_at=self.departed,
+                    escort_order_at=self.attack, escort_spent_at=self.spent,
                     elder_thanks_at=self.thanked, militia_dropped_at=self.gift, militia_received=self.collected,
                     adou_score_at=self.adou_saved,
+                    well_freed=self.supplies.spent.copy(), supplies_issue=self.supplies.error,
+                    **self.well.report(),
                     door_attempt_at=self.entry,
                     chest_seen_at=self.inside, spear_seen_at=self.ground, in_bag_at=self.received,
                     equipped_at=self.upgrade.swapped if self.upgrade else None,
@@ -96,6 +111,17 @@ class Changban:
         if self.plan is None:
             self.plan = f
         if s.get("phase_byte") == 0 and s.get("section_signal") == 0:
+            # Ordinary Kongming can still show mode 2 during a block. For
+            # a short recovery even a correct 左右B becomes a dash.
+            caster = s.get("players", {}).get(1) or {}
+            if (self.attack is not None and f-self.attack < 85 and self.spent is None
+                    and caster.get("gauge_full") == self.cast_gauge-1):
+                self.spent = f
+            idx = caster.get("sprite_index")
+            sprites = s.get("sprites") or ()
+            if (isinstance(idx, int) and 0 <= idx < len(sprites)
+                    and sprites[idx][6] == 0x12FEDB):
+                self.last_guard = f
             pos = elder_position(s)
             if pos:
                 self.walker = f, *pos
@@ -134,6 +160,52 @@ class Changban:
         return (self.plan is not None and self.received is None and self.inside is None
                 and p.get("inventory_slot_count") == 7 and obj.get("kind") in ("inventory", "weapon")
                 and obj.get("item_id") != SPEAR and not items.quantity(p, obj.get("item_id")))
+
+    def reserve_kongming(self, p, obj, s):
+        """Keep two bag slots for the fan and a second, separately held bottle."""
+        code = obj.get("item_id")
+        if (s.get("chapter") != 3 or s.get("phase_byte") not in (0, 1)
+                or s.get("boss") or self.well.outside is not None or obj.get("kind") != "inventory"
+                or (s.get("phase_byte") == 1 and (s.get("section_signal") or 0) > 4)
+                or code not in live_well.THROWABLE or items.quantity(p, code)):
+            return False
+        needed = 1 + int(not items.quantity(p, items.WATER))
+        return (p.get("inventory_slot_count") or 0) >= 8 - needed
+
+    def priority(self, f, s, combat, motion, reaction):
+        if (s.get("chapter") != 3 or s.get("boss") or s.get("transition") or s.get("prompt")):
+            return
+        if s.get("phase_byte") == 0 and s.get("section_signal") == 0:
+            # In a confirmed multi-soldier chase, leave enough time to
+            # intercept. Chaining guard after guard lets them reach the elder.
+            caster = s["players"].get(1)
+            if (reaction and self.walker and f - self.walker[0] <= 10 and self.walker[1] >= 0
+                    and ready(caster) and can_spend(caster) and len(s.get("enemies") or ()) >= 2
+                    and (self.attack is None or f - self.attack < 12)
+                    and sum(bool(v.get("hp") and v.get("role") == 58)
+                            for i, v in combat.items() if 28 <= i <= 35) >= 3
+                    and (s.get("camera") or {}).get("x") is not None
+                    and all(motion.get(i, {}).get(k) is not None
+                            for i in (36, 37) for k in ("world_x", "world_y"))):
+                pair = {i: p for i, p in s["players"].items() if ready(p)}
+                answer = self._escort(f, s, combat, pair, motion[36], motion[37])
+                if answer:
+                    note, first, second = answer
+                    return note, first, reaction.get(2, second) if 2 in pair else 0
+        task = self.well.poll(f, s, combat, motion, reaction)
+        if self.well.saved is not None:
+            self.adou_saved = self.well.saved
+        if task is not None:
+            # A second stack can be interrupted by the well dialogue. Wait
+            # until both of Kongming's moving boxes have shed their cargo.
+            if (s.get("phase_byte") == 5 and self.well.opened is not None
+                    and self.well.leave is None and "stream_2" in self.well.chests):
+                use = self.supplies.poll(f, s, combat, motion, reaction, after_drift=True)
+                if use is not None:
+                    return use[0], use[1], task[2]
+            return task
+        if s.get("phase_byte") == 1 and self.well.outside is None:
+            return self.supplies.poll(f, s, combat, motion, reaction)
 
     def poll(self, f, s, combat, motion, pair):
         phase = s.get("phase_byte")
@@ -187,35 +259,49 @@ class Changban:
     def _escort(self, f, s, combat, pair, one, two):
         sighting = elder_position(s)
         pos = sighting[0] if sighting else None
+        if pos is None and self.walker and f - self.walker[0] <= 10:
+            pos = self.walker[1]
         if pos is not None and self.elder is None:
             self.elder = f
         if self.elder is None or f - self.elder >= 460:
             return
-        soldiers = sum(v.get("role") == 58 and bool(v.get("hp"))
-                       for i, v in combat.items() if 28 <= i <= 32)
-        if self.attack is None and soldiers >= 3 and pos is not None and pos <= 245:
-            if not any(can_spend(p) for p in pair.values()):
-                # No safe cast is available. Resume ordinary combat immediately.
+        # Reserve 猛龙出闸 for a durable, single target. Here the rear
+        # guard wants area damage *and* the elder to stay out of the spear.
+        soldiers = {i-27 for i, v in combat.items() if 28 <= i <= 35
+                    and v.get("role") == 58 and v.get("hp")}
+        threats = [e for e in s.get("enemies", ()) if e.get("slot") in soldiers
+                   and e.get("center_x") is not None and e.get("lane_y") is not None]
+        caster = pair.get(1)
+        if self.attack is None and len(soldiers) >= 3:
+            if not caster or not can_spend(caster):
                 return
-            self.attack = f
+            if ((self.last_guard is None or f - self.last_guard >= 14)
+                    and pos is not None and 0 < pos <= 176
+                    and one.get("mode") == 2 and not one.get("vertical_offset")
+                    and (len(threats) >= 4 or pos < 140 and len(threats) >= 2)
+                    and any(pos < e["center_x"] <= 447 and
+                            abs(e["center_x"] - caster["center_x"]) <= 150 and
+                            abs(e["lane_y"] - caster["lane_y"]) <= 48 for e in threats)):
+                self.attack = f
+                self.cast_gauge = caster["gauge_full"]
+
         if self.attack is not None:
             age = f - self.attack
             if age >= 100 or not soldiers:
                 return
-
-            def strike(seat, beat):
-                if not 0 <= beat < 12 or seat not in pair or not can_spend(pair[seat]):
-                    return 0
-                # Back, forward+B is facing-relative. Turn toward the pursuers
-                # first, otherwise the same inputs can roll toward the elder.
-                if beat == 0 and face_left(s, pair[seat]):
-                    self.turn.add(seat)
-                if seat in self.turn:
-                    beat -= 4
-                if beat < 0:
-                    return RIGHT
-                return LEFT if beat < 4 else RIGHT | B if beat < 8 else 0
-            return "拦截追兵，保留两席最后一格气", strike(1, age-44), strike(2, age)
+            # Re-establish facing before 左右B, including after a guard.
+            beat = age - 4
+            first = second = 0
+            if caster and self.spent is None and can_spend(caster) and beat < 8 and threats:
+                first = RIGHT if beat < 0 else LEFT if beat < 4 else RIGHT | B
+            wing = pair.get(2)
+            if wing and two.get("mode") == 2 and not two.get("vertical_offset"):
+                # Never thrust through the evacuee to get at a pursuer.
+                ahead = any(0 <= e["center_x"] - wing["center_x"] <= 86
+                            and abs(e["lane_y"] - wing["lane_y"]) <= 12 for e in threats)
+                if ahead and pos is not None and pos < wing["center_x"] - 100:
+                    second = RIGHT if face_left(s, wing) else A if age % 9 < 3 else 0
+            return "普通孔明拦追兵，血赵云只用普攻掩护", first, second
         if pos is not None:
             cx = s["camera"]["x"]
             return "保护老人向左撤离", walk(one, cx+327, 226, 8), walk(two, cx+355, 206, 7)

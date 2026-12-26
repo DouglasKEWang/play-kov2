@@ -218,6 +218,13 @@ class SharedDefense(unittest.TestCase):
         self.assertEqual(self.poll(5), {1: pgm.LEFT | pgm.C})
         self.assertEqual(self.ai.reasons, {1: "弓兵横扫"})
 
+    def test_long_cart_uses_its_own_wheel_line(self):
+        self.assertEqual(reactions.inward(dict(clipped_edge="bottom")), pgm.UP)
+        self.s["sprites"] = [(212, 102, 288, 73, 8, 1, 0x781E31)]
+        self.assertEqual(self.poll(5), {1: pgm.RIGHT | pgm.C})
+        self.s["sprites"] = [(212, 102, 288, 73, 8, 1, 0x780330)]
+        self.assertEqual(self.poll(15), {})
+
     def test_cart_and_rider_have_distinct_approach_distances(self):
         self.s["sprites"] = [(180, 97, 192, 73, 8, 1, 0x780330)]
         self.assertEqual(self.poll(5), {1: pgm.RIGHT | pgm.C})

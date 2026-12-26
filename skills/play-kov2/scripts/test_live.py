@@ -531,6 +531,27 @@ class Live(unittest.TestCase):
         data = [json.loads(x) for x in (self.out / "events.jsonl").read_text("utf8").splitlines()]
         self.assertEqual([x["frame"] for x in data], [31, 32, 33, 34])
 
+    def test_review_separates_jump_escape_and_item_inputs_from_actual_costs(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        review = live.live_review.Review(io.StringIO())
+        p = s["players"][1]
+        p.update(inventory_slot_count=1, hud_item_id="0x022D",
+                 item_candidates=[dict(id="0x022D", count=3)])
+        ai.changban.well.jump[2] = 10
+        notes = review.observe(10, s, ai, (pgm.D, pgm.RIGHT | pgm.B))
+        self.assertIn("1P 计划使用道具（铁莲花）", " ".join(notes))
+        self.assertIn("2P 井口跳跃", " ".join(notes))
+        self.assertNotIn("计划耗气", " ".join(notes))
+        self.assertNotIn("铁莲花 3 →", " ".join(notes))
+        p["item_candidates"] = []
+        self.assertFalse(review.observe(11, s, ai, (0, 0)))
+        p["item_candidates"] = [dict(id="0x022D", count=2)]
+        notes = review.observe(12, s, ai, (pgm.A | pgm.B, pgm.B | pgm.C))
+        self.assertIn("1P 铁莲花 3 → 2", notes)
+        self.assertIn("1P 尝试 A+B 解围", notes)
+        self.assertIn("2P 尝试 B+C 丢出当前物品", notes)
+        self.assertNotIn("计划耗气", " ".join(notes))
+
     def test_review_separates_plan_cost_drop_and_pickup(self):
         out = io.StringIO()
         review = live.live_review.Review(out)
@@ -712,9 +733,11 @@ class Live(unittest.TestCase):
 
     def test_preflight_never_opens_game_or_devices(self):
         version = SimpleNamespace(ver="test")
+        host = self.out.parent / "host"
+        host.with_name("build.json").write_text('{"features":["party-motion-v1"]}', encoding="ascii")
         with patch.object(live.play, "paths", return_value=("roms", "exe")), \
              patch.object(live.update, "verified_version", return_value="test"), \
-             patch.object(pgm, "realtime_binary", return_value="host"), \
+             patch.object(pgm, "realtime_binary", return_value=host), \
              patch.object(live_view, "media_modules", return_value=(SimpleNamespace(version=version), None)), \
              patch.object(pgm, "PGM", side_effect=AssertionError), \
              patch.object(live_view, "View", side_effect=AssertionError):
@@ -726,6 +749,7 @@ class Live(unittest.TestCase):
                     self.assertEqual(live.main(args), 0)
                 info = json.loads(output.getvalue())
                 self.assertFalse(info["started"])
+                self.assertTrue(info["party_motion"])
                 self.assertEqual(info["source_size"], [448, 224])
                 self.assertEqual(info["requested_filter"], "scale2x" if "--smooth" in args else "pixel")
                 self.assertEqual(str(info["requested_scale"]), args[-1] if "--scale" in args else "2")

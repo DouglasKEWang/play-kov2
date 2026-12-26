@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#173831">
+<title>武将档案 · 三国战纪 2 群雄争霸</title>
+<style>
+:root{color-scheme:light;--ink:#20352f;--forest:#163831;--muted:#596961;--red:#a83623;--clay:#c65238;--gold:#94631e;--hair:#dcded4;--paper:#f4f3eb;--card:#fffefa;--serif:"STSong","Songti SC","Noto Serif CJK SC","SimSun",serif;--sans:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.65 var(--sans);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+h1,h2,h3,p,dl,dt,dd{margin:0}button,input,select{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{border:0;background:none;padding:0}button:disabled{cursor:default;opacity:.36}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #c67825;outline-offset:2px}
+button:not(:disabled):hover{color:var(--red)}[hidden]{display:none!important}
+.wrap{width:min(1400px,96%);margin:auto}.mast{border-top:4px solid var(--forest);border-bottom:1px solid var(--hair);background:var(--card)}
+.mast .wrap,.brand,.row,.tagline,.steps,.tabs,.brand-title,.rail-title,.legend,.help{display:flex;align-items:center}
+.mast .wrap,.row,.rail-title,.legend{justify-content:space-between;gap:12px}
+.mast .wrap{min-height:76px}.brand{gap:14px}.brand-title{column-gap:21px;flex-wrap:wrap}
+.seal{width:43px;height:43px;color:#fff8de;background:var(--red);box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 3px #ffe2bf;border-radius:3px;display:grid;place-items:center;font:bold 29px/1 KaiTi,STKaiti,var(--serif);transform:rotate(-3deg)}
+h1{font:bold 26px/1.3 var(--serif);letter-spacing:3px}
+.brand-title p{font-size:13px;color:var(--muted);letter-spacing:1px}.tagline{gap:20px;white-space:nowrap;font-size:13px}
+.help{gap:7px;min-height:42px}.mode,.eyebrow{font-size:12px;letter-spacing:1px}.mode{padding:4px 11px;color:var(--forest);border:1px solid #c5d0c4;border-radius:3px}
+.shell{display:grid;grid-template-columns:minmax(274px,24%) minmax(0,1fr);gap:24px;margin-top:22px;margin-bottom:36px;align-items:start}
+aside,.sheet,.hero{border:1px solid var(--hair);border-radius:10px;background:var(--card)}
+aside{position:sticky;top:15px;height:calc(100dvh - 124px);min-height:410px;display:flex;flex-direction:column;overflow:hidden}
+.rail-head{padding:16px 15px 0}.rail-title strong{font-size:16px}.rail-title span,#stat,.label,.meta,small{color:var(--muted);font-size:12.5px}
+.search{display:flex;align-items:center;gap:9px;background:#f6f6f0;border:1px solid var(--hair);border-radius:6px;padding:0 12px;margin-top:12px;color:var(--muted)}
+.search:focus-within{border-color:#8a9e8d;box-shadow:0 0 0 2px #e0e9de}
+#q{height:42px;width:100%;min-width:0;outline:0;background:transparent;border:0;color:var(--ink);font-size:15px}#q::placeholder{color:#738078}
+.tabs{gap:4px;padding:12px 0}.tabs button{flex:1;white-space:nowrap;min-height:36px;border-radius:6px;font-size:13px}
+.tabs button[aria-pressed=true]{color:white;background:var(--forest)}.tabs button span{font-size:12px;margin-left:4px;opacity:.86}
+.selects{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+select{background:transparent;border:1px solid #d3d8ce;font-size:13px;padding:6px 7px;min-width:0;max-width:100%;border-radius:5px;height:35px}
+#list{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1c9c0 transparent;flex:1;padding-bottom:12px}
+.legend{font-size:12px;color:var(--muted);padding:7px 16px;background:#f0f1e9;border-bottom:1px solid #e2e3da;border-top:1px solid #e2e3da}
+#list h3{font-weight:500;font-size:12px;padding:12px 17px 4px;color:var(--gold);letter-spacing:1px}
+.item{width:100%;display:grid;grid-template-columns:40px 1fr 20% 49px;align-items:center;gap:5px;min-height:44px;text-align:left;padding:6px 13px;border-left:3px solid transparent}
+.item b{font-size:15px;font-weight:500}.item .id{font:12px/1.4 var(--sans);color:#667669}.item strong{font-weight:500;text-align:right;font-size:13px}
+.item:hover{background:#fbf5ee}.item[aria-current=true]{border-color:var(--red);color:#922f1d;background:#f8ece1}.item[aria-current=true] b{font-weight:bold}
+.track{height:7px;background:#e9e9e0;border-radius:2px;display:block;position:relative;overflow:hidden}
+.track i{display:block;background:var(--bar,#aa3928);height:100%;width:var(--fill);border-radius:inherit}
+.item .track{height:4px}.item .track i{background:#91a396}.item[aria-current=true] .track i{background:var(--clay)}
+.empty{padding:30px 18px;text-align:center;color:var(--muted)}.reset{margin-top:12px;color:var(--red);text-decoration:underline;text-underline-offset:4px}
+.mobile{display:none}article{min-width:0}.hero{background:var(--forest);border:none;position:relative;overflow:hidden;color:#fff9e9;isolation:isolate;padding:24px 28px 25px}
+.landscape{display:block;position:absolute;inset:auto 0 0 auto;height:104%;width:63%;z-index:-1}
+.eyebrow{color:#f6d69e;display:flex;align-items:center;gap:10px;font-weight:500}
+.eyebrow:before{content:"";width:22px;height:2px;background:#deb375}
+.hero h2{font:bold clamp(36px,4.1vw,57px)/1.18 KaiTi,STKaiti,var(--serif);letter-spacing:.08em;margin:11px 0 12px}
+.chips{display:flex;gap:9px;flex-wrap:wrap;font-size:13px;color:#e1ebe1}.chips span{padding:1px 9px;border:1px solid #ffffff38;border-radius:3px;background:#14342fbd}
+.steps{gap:8px;position:absolute;top:16px;right:17px;z-index:1}.steps button{font-size:20px;line-height:1;width:37px;height:37px;color:#fff7df;background:#173831cd;border:1px solid #ffffff45;border-radius:50%;display:grid;place-items:center}
+.steps button:not(:disabled):hover{color:white;background:#995039}.steps button:focus-visible{outline-color:#f7d17c}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.sheet{padding:18px 22px;min-width:0}.sheet h3{font:bold 18px/1.4 var(--serif);letter-spacing:1px;display:flex;align-items:center;gap:10px}
+h3 svg{color:var(--red);flex:none}svg{flex:none;display:block}.section-title{margin-bottom:14px}.topline{margin-bottom:12px}
+.hpval{font:bold 34px/1.1 Georgia,serif;color:var(--red)}.hpval small{font:14px var(--sans);color:var(--red);margin-left:6px}
+.hpbar{height:9px;margin-top:7px}.opponent{margin:14px 0 0}.opponent strong{font-weight:600}.opponent select{height:32px;padding:4px 5px;max-width:72%}
+.baseline,.subtle{font-size:12.5px;color:var(--muted);line-height:1.65}.baseline{margin-top:10px}
+.element{display:grid;grid-template-columns:23px 1fr 33px 57px;align-items:center;gap:7px;margin-top:7px;line-height:1.25;font-size:14px}.element b{color:var(--e)}.element strong,.element small{text-align:right}.element strong{font-family:Georgia,serif;font-size:16px}
+.element .track{height:8px}.element .track:after{content:"";width:2px;background:#31423bbf;position:absolute;left:50%;top:0;height:100%}
+.maneuver{display:grid;grid-template-columns:36px 1fr;align-items:start;gap:12px;margin-top:14px;padding-bottom:13px;border-bottom:1px solid #e7e8df}
+.maneuver dt{color:var(--red);font-size:13px;border:1px solid #e9ccba;background:#fbf2e9;border-radius:3px;text-align:center;margin-top:2px}.maneuver dd{font-size:14.5px;line-height:1.8}
+.metric{background:#f1f3ed;margin-top:13px;border-radius:5px;padding:10px 13px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric b{font:bold 20px Georgia,serif;display:block;line-height:1.5}.metric small{display:block}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
+td,th{border-bottom:1px solid #e4e6dc;padding:8px 5px;text-align:right}td:first-child,th:first-child{text-align:left}th{font-size:12.5px;font-weight:500;color:var(--muted);background:#f2f2e9}td:last-child{font-weight:bold;color:#1a5c49}
+.hold{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 0;color:var(--ink);font-size:14px}
+.result{margin-top:8px;border-left:3px solid #b1703b;padding-left:12px;font-size:14px}
+.bonus{padding:11px 13px;background:#f7f3e7;border-radius:5px;margin-top:9px;font-size:13px}.wide{grid-column:1/-1}
+.kit{margin-top:8px}.kit dd{margin:3px 0 12px;font-weight:600;font-size:16px}.kit code{font:12px var(--sans);color:var(--muted);margin-left:9px;white-space:nowrap}
+.kit dt{font-size:13px;color:var(--muted)}.kit .loot{font-weight:500;padding:4px 0}
+.throws .section-title{flex-wrap:wrap;gap:6px}.throw-group{color:var(--forest);background:#ecf1e9;border-radius:4px;padding:2px 9px;font-size:13px}
+.throw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(47%,255px)),1fr));gap:12px;margin:13px 0}
+.throw-card{min-width:0;padding:12px 14px;background:#f6f6f0;border-radius:6px;font-size:14px}
+.throw-card dt,.throw-card b{display:flex;align-items:center;gap:8px}.throw-card dt{justify-content:space-between;flex-wrap:wrap;margin-bottom:7px}
+.throw-card b{font-size:16px}.throw-card dt span{font-size:13px;color:var(--red);white-space:nowrap}
+.throw-card dd small{display:block;margin-top:3px}.throw-card svg{color:var(--tone)}
+.throw-points{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:4px}
+.throw-points span{display:grid;gap:2px;flex:1;min-width:63px;font-size:13px;white-space:nowrap}
+.throw-points span+span{border-left:1px solid var(--hair);padding-left:8px}
+.throw-points small{margin:0}.water{border-left:3px solid #477769;padding-left:11px;font-size:14px}.water b{color:#215a50}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:15px 6px}
+dialog{border:1px solid var(--hair);background:var(--card);padding:24px;border-radius:10px;max-width:min(540px,92%);color:var(--ink)}dialog::backdrop{background:#102c27a6}dialog p{margin-top:14px;font-size:14px}dialog button{font-size:14px;color:var(--red);padding:5px 8px}
+@media(max-width:1080px){.shell{gap:15px;grid-template-columns:264px minmax(0,1fr)}.grid{gap:12px;margin-top:12px}.sheet{padding:15px}.hero{padding:19px 22px}.item{grid-template-columns:35px 1fr 18% 43px;gap:4px;padding:6px 11px}.brand-title{gap:8px}.tagline{gap:12px}}
+@media(max-width:940px){.grid{grid-template-columns:1fr}.hero h2{font-size:37px}.landscape{width:56%}.rail-head{padding:12px 12px 0}.hero{padding:20px}.tagline .mode{display:none}}
+@media(max-width:730px){.wrap{width:calc(100% - 24px)}.mast .wrap{min-height:68px}.brand{gap:10px}.seal{width:37px;height:37px;font-size:25px}.brand-title{display:block}h1{font-size:21px;letter-spacing:2px}.brand-title p{font-size:11px}.shell{display:block;margin-top:12px}.mobile{display:block}
+aside{display:block;position:static;min-height:0;height:auto;margin-bottom:12px}.rail-title,.legend,#list,.selects{display:none}aside.open .legend,aside.open .selects{display:flex}aside.open #list{display:block;max-height:42dvh}.selects select{flex:1}.search{margin:0;flex:1}.tabs{padding:8px 0 10px}.tabs button{min-height:34px}#q{font-size:16px;height:39px}.mobile{font-size:13px;color:var(--red);padding:8px 3px}.searchrow{display:flex;align-items:center;gap:9px}.item{grid-template-columns:45px 1fr 26% 48px;min-height:46px}
+.hero{padding:18px 16px}.hero h2{font-size:37px;margin:11px 0}.landscape{width:64%;opacity:.84}.eyebrow{letter-spacing:0;gap:6px}.eyebrow:before{width:12px}.steps{top:10px;right:11px;gap:6px}.steps button{width:36px;height:36px}.chips{font-size:12px;gap:5px}.chips span{padding:1px 7px}.sheet{padding:16px}.sheet h3{font-size:17px}.grid{grid-template-columns:minmax(0,1fr)}.section-title{margin-bottom:11px}.help{font-size:12px}.hero h2{text-shadow:1px 1px 5px #102f2c}
+}
+@media(max-width:365px){.help svg{display:none}.rail-head{padding:8px 8px 0}.hero{padding:17px 12px}.steps{right:7px}.steps button{width:33px;height:33px}.eyebrow{font-size:11px}.chips span{padding:1px 4px}.sheet{padding:13px}.hpval{font-size:29px}.search{padding:0 8px;gap:5px}}
+@media print{body{background:white}.shell,.wrap{width:100%;display:block;margin-top:0}.mast{border:none}.hero{background:#fff!important;color:#18291f;padding:10px 0}.landscape,.steps,.tagline,aside{display:none}.eyebrow,.chips span{color:#1a3931;background:white}.grid{grid-template-columns:1fr 1fr}.sheet{break-inside:avoid}.hero h2{font-size:32px}.track i{print-color-adjust:exact}}
+.landscape{mask-image:linear-gradient(90deg,transparent,#000 26%)}
+@media(max-width:730px){.search{min-width:0}.searchrow{min-width:0}.mobile{white-space:nowrap}.landscape{mask-image:linear-gradient(90deg,transparent,#000 42%)}}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+<div class="brand"><div class="seal" aria-hidden="true">武</div><div class="brand-title"><h1>武将档案</h1><p>三国战纪 2 · 群雄争霸</p></div></div>
+<div class="tagline"><span class="mode" id="version"></span><button id="guide" class="help" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2M12 16v2"/></svg>查阅说明</button></div>
+</div></header>
+<main class="wrap shell">
+<aside id="rail" aria-label="查找武将">
+<div class="rail-head">
+<div class="rail-title"><strong>武将名录</strong><span id="stat" aria-live="polite"></span></div>
+<div class="searchrow">
+<label class="search"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+<input type="search" id="q" autocomplete="off" placeholder="姓名或行列 2-3" aria-label="武将姓名或手选行列，也可查武器"></label>
+<button class="mobile" id="expand" aria-controls="list" aria-expanded="false">展开名录</button>
+</div>
+<div id="tabs" class="tabs" aria-label="档案类别"></div>
+<div class="selects"><select id="row" aria-label="筛选手选行"></select><select id="order" aria-label="排序"><option value="natural">原始顺序</option><option value="desc">实血从高到低</option><option value="asc">实血从低到高</option></select></div>
+</div>
+<div class="legend"><span id="rowsCount">武将</span><span>开场实血</span></div>
+<nav id="list" aria-label="筛选结果"></nav>
+</aside>
+<article aria-label="武将详细资料" id="profile">
+<div class="hero">
+<svg class="landscape" viewBox="0 0 620 205" preserveAspectRatio="xMaxYMax slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <linearGradient id="mist"><stop stop-color="#163831"/><stop offset=".45" stop-color="#29544c"/><stop offset="1" stop-color="#42665a"/></linearGradient>
+ <linearGradient id="soft"><stop stop-color="#163831"/><stop offset=".52" stop-color="#163831" stop-opacity="0"/></linearGradient>
+ <g id="tree"><path d="m0 0 -1-45 2-3 2 48" fill="#112e28"/><path d="m1-43-5 5-4 2 3 1 5-2-3 5-10 5 6 1 6-1-7 5-9 5 9 1 8-4-8 8 11-1 3-7 6 4 8 1-3-4-8-3-4-5 9 2-3-4-8-3 8-1-4-3-6-2" fill="#12372f"/></g>
+ <g id="flag"><path d="M1 0v142" stroke="#102b25" stroke-width="4"/><path d="M5 4C22 15 36 3 62 16L53 26l9 22C37 34 28 51 5 38Z" fill="#a14532"/><path d="M9 10C25 18 41 9 56 18L47 26l6 15C35 33 30 43 9 35Z" fill="none" stroke="#d49660"/><path d="M-4 2 1-11 6 2" fill="#e3bf82"/></g>
+</defs>
+<rect width="620" height="205" fill="url(#mist)"/>
+<circle cx="358" cy="93" r="55" fill="#d88a56"/><circle cx="358" cy="93" r="61" fill="none" stroke="#d3b27c" stroke-opacity=".38"/>
+<g fill="none" stroke="#d6d2ad" opacity=".32" stroke-width="1"><path d="M219 95h71q7-9 18-3 4-19 27-8 10-2 19 5h36m-79 4h57m-95 5h53M405 40h40q10-8 18-4 8-10 25-3h54M364 107h76q11-10 30-6 8-9 22-2t28 4h54"/></g>
+<path d="m0 155 52-32 59 15 79-49 17 5 17-11 14 16 12-2 39 25 48 2 54-37 17-1 12-10 11 5 19-16 17 3 24-17 16 20 34-11 15 15 23-8 21 3 20-18v153H0Z" fill="#63806f"/>
+<path d="m72 173 82-43 27 5 71-32 13 7 24-10 31 20 9-3 35 17 35-11 58-34 20 5 33-13 21 12 17-1 59-29 13 9v133H0Z" fill="#41695d"/>
+<path d="m0 168 84-19 39-2 34 17 47-23 14 4 32-23 25 16 40 2 20 12 70-20 43-14 29-27 14 6 24-20 46 17 65-25v136H0Z" fill="#2c534a"/>
+<g fill="#1a4038"><path d="m11 167 42-10 100 13 35-13 44 3 42-14 59 11 15-7 27-3 16-13 27 5 52-13 33-32 37 13 24-6 47-27 9 0v131H0Z"/>
+<g transform="translate(399 131)"><path d="M-32 20h59l-11-6V0h8q-24-4-27-11-6 8-25 10l8 2v13zM-39 7l9 2h55l7-2Q-3 3-5-4q-6 7-34 11M-25-8l13 2h20l10-2Q-3-12-5-20q-4 8-20 12"/><path d="M-8-6h8v9h-8"/><path d="M-15 10h4v3h-4m10 0h4v-3h-4m12 3h4v-3H7" fill="#dba978"/></g></g>
+<g fill="none" stroke="#18312c" stroke-linecap="round" stroke-width="2.4"><path d="M246 65q6 0 11 4 2-6 10-8m8-12q9 0 16 6 5-9 17-12m0 24q6 0 11 4 3-6 10-7"/></g>
+<use href="#flag" transform="translate(476 75) rotate(-6) scale(.68)"/><use href="#flag" transform="translate(548 54) rotate(-3)"/>
+<path d="m0 194 74-9 72-15 50 5 38-10 104 22 60-15 39-2 46-21 16 5 28-16 39 0 54-14v81H0Z" fill="#102f29"/>
+<use href="#tree" transform="translate(522 161) scale(1.2)"/><use href="#tree" transform="translate(505 154) scale(.82)"/><use href="#tree" transform="translate(615 154) scale(1.8)"/><use href="#tree" transform="translate(586 156) scale(1.35)"/><use href="#tree" transform="translate(232 171) scale(.94)"/>
+<rect width="620" height="205" fill="url(#soft)"/>
+</svg>
+<div class="steps"><button id="prev" aria-label="上一位" title="上一位"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg></button>
+<button id="next" aria-label="下一位" title="下一位"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg></button></div>
+<div id="intro" aria-live="polite"></div>
+</div>
+<div class="grid" id="detail"></div>
+<footer id="foot"></footer>
+</article>
+<section class="sheet empty" id="nomatch" hidden>没找到符合条件的武将。<br>试试「孔明」「吕布」或「2-3」。<br><button class="reset">清除筛选</button></section>
+</main>
+<dialog id="manual" aria-labelledby="manual-title">
+<div class="row"><h2 id="manual-title">查阅说明</h2><button id="close">关闭 ×</button></div>
+<p>适用中国版 204 的 C 武将对战。搜索姓名的一部分、武器名或手选位置，如“2-3”“2 行 3 列”。按首领、可玩武将筛选。用左右方向键翻页，按 / 搜索。</p>
+<p><b>实血</b>来自战斗槽。手选首领首场共核对 120 个开场，覆盖 1～4 人，换组合或连战后请重新核对。普通吕布、真吕布和骑象孟优单列为加赛。</p>
+<p><b>受击系数</b>以 64 为基准。数值越大，相同基础伤害下承受该属性的伤害越高。还要考虑招式段数、伤害取整与实际命中。</p>
+<p><b>掉落与实收</b>分别统计地面观察和背包证据。军令状计实际拾取张数。未见只代表该样本。开场反击和完整击破分开试验。</p>
+<p><b>基础道具</b>按投掷者区分文官和武将。输入“文官”或“武将”可筛选，输入道具名可查开局自带它的人。输入“三段跳”可查空甲能连跳的五人。消耗和轨迹取自双人空地测试，与单人开局分开记录。</p>
+<p><b>资料</b>取自随附的首领档案、可玩武将资料和投掷实测，加赛分数取自加赛记录。页面可单独保存并离线查阅，不连接游戏。</p>
+</dialog>
+<noscript>请使用启用 JavaScript 的浏览器打开此离线文件。</noscript>
+<script type="application/json" id="data">{"bosses":[{"name":"夏侯惇","role":29,"form":29,"hp":352,"menu":[1,1],"elements":{"ice64":64,"fire64":64,"lightning64":88,"blast64":64},"tell":"右边旋身时先看高度。第一趟从头顶过，追上去反会挨打。绕后再抡枪","counter":"两人转左格挡后松开，血赵云点两次 A。防住第一击仍要防第二枪","tactic":"让较安全的一席拾取夏侯惇令，另一席盯住回旋。没有神龙古水，先用普通攻击试探。","opening":{"idle_first_loss_frames":405,"counter_damage":12},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌":"夏侯惇令"},"received":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌持有席":1,"令牌最终次数":1},"seal_item":"0x0230","party_hp":[114,128],"spent":0}},{"name":"程昱","role":24,"form":24,"hp":704,"menu":[1,2],"elements":{"ice64":64,"fire64":64,"lightning64":72,"blast64":80},"tell":"程昱举剑会在旧站位召木人。木人出刺与本体可能在相反方向","counter":"等到抬手再换线，血赵云上行朝右用大鹏展翅。来不及走时挡木人所在一侧","tactic":"木人和程昱要分开看。避开脚下的地刺后再回身，切勿把木人扣血当成程昱扣血。","opening":{"idle_first_loss_frames":51,"counter_damage":30},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌":"程昱令"},"received":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌持有席":1,"令牌最终次数":1},"seal_item":"0x022E","party_hp":[117,99],"spent":0}},{"name":"孟获","role":41,"form":41,"hp":352,"menu":[1,3],"elements":{"ice64":72,"fire64":66,"lightning64":64,"blast64":72},"tell":"俯身后直冲，过身后会抬膝拉叉再扑","counter":"两人分别对正来向。此局普通孔明先点两次 A，血赵云转向用大鹏展翅接管","tactic":"冰和爆略占优势。先避冲撞，等过身回头再追。没有看到孟获令。","opening":{"idle_first_loss_frames":290,"counter_damage":46},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌":null},"received":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[107,110],"spent":0}},{"name":"步战孟优","role":45,"form":45,"hp":352,"menu":[1,4],"elements":{"ice64":72,"fire64":68,"lightning64":64,"blast64":72},"tell":"蹲低能把人推到墙边。推位时可能不扣血，贴墙横叉才是下一次伤害","counter":"两席向右上接近，血赵云在被推到角落前用大鹏展翅。已贴墙先往下换线","tactic":"先给自己留纵向退路。贴墙时只看实血会错过推位，检查本人脚点是否后滑。","opening":{"idle_first_loss_frames":786,"counter_damage":30},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌":null},"received":{"神龙古水":0,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[107,116],"spent":0}},{"name":"曹仁","role":26,"form":26,"hp":704,"menu":[2,1],"elements":{"ice64":75,"fire64":74,"lightning64":64,"blast64":72},"tell":"枪尖从侧边冲入。起跳后红圈标出旧位置，双枪从上方落下","counter":"立刻离开红圈。等落地反弹到左侧，血赵云左转用大鹏展翅","tactic":"有红圈先让被锁定者离开原线。猛龙出闸接落雷术与八阵图接子龙朱雀的距离差异另见曹仁实测。","opening":{"idle_first_loss_frames":67,"counter_damage":18},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":"曹仁令"},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x023A","party_hp":[128,128],"spent":0}},{"name":"张辽","role":33,"form":33,"hp":704,"menu":[2,2],"elements":{"ice64":64,"fire64":68,"lightning64":64,"blast64":78},"tell":"双刃伸出有粉色横弧，追到下沿会转回另一人","counter":"先错线，血赵云从下方上行，朝右点 A 截回身。若已格挡，松开后再挡第二刀","tactic":"粉色横弧消失后再进。本场未见张辽令，军令状留给已有降将的一席。","opening":{"idle_first_loss_frames":158,"counter_damage":7},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":null},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[66,96],"spent":0}},{"name":"张郃","role":32,"form":32,"hp":704,"menu":[2,3],"elements":{"ice64":64,"fire64":68,"lightning64":64,"blast64":80},"tell":"垂链后起跳离开屏幕，红圈可标出落点。贴墙还可能被带起","counter":"离开原线，血赵云上行转左按左+A。头顶失去目标时别守着一个方向","tactic":"盯垂链和落点。红圈锁住旧位置时不要回头去接空中本体。回落再算出枪距离。","opening":{"idle_first_loss_frames":102,"counter_damage":7},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":"张郃令"},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0233","party_hp":[128,110],"spent":0}},{"name":"甘宁","role":35,"form":35,"hp":704,"menu":[2,4],"elements":{"ice64":64,"fire64":64,"lightning64":96,"blast64":72},"tell":"侧身持弓，脚边先后起爆，随后翻身升空。无红圈也可能起跳","counter":"根据爆点换线，等第一轮过后血赵云上行、向右点 A。别在旧落点等他回来","tactic":"雷系系数较高。试验里的起跳没看见红圈，先避脚边爆点，不能等标记出现才动。","opening":{"idle_first_loss_frames":176,"counter_damage":6},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":"甘宁令"},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0235","party_hp":[100,64],"spent":0}},{"name":"吕蒙","role":38,"form":38,"hp":704,"menu":[2,5],"elements":{"ice64":48,"fire64":64,"lightning64":64,"blast64":64},"tell":"双钩向后带，跨步横扫，随后压低身体接近","counter":"避开横扫，等他过到左侧，血赵云用大鹏展翅。脚下有防具时普通 A 可能变成拾取","tactic":"冰伤只按基准的四分之三计。防具就在脚边时先侧移，确认普通攻击没有变成捡取。","opening":{"idle_first_loss_frames":165,"counter_damage":32},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":null},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[124,128],"spent":0}},{"name":"沙摩柯","role":43,"form":43,"hp":1056,"menu":[2,6],"elements":{"ice64":112,"fire64":32,"lightning64":64,"blast64":64},"tell":"大锤平移、前倾后近身起爆，后退还能朝左放火","counter":"先离开爆点。等挥臂越过后，血赵云上行用大鹏展翅。挡光不能证明后续爆炸结束","tactic":"冰系系数是火系的 3.5 倍。保留长枪给血赵云用子龙朱雀，避开爆点再贴回去。","opening":{"idle_first_loss_frames":151,"counter_damage":30},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":null},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[47,96],"spent":0}},{"name":"司马懿","role":23,"form":23,"hp":704,"menu":[2,7],"elements":{"ice64":64,"fire64":64,"lightning64":32,"blast64":96},"tell":"先有远端竖雷，身体闪白后出现沿地横电","counter":"先走下线躲横电，血赵云跑近后上行、向右点 A。没有挡光的无伤分支只算避开","tactic":"雷系只有基准的一半，爆系是基准的 1.5 倍。躲过一根竖雷仍要看横电。","opening":{"idle_first_loss_frames":477,"counter_damage":7},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":null},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[128,82],"spent":0}},{"name":"夏侯渊","role":28,"form":28,"hp":704,"menu":[2,8],"elements":{"ice64":72,"fire64":72,"lightning64":64,"blast64":64},"tell":"刀身压低、贴地扫出火花，反方向切回后还能接火柱","counter":"错开第一扫，血赵云上行朝右点 A 截击。一直停在下沿会被追上","tactic":"第一扫去程和回程分开躲。捡到夏侯渊令的人优先拿军令状。","opening":{"idle_first_loss_frames":162,"counter_damage":8},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌":"夏侯渊令"},"received":{"神龙古水":1,"薤叶芸香":1,"军令状":2,"令牌持有席":1,"令牌最终次数":3},"seal_item":"0x022F","party_hp":[102,90],"spent":0}},{"name":"孙权","role":9,"form":9,"hp":1408,"menu":[3,1],"elements":{"ice64":70,"fire64":74,"lightning64":90,"blast64":80},"tell":"枪尖压低、脚边白黄光，接连升起多根火柱","counter":"向下移出火线，火散后血赵云从右上方回线用大鹏展翅。第一拍有挡光仍可能再扣血","tactic":"先让火柱吃掉旧位置，再回线。雷系系数最高。满包时先安排另一人捡水。","opening":{"idle_first_loss_frames":181,"counter_damage":26},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":null},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[71,52],"spent":0}},{"name":"曹操","role":22,"form":22,"hp":1056,"menu":[3,2],"elements":{"ice64":72,"fire64":72,"lightning64":64,"blast64":72},"tell":"从左侧举剑升空，下劈时白屏，随后蓝色残影穿过人群","counter":"两席先下移，普通孔明左上回切，朝左用迎风掸尘。此例同线格挡没保住两席","tactic":"白屏前已经可能受伤，看到举剑就动。曹操令有时晚于其他物品被识别，别只查一帧。","opening":{"idle_first_loss_frames":946,"counter_damage":10},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":"曹操令"},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0238","party_hp":[128,128],"spent":0},"additional_pickup":{"军令状":3,"令牌最终次数":4}},{"name":"左慈","role":44,"form":44,"hp":704,"menu":[3,3],"elements":{"ice64":32,"fire64":85,"lightning64":72,"blast64":64},"tell":"白鹤从右上俯冲，离开后可能从左侧放冰刺","counter":"正对鹤头能挡第一下。反击样本先下移，血赵云回头朝左用大鹏展翅","tactic":"冰只有基准的一半，火系较高。首轮飞行很快，先保两条不同退路。","opening":{"idle_first_loss_frames":34,"counter_damage":20},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":null},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[103,116],"spent":0}},{"name":"徐晃","role":39,"form":39,"hp":1056,"menu":[3,4],"elements":{"ice64":72,"fire64":68,"lightning64":72,"blast64":85},"tell":"巨斧后拉，贴地蓝弧后仍有第二、第三次接触","counter":"向下拉开，确认斧头越过再一同上行，普通孔明点两次 A","tactic":"巨斧扫过后再靠近。队友残血时允许用气保命，别为零耗气站进第二刀。","opening":{"idle_first_loss_frames":165,"counter_damage":17},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":"徐晃令"},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0231","party_hp":[24,43],"spent":0},"additional_pickup":{"军令状":3,"令牌最终次数":4}},{"name":"许褚","role":31,"form":31,"hp":1056,"menu":[3,5],"elements":{"ice64":75,"fire64":72,"lightning64":80,"blast64":85},"tell":"收腹后挺身撞穿两席，可能很快回撞","counter":"两席分别让开，血赵云右上回线用大鹏展翅。格挡过早松手会挨撞","tactic":"撞穿后马上回头找他。爆、雷系较高。先拿许褚令，再核对军令状有没有补到持令者。","opening":{"idle_first_loss_frames":182,"counter_damage":26},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":"许褚令"},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0232","party_hp":[52,67],"spent":0},"additional_pickup":{"军令状":3,"令牌最终次数":4}},{"name":"牛金","role":30,"form":30,"hp":1056,"menu":[3,6],"elements":{"ice64":64,"fire64":64,"lightning64":96,"blast64":64},"tell":"先绕后，从左边回钩，蓝色钩影可多次命中。之后还会带残影撞肩","counter":"两人向左挡，松开后血赵云点两次 A。起身挥出带火的钩时不要留在原线","tactic":"雷系是基准的 1.5 倍。想留牛金令刷分，优先把令和军令状交给同一人。","opening":{"idle_first_loss_frames":349,"counter_damage":10},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":"牛金令"},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0234","party_hp":[108,85],"spent":0},"additional_pickup":{"军令状":3,"令牌最终次数":4}},{"name":"黄盖","role":37,"form":37,"hp":1056,"menu":[3,7],"elements":{"ice64":96,"fire64":32,"lightning64":64,"blast64":64},"tell":"金色本体周围出现旋转分身，第一下后很快再打一次","counter":"下移到分身外，等包围散去再由血赵云朝左用大鹏展翅","tactic":"冰系系数是火系的三倍。先分辨分身和远投火弹，不能只照一个开场格挡。","opening":{"idle_first_loss_frames":155,"counter_damage":32},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":null},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":0,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[19,32],"spent":0}},{"name":"周泰","role":36,"form":36,"hp":1056,"menu":[3,8],"elements":{"ice64":64,"fire64":64,"lightning64":64,"blast64":64},"tell":"双臂外展后边跑边大幅挥刀，两席受击时间不同，后段还有雷电","counter":"朝右挡，松开后血赵云点两次 A。分别核对两席脚线，下一轮重新判断","tactic":"四项相同，优先选命中段数多、收招后站位安全的招。两人分别看第二刀。","opening":{"idle_first_loss_frames":181,"counter_damage":11},"trial":{"players":2,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":1,"军令状":3,"令牌":"周泰令"},"received":{"神龙古水":2,"薤叶芸香":1,"军令状":2,"令牌持有席":2,"令牌最终次数":3},"seal_item":"0x0236","party_hp":[59,111],"spent":0},"additional_pickup":{"军令状":3,"令牌最终次数":4}},{"name":"普通吕布","role":40,"form":40,"hp":1408,"menu":null,"elements":{"ice64":16,"fire64":72,"lightning64":72,"blast64":64},"tell":"近身飞踢后可能绕到背后抓人，远处抬手有蓝弧冰斩","counter":"正面挡住飞踢后松手点 A。身后同线要先纵向让开，回身再攻。","tactic":"冰只吃四分之一。普通孔明的落雷术单次实测扣 54，曾用 27 格气打完。先取吕布令再补军令状。","opening":null,"trial":{"players":1,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌":"吕布令"},"received":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌持有席":1,"令牌最终次数":5},"seal_item":"0x0237","party_hp":[85],"spent":27}},{"name":"真吕布","role":46,"form":46,"hp":1408,"menu":null,"elements":{"ice64":32,"fire64":48,"lightning64":48,"blast64":28},"tell":"远处抬手追雷，消失后换侧突刺，近处仰身可接地刺","counter":"先离开原线，追雷要持续移动。确认地面安全后转身用暴风术，贴身能打再用迎风掸尘。","tactic":"不用八阵图等浮空。冰伤减半，火、雷也低于基准。无伤分支花了 25 格气，暴风术附加的闪电位置不固定。","opening":null,"trial":{"players":1,"boss_count":1,"ground":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌":null},"received":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌持有席":null,"令牌最终次数":null},"seal_item":null,"party_hp":[48],"spent":25}},{"name":"骑象孟优","role":42,"form":42,"hp":704,"menu":null,"elements":{"ice64":32,"fire64":32,"lightning64":32,"blast64":80},"tell":"象牙封前路，战象抬脚后踩踏。常与普通吕布或真吕布夹攻","counter":"先避追雷或落斩，回头看象牙位置。下沿受堵就向上换线，脱离后留出下一次冲刺的退路。","tactic":"核对骑象形态。与真吕布同场时两批各两瓶神龙古水，虎符属于战象一批。先取虎符再拿军令状。","opening":null,"trial":{"players":1,"boss_count":2,"ground":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌":"虎符"},"received":{"神龙古水":2,"薤叶芸香":0,"军令状":4,"令牌持有席":1,"令牌最终次数":4},"seal_item":"0x0239","party_hp":[63],"spent":15,"partner":"真吕布","note":"掉落与实收仅记骑象孟优一批，实血与耗气是整场双首领。两批总计实收四瓶神龙古水、八张军令状。"}}],"heroes":[{"name":"普通关羽","character_id":0,"role":0,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x023D","name":"大砍刀","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":6}],"armor":[],"available_weapons":[{"id":"0x023E","name":"青龙偃月刀"},{"id":"0x0259","name":"凤翔烈阳刀"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[53],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通张飞","character_id":1,"role":1,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":92},"starting_weapon":{"id":"0x0240","name":"蛇矛","swap_verified":true},"inventory":[{"id":"0x022B","name":"火焰弹","count":4}],"armor":[],"available_weapons":[{"id":"0x0241","name":"丈八蛇矛"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[48],"r_landing_by_jump_count":[41]},"r_comparison":{"hp":96,"gauge_full":0,"lives_with_current":2}},{"name":"普通赵云","character_id":2,"role":2,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0242","name":"长枪","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":6}],"armor":[],"available_weapons":[{"id":"0x0243","name":"红缨梨花枪"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[83],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通黄忠","character_id":3,"role":3,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0244","name":"长弓","swap_verified":true},"inventory":[{"id":"0x022D","name":"铁莲花","count":4}],"armor":[],"available_weapons":[{"id":"0x0246","name":"祝融神火弓"},{"id":"0x0247","name":"猛虎劈山弓"},{"id":"0x025D","name":"天火双煞"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[59],"r_landing_by_jump_count":[46]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通马超","character_id":4,"role":4,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0248","name":"长剑","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":6}],"armor":[],"available_weapons":[{"id":"0x0249","name":"倚天剑"},{"id":"0x024A","name":"青釭剑"}],"unarmored_jump":{"observed_jumps":3,"r_peak_by_jump_count":[53,95,147],"r_landing_by_jump_count":[45,62,87]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通孔明","character_id":5,"role":5,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":84,"fire64":85,"lightning64":80,"blast64":80},"starting_weapon":{"id":"0x0248","name":"长剑","swap_verified":true},"inventory":[{"id":"0x022C","name":"烟雾弹","count":3}],"armor":[],"available_weapons":[{"id":"0x024C","name":"五火神焰扇"},{"id":"0x024D","name":"天罡劈水扇"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[62],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通貂蝉","character_id":6,"role":6,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":86,"fire64":88,"lightning64":82,"blast64":82},"starting_weapon":{"id":"0x024E","name":"匕首","swap_verified":true},"inventory":[{"id":"0x022B","name":"火焰弹","count":4}],"armor":[],"available_weapons":[{"id":"0x024F","name":"血匕首"},{"id":"0x0250","name":"飞天虎爪"}],"unarmored_jump":{"observed_jumps":3,"r_peak_by_jump_count":[79,149,226],"r_landing_by_jump_count":[42,63,88]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通庞统","character_id":7,"role":8,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":82,"fire64":82,"lightning64":78,"blast64":78},"starting_weapon":{"id":"0x0251","name":"弯刀","swap_verified":true},"inventory":[{"id":"0x022D","name":"铁莲花","count":4}],"armor":[],"available_weapons":[{"id":"0x0252","name":"吴钩"},{"id":"0x0253","name":"巫刀"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[53],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"普通孙权","character_id":8,"role":9,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":70,"fire64":74,"lightning64":90,"blast64":80},"starting_weapon":{"id":"0x0254","name":"长槊","swap_verified":true},"inventory":[{"id":"0x022C","name":"烟雾弹","count":4}],"armor":[],"available_weapons":[{"id":"0x0255","name":"盘龙三节棍"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[48],"r_landing_by_jump_count":[44]},"r_comparison":{"hp":104,"gauge_full":0,"lives_with_current":2}},{"name":"逆关羽","character_id":9,"role":11,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x023D","name":"大砍刀","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":3}],"armor":[],"available_weapons":[{"id":"0x023E","name":"青龙偃月刀"},{"id":"0x0259","name":"凤翔烈阳刀"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[53],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"莽张飞","character_id":10,"role":12,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0240","name":"蛇矛","swap_verified":true},"inventory":[{"id":"0x022B","name":"火焰弹","count":3}],"armor":[],"available_weapons":[{"id":"0x0241","name":"丈八蛇矛"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[48],"r_landing_by_jump_count":[41]},"r_comparison":{"hp":88,"gauge_full":0,"lives_with_current":2}},{"name":"血赵云","character_id":11,"role":13,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0242","name":"长枪","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":3}],"armor":[],"available_weapons":[{"id":"0x0243","name":"红缨梨花枪"}],"unarmored_jump":{"observed_jumps":3,"r_peak_by_jump_count":[83,142,220],"r_landing_by_jump_count":[45,61,85]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"猛黄忠","character_id":12,"role":14,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0244","name":"长弓","swap_verified":true},"inventory":[{"id":"0x022D","name":"铁莲花","count":3}],"armor":[],"available_weapons":[{"id":"0x0246","name":"祝融神火弓"},{"id":"0x0247","name":"猛虎劈山弓"},{"id":"0x025D","name":"天火双煞"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[59],"r_landing_by_jump_count":[46]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"锦马超","character_id":13,"role":15,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":92,"fire64":88,"lightning64":88,"blast64":88},"starting_weapon":{"id":"0x0248","name":"长剑","swap_verified":true},"inventory":[{"id":"0x022A","name":"金珠","count":3}],"armor":[],"available_weapons":[{"id":"0x0249","name":"倚天剑"},{"id":"0x024A","name":"青釭剑"}],"unarmored_jump":{"observed_jumps":3,"r_peak_by_jump_count":[53,95,147],"r_landing_by_jump_count":[45,62,87]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"智孔明","character_id":14,"role":16,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":84,"fire64":85,"lightning64":80,"blast64":80},"starting_weapon":{"id":"0x0248","name":"长剑","swap_verified":true},"inventory":[{"id":"0x022C","name":"烟雾弹","count":3}],"armor":[],"available_weapons":[{"id":"0x024C","name":"五火神焰扇"},{"id":"0x024D","name":"天罡劈水扇"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[62],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"伪貂蝉","character_id":15,"role":17,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":86,"fire64":88,"lightning64":82,"blast64":84},"starting_weapon":{"id":"0x024E","name":"匕首","swap_verified":true},"inventory":[{"id":"0x022B","name":"火焰弹","count":3}],"armor":[],"available_weapons":[{"id":"0x024F","name":"血匕首"},{"id":"0x0250","name":"飞天虎爪"}],"unarmored_jump":{"observed_jumps":3,"r_peak_by_jump_count":[79,149,226],"r_landing_by_jump_count":[42,63,88]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"隐庞统","character_id":16,"role":19,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":82,"fire64":82,"lightning64":80,"blast64":80},"starting_weapon":{"id":"0x0251","name":"弯刀","swap_verified":true},"inventory":[{"id":"0x022D","name":"铁莲花","count":3}],"armor":[],"available_weapons":[{"id":"0x0252","name":"吴钩"},{"id":"0x0253","name":"巫刀"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[53],"r_landing_by_jump_count":[45]},"r_comparison":{"hp":80,"gauge_full":0,"lives_with_current":2}},{"name":"霸孙权","character_id":17,"role":20,"hp":128,"gauge_full":5,"lives_with_current":1,"elements":{"ice64":70,"fire64":74,"lightning64":90,"blast64":80},"starting_weapon":{"id":"0x0254","name":"长槊","swap_verified":true},"inventory":[{"id":"0x022C","name":"烟雾弹","count":3}],"armor":[],"available_weapons":[{"id":"0x0255","name":"盘龙三节棍"}],"unarmored_jump":{"observed_jumps":1,"r_peak_by_jump_count":[48],"r_landing_by_jump_count":[44]},"r_comparison":{"hp":96,"gauge_full":0,"lives_with_current":2}}],"trials":[["普通吕布","单首领 · 普通孔明","65,857,800","第七场结算后"],["真吕布","单首领 · 普通孔明","129,721,400","第七场结算后"],["普通吕布","双首领 · 普通赵云","64,376,600","第五组结算后"],["真吕布","双首领 · 普通孔明","70,152,500","第五组结算后"]],"game":"中国版 204","mode":"C 武将对战","throws":{"version":"中国版 204","mode":"C","players":2,"seat":2,"scope":"空地面右，2P 主将选中道具后点一帧 D。18 人各四次，观测个人库存和画面轨迹。时间是相对帧。金珠的高度为图形间距，速度为像素/帧。火焰弹、烟雾弹距离取各处首次爆炸图形中心相对出手脚点的横距，单位为原生像素。均不能作为固定判定框、消耗时限或必定命中的段数。","profiles":[{"name":"普通关羽","role":0,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":7,"effect_centers_dx":[155,233,311],"effect_frames":[22,47,73]},"金珠":{"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":7,"effect_centers_dx":[176,201,226],"effect_frames":[36,46,56]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":7,"first_shard_at":36,"directions":8}}},{"name":"普通张飞","role":1,"group":"武将","items":{"火焰弹":{"source":"自带","stock":[4,3],"spent_at":16,"effect_centers_dx":[132,210,288],"effect_frames":[29,54,80]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":16,"effect_centers_dx":[153,178,203],"effect_frames":[41,51,61]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":16,"first_shard_at":43,"directions":8}}},{"name":"普通赵云","role":2,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":11,"effect_centers_dx":[142,220,298],"effect_frames":[24,49,75]},"金珠":{"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":11,"effect_centers_dx":[157,182,207],"effect_frames":[34,44,54]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":11,"first_shard_at":38,"directions":8}}},{"name":"普通黄忠","role":3,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":5,"effect_centers_dx":[142,220,298],"effect_frames":[19,44,70]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":5,"effect_centers_dx":[157,182,207],"effect_frames":[30,40,50]},"铁莲花":{"source":"自带","stock":[4,3],"spent_at":5,"first_shard_at":33,"directions":8}}},{"name":"普通马超","role":4,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[149,227,305],"effect_frames":[26,51,77]},"金珠":{"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[158,183,208],"effect_frames":[34,44,54]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":13,"first_shard_at":40,"directions":8}}},{"name":"普通孔明","role":5,"group":"文官","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":4,"effect_centers_dx":[146],"effect_frames":[18]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},"烟雾弹":{"source":"自带","stock":[3,2],"spent_at":4,"effect_centers_dx":[167],"effect_frames":[31]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":4,"first_shard_at":32,"directions":6}}},{"name":"普通貂蝉","role":6,"group":"武将","items":{"火焰弹":{"source":"自带","stock":[4,3],"spent_at":6,"effect_centers_dx":[134,212,290],"effect_frames":[20,45,71]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":6,"effect_centers_dx":[155,180,205],"effect_frames":[33,43,53]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":6,"first_shard_at":34,"directions":8}}},{"name":"普通庞统","role":8,"group":"文官","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[139],"effect_frames":[27]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":10,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[154],"effect_frames":[38]},"铁莲花":{"source":"自带","stock":[4,3],"spent_at":13,"first_shard_at":41,"directions":6}}},{"name":"普通孙权","role":9,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":15,"effect_centers_dx":[155,233,311],"effect_frames":[29,54,80]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"自带","stock":[4,3],"spent_at":15,"effect_centers_dx":[170,195,220],"effect_frames":[40,50,60]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":15,"first_shard_at":43,"directions":8}}},{"name":"逆关羽","role":11,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":7,"effect_centers_dx":[155,233,311],"effect_frames":[22,47,73]},"金珠":{"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":7,"effect_centers_dx":[176,201,226],"effect_frames":[36,46,56]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":7,"first_shard_at":36,"directions":8}}},{"name":"莽张飞","role":12,"group":"武将","items":{"火焰弹":{"source":"自带","stock":[3,2],"spent_at":16,"effect_centers_dx":[132,210,288],"effect_frames":[29,54,80]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":16,"effect_centers_dx":[153,178,203],"effect_frames":[41,51,61]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":16,"first_shard_at":43,"directions":8}}},{"name":"血赵云","role":13,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":11,"effect_centers_dx":[142,220,298],"effect_frames":[24,49,75]},"金珠":{"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":11,"effect_centers_dx":[157,182,207],"effect_frames":[34,44,54]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":11,"first_shard_at":38,"directions":8}}},{"name":"猛黄忠","role":14,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":5,"effect_centers_dx":[142,220,298],"effect_frames":[19,44,70]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":5,"effect_centers_dx":[157,182,207],"effect_frames":[30,40,50]},"铁莲花":{"source":"自带","stock":[3,2],"spent_at":5,"first_shard_at":33,"directions":8}}},{"name":"锦马超","role":15,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[149,227,305],"effect_frames":[26,51,77]},"金珠":{"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[158,183,208],"effect_frames":[34,44,54]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":13,"first_shard_at":40,"directions":8}}},{"name":"智孔明","role":16,"group":"文官","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":4,"effect_centers_dx":[146],"effect_frames":[18]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},"烟雾弹":{"source":"自带","stock":[3,2],"spent_at":4,"effect_centers_dx":[167],"effect_frames":[31]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":4,"first_shard_at":32,"directions":6}}},{"name":"伪貂蝉","role":17,"group":"武将","items":{"火焰弹":{"source":"自带","stock":[3,2],"spent_at":6,"effect_centers_dx":[134,212,290],"effect_frames":[20,45,71]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":6,"effect_centers_dx":[155,180,205],"effect_frames":[33,43,53]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":6,"first_shard_at":34,"directions":8}}},{"name":"隐庞统","role":19,"group":"文官","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[139],"effect_frames":[27]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":10,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},"烟雾弹":{"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[154],"effect_frames":[38]},"铁莲花":{"source":"自带","stock":[3,2],"spent_at":13,"first_shard_at":41,"directions":6}}},{"name":"霸孙权","role":20,"group":"武将","items":{"火焰弹":{"source":"普通张飞","stock":[4,3],"spent_at":15,"effect_centers_dx":[155,233,311],"effect_frames":[29,54,80]},"金珠":{"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},"烟雾弹":{"source":"自带","stock":[3,2],"spent_at":15,"effect_centers_dx":[170,195,220],"effect_frames":[40,50,60]},"铁莲花":{"source":"普通黄忠","stock":[4,3],"spent_at":15,"first_shard_at":43,"directions":8}}}]}}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const source=JSON.parse($('data').textContent);
+const throwsByRole=new Map(source.throws.profiles.map(row=>[row.role,row]));
+const entries=[...source.bosses.map(p=>({...p,kind:'boss',key:'b'+p.role})),...source.heroes.map(p=>({...p,kind:'hero',key:'p'+p.character_id}))];
+const fmt=n=>n.toLocaleString("en-US");
+const maxHP=Math.max(...entries.map(p=>p.hp));
+const attributes=[['ice64','冰','#316c8c'],['fire64','火','#ae3f28'],['lightning64','雷','#795595'],['blast64','爆','#956211']];
+const byKey=key=>entries.find(p=>p.key===key);
+const esc=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sentence=s=>esc(s)+(/[。！？，、]$/.test(s)?'':'。');
+const boss=p=>p.kind==='boss';
+const normalize=s=>String(s).normalize('NFKC').toLowerCase().replace(/\s+/gu,'').replace(/孔明先生|诸葛亮/g,'孔明').replace(/貂禅/g,'貂蝉').replace(/许诸/g,'许褚');
+function matches(p,query){
+ const q=normalize(query);
+ if(!q)return true;
+ const cell=q.match(/^第?([1-9])(?:行第?|[-,·.\/×x:])?([1-9])列?$/);
+ if(cell)return !!p.menu&&p.menu[0]===Number(cell[1])&&p.menu[1]===Number(cell[2]);
+ const line=q.match(/^第?([1-9])行$/);
+ if(line)return !!p.menu&&p.menu[0]===Number(line[1]);
+ if(q==='加赛')return boss(p)&&!p.menu;
+ const aliases=[p.name];
+ if(!boss(p))aliases.push(p.unarmored_jump.observed_jumps===3?"三段跳":"单段跳",throwsByRole.get(p.role).group,p.starting_weapon.name,...p.available_weapons.map(x=>x.name),...p.inventory.map(x=>x.name));
+ return aliases.some(name=>normalize(name).includes(q));
+}
+function filter(query='',kind='all',row='',order='natural'){
+ const list=entries.filter(p=>(kind==='all'||kind===p.kind)&&(!row||(boss(p)&&(row==='extra'?!p.menu:p.menu&&p.menu[0]===Number(row))))&&matches(p,query));
+ if(order!=='natural') list.sort((a,b)=>(a.hp-b.hp)*(order==='asc'?1:-1));
+ return list;
+}
+const paths={
+ throws:'M3 17A14 14 0 0 1 21 8M15 3l6 5-7 3M3 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ health:'M3 12h5l2-6 4 13 2-7h5M4 8a5 5 0 0 1 8-4 5 5 0 0 1 8 4M5 15l7 6 7-6',
+ attrs:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ tactics:'M4 3l4 1 12 14-2 2L4 8zM14 20l6-6M19 20l2 2M3 21l6-7M4 14l5 5M14 8l2-4 5-1-1 5-4 3',
+ loot:'M3 11h18v9H3zM4 11V6l4-3h8l4 3v5M10 11v4h4v-4M4 7h16',
+ kit:'M12 2l9 4v5q0 6-9 11-9-5-9-11V6zM9 10l3 3 4-5',
+ bonus:'M5 22V3q4-2 8 0t7 0v10q-3 2-7 0t-8 0'
+};
+function head(icon,title,side=''){
+ return `<div class="row section-title"><h3><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[icon]}"/></svg>${title}</h3>${side}</div>`;
+}
+function bar(value,max,color,cls=''){
+ return `<span class="track ${cls}" aria-hidden="true"><i style="--fill:${Math.min(100,100*value/max)}%;--bar:${color}"></i></span>`;
+}
+function group(p){
+ return boss(p)?(p.menu?'手选 · 第 '+p.menu[0]+' 行':'加赛首领'):(p.character_id<9?'可玩 · 正将':'可玩 · 反将');
+}
+function info(p){
+ const title=boss(p)?(p.menu?'手选首领　'+p.menu[0]+' 行 '+p.menu[1]+' 列':'加赛首领　非手选'):'可玩武将　'+(p.character_id<9?'正将':'反将');
+ const fields=boss(p)?['角色号 '+p.role,'形态 '+p.form]:['头像号 '+p.character_id,'战斗号 '+p.role,esc(throwsByRole.get(p.role).group)];
+ return `<div class="eyebrow">${title}</div><h2>${esc(p.name)}</h2><div class="chips">${fields.map(v=>'<span>'+v+'</span>').join('')}</div>`;
+}
+function elements(p){
+ const el=attributes.map(([key,name,color])=>{
+  const v=p.elements[key];
+  return `<div class="element" style="--e:${color}"><b>${name}</b>${bar(v,128,color)}<strong>${v}</strong><small>${+(v/64).toFixed(2)} 倍</small></div>`;
+ }).join('');
+ return `<section class="sheet">${head('attrs','受击系数','<small>基准 64</small>')}${el}<p class="baseline">${boss(p)?'数值越高，该属性对这名首领越有效。':'数值越低，受到同类攻击时越耐打。'}倍数为约值。</p></section>`;
+}
+let comparison='auto';
+function compareInfo(p,value){
+ const alt=byKey(value);
+ if(alt&&alt.key!==p.key)return alt;
+ if(!boss(p))return {hp:p.r_comparison.hp,name:'本人 R 模式'};
+ return {hp:Math.max(...source.bosses.filter(x=>x.menu).map(x=>x.hp)),name:'手选首领最高实血'};
+}
+function hp(p){
+ const opt=comparison!==p.key?comparison:'auto';
+ const ref=compareInfo(p,opt);
+ const auto=compareInfo(p,'auto');
+ const pairMax=Math.max(ref.hp,p.hp);
+ const gap=p.hp-ref.hp;
+ const choices=['boss','hero'].map(k=>`<optgroup label="${k==='boss'?'首领':'可玩武将'}">${entries.filter(x=>x.kind===k&&x.key!==p.key).map(x=>`<option value="${x.key}" ${x.key===opt?'selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('');
+ return `${head('health','开场实血','<div class="hpval">'+fmt(p.hp)+'<small>HP</small></div>')}
+ ${bar(p.hp,pairMax,'#b84732','hpbar')}
+ <div class="row opponent"><select aria-label="选择实血比较对象" id="cmp"><option value="auto">${auto.name}</option>${choices}</select><strong>${fmt(ref.hp)} HP</strong></div>
+ ${bar(ref.hp,pairMax,'#577568','hpbar')}
+ <p class="baseline">${esc(p.name)}${gap===0?'与对方实血相同。':(gap>0?'多 ':'少 ')+fmt(Math.abs(gap))+' 点实血。'}</p>`;
+}
+function strat(p){
+ const stages=[['预警',p.tell],['反击',p.counter],['取舍',p.tactic]];
+ const op=p.opening;
+ return `<section class="sheet">${head('tactics','攻防提示')}
+ <dl>${stages.map(([l,v])=>`<div class="maneuver"><dt>${l}</dt><dd>${sentence(v)}</dd></div>`).join('')}</dl>
+ ${op?`<div class="metric"><div><small>松手后首次受伤</small><b>第 ${op.idle_first_loss_frames} 帧</b></div><div><small>短反击削减实血</small><b>${op.counter_damage} HP</b></div></div>
+ <p class="baseline">从开场观察起点计时。对照反击中，两席各保留 128 点实血和 5 格气。</p>`:''}</section>`;
+}
+function loot(p){
+ const t=p.trial,g=t.ground,r=t.received,owner=r['令牌持有席'],charges=r['令牌最终次数'];
+ const label=esc(t.partner?'与'+t.partner+'同场':t.players+' 人 · 单首领');
+ const rows=['神龙古水','薤叶芸香','军令状'].map(v=>`<tr><td>${v}</td><td>${g[v]}</td><td>${r[v]}</td></tr>`).join('');
+ const receipt=owner?owner+'P 持有 · '+charges+' 次':'未确认实收';
+ const seal=g['令牌']?`<div class="hold"><strong>${esc(g['令牌'])} <small>${esc(t.seal_item||'')}</small></strong><span>${receipt}</span></div>`:'<p class="baseline">本次未见令牌。</p>';
+ const separate=p.additional_pickup?`<div class="bonus">另一次拾取中，拿到 ${p.additional_pickup['军令状']} 张军令状，${esc(g['令牌'])}最终可用 ${p.additional_pickup['令牌最终次数']} 次。</div>`:'';
+ return `<section class="sheet">${head('loot','击破与实收','<small>'+label+'</small>')}
+ <table aria-label="掉落与拾取对照"><thead><tr><th scope="col">物品</th><th scope="col">地面</th><th scope="col">实收</th></tr></thead><tbody>${rows}</tbody></table>
+ ${seal}<div class="result">${t.party_hp.map((v,i)=>`${i+1}P 余血 <b>${v}</b>`).join('　')}<br>全队消耗 <b>${t.spent}</b> 格气</div>
+ <p class="baseline">${t.players===2?'1P 普通孔明 · 2P 血赵云':'1P 普通孔明'}。单次击破记录，未见的物品仍可能在别局出现。</p>
+ ${separate}${t.note?'<p class="bonus">'+esc(t.note)+'</p>':''}</section>`;
+}
+function trial(p){
+ const rows=source.trials.filter(v=>p.name==='骑象孟优'?v[1].startsWith('双'):v[0]===p.name);
+ if(!rows.length)return '';
+ return `<section class="sheet wide">${head('bonus','加赛入场记录')}
+ ${rows.map(([who,mode,score,after])=>`<div class="hold"><span>${esc(mode)} · ${esc(after)}${p.name==='骑象孟优'?'遇'+esc(who):''}</span><strong>${esc(score)} 分</strong></div>`).join('')}
+ <p class="subtle">这些分数来自单人结算后的实测场次。触发所需的最低分、其他选将顺序和多人条件仍待验证。</p></section>`;
+}
+function gear(p){
+ const item=i=>`${esc(i.name)}<code>${esc(i.id)}</code>`;
+ const table=([title,p])=>`<tr><td>${title}</td><td>${p.hp}</td><td>${p.gauge_full}</td><td>${p.lives_with_current}</td></tr>`;
+ return `<section class="sheet">${head('kit','初始装备')}
+ <dl class="kit"><dt>手持武器</dt><dd>${item(p.starting_weapon)}</dd>
+ <dt>随身道具</dt><dd>${p.inventory.map(i=>item(i)+' × '+i.count).join('、')}</dd>
+ <dt>防具</dt><dd>${p.armor.length?p.armor.map(item).join('、'):'未穿戴'}</dd>
+ <dt>空甲跳跃</dt><dd>${p.unarmored_jump.observed_jumps===3?'三段跳 · 离地后可再跳两次':'单段跳 · 空中追加未见升高'}</dd></dl>
+ <p class="subtle">R 单人同一起点，按段数依次测得最高离地 ${p.unarmored_jump.r_peak_by_jump_count.join(' / ')} 像素。看脚点确认落地，别按固定帧数连按。跳跃途中仍可能受伤。</p></section>
+ <section class="sheet">${head('loot','单人开局对照')}
+ <table aria-label="模式初始状态"><thead><tr><th>模式</th><th>实血</th><th>气格</th><th>命数</th></tr></thead><tbody>${[['C',p],['R',p.r_comparison]].map(table).join('')}</tbody></table>
+ <dl class="kit"><dt>C 模式地面可选武器</dt><dd class="loot">${p.available_weapons.map(item).join('<br>')}</dd></dl>
+ <p class="subtle">这些武器仍需拾取。以背包和手持变化核对换装结果。</p></section>`;
+}
+const throwIcons={
+ 火焰弹:['#aa3928','M12 2c2 6 8 8 8 13a8 8 0 0 1-16 0c0-3 2-6 4-7l2 4q3-5 2-10ZM12 14q-6 7 0 9 6-2 0-9Z'],
+ 烟雾弹:['#477769','M6 18a4 4 0 1 1 1-8 6 6 0 1 1 11 1 4 4 0 1 1 0 8H9M4 14h7M2 21h5'],
+ 金珠:['#94631e','M3 8h7M1 12h8M3 16h7M11 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0Z'],
+ 铁莲花:['#795595','M12 21Q4 14 12 3q8 11 0 18ZM12 21Q2 21 2 9q5 1 6 4M12 21q10 0 10-12-5 1-6 4']
+};
+function throwPattern(name,item){
+ if(name==='金珠'){
+  const speeds=item.horizontal_speeds,y=item.relative_y;
+  if(new Set(y).size===1)
+   return `同一高度可见 ${item.visible_objects} 道影子，按一条线瞄准。<small>每帧 ${speeds.join('、')} 像素。对敌实测仅最慢的一道命中。</small>`;
+  return `${item.visible_objects} 路平射，上下相隔 ${y[1]-y[0]} 像素。<small>三路同速，每帧 ${speeds[0]} 像素。先与敌人对线。</small>`;
+ }
+ if(name==='铁莲花')
+  return `落地后向 ${item.directions} 个方向散射。<small>第 ${item.first_shard_at} 帧首次看到碎片。瞄准敌群将要聚集的位置。</small>`;
+ const points=item.effect_frames.map((f,i)=>`<span>第 ${f} 帧<small>${item.effect_centers_dx[i]} 像素</small></span>`).join('');
+ const effect=name==='火焰弹'?'爆炸':'起烟';
+ return `${item.effect_frames.length===1?'单点':'向前连续 '+item.effect_frames.length+' 处'}${effect}<div class="throw-points">${points}</div>`;
+}
+function throwing(p){
+ const profile=throwsByRole.get(p.role);
+ const cards=Object.entries(throwIcons).map(([name,[color,path]])=>{
+  const item=profile.items[name];
+  const icon=`<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
+  return `<div class="throw-card" style="--tone:${color}"><dt><b>${icon}${name}</b><span>第 ${item.spent_at} 帧扣 1 件</span></dt><dd>${throwPattern(name,item)}</dd></div>`;
+ }).join('');
+ return `<section class="sheet wide throws">${head('throws','基础道具投法','<span class="throw-group">'+esc(profile.group)+' · '+esc(p.name)+'</span>')}
+ <p class="subtle">C 模式双人空地，${source.throws.seat}P 面向右，选好道具后点按 D 一帧。从按键算起，帧数只适用于本次测试。烟火距离从出手时脚下量到各处首次出现的图形中心。图形数量不等于实际命中次数或伤害。</p>
+ <dl class="throw-grid">${cards}</dl>
+ <p class="water"><b>水里不用烟雾弹和火焰弹。</b> N 模式实测，新野曹仁河道、长坂井下都会扣库存，却没有出现烟雾或火焰。</p></section>`;
+}
+function panel(p){
+ return '<section class="sheet" id="hp">'+hp(p)+'</section>'+elements(p)+(boss(p)?strat(p)+loot(p)+(p.menu?'':trial(p)):gear(p)+throwing(p));
+}
+function renderIndex(rows,current,order){
+ let prev='';
+ return rows.map(p=>{
+  const bucket=group(p);
+  const heading=order==='natural'&&prev!==bucket?'<h3>'+bucket+'</h3>':'';
+  prev=bucket;
+  const pos=boss(p)?(p.menu?p.menu.join('-'):'加赛'):'头像'+p.character_id;
+  return heading+`<button class="item" data-key="${p.key}" aria-current="${p.key===current}" aria-label="${esc(p.name)}，${pos}，${p.hp} 点实血"><span class="id">${pos}</span><b>${esc(p.name)}</b>${bar(p.hp,maxHP,'#92a89b')}<strong>${fmt(p.hp)}</strong></button>`;
+ }).join('');
+}
+function init(){
+ let kind='all',current=entries[0].key,visible=entries;
+ const mobile=()=>matchMedia('(max-width:730px)').matches;
+ const row=$('row'),mode=$('order'),q=$('q'),list=$('list'),rail=$('rail');
+ $('version').textContent=source.game+' · '+source.mode;
+ $('foot').textContent=source.game+'　/　'+source.mode+'　/　离线档案';
+ $('tabs').innerHTML=[['all','全部',entries.length],['boss','首领',source.bosses.length],['hero','可玩',source.heroes.length]].map(([k,s,n])=>`<button data-kind="${k}" aria-pressed="false">${s}<span>${n}</span></button>`).join('');
+ row.innerHTML='<option value="">全部位置</option>'+[...new Set(source.bosses.filter(p=>p.menu).map(p=>p.menu[0]))].map(n=>`<option value="${n}">手选第 ${n} 行</option>`).join('')+'<option value="extra">加赛首领</option>';
+ function expand(on){
+  rail.classList.toggle('open',on);
+  $('expand').setAttribute('aria-expanded',String(on));$('expand').textContent=on?'收起名录':'展开名录';
+ }
+ function select(key,scroll=false){
+  const p=byKey(key);
+  if(!p)return;
+  current=key;
+  list.querySelectorAll('.item').forEach(b=>b.setAttribute('aria-current',String(b.dataset.key===key)));
+  $('intro').innerHTML=info(p);$('detail').innerHTML=panel(p);
+  document.title=p.name+' · 武将档案 · 群雄争霸';
+  $('prev').disabled=visible[0]===p;$('next').disabled=visible[visible.length-1]===p;
+  if(scroll){
+   expand(false);
+   const sel=list.querySelector('[aria-current=true]');
+   if(sel&&!mobile()){
+    const a=sel.getBoundingClientRect(),b=list.getBoundingClientRect();
+    if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom+6;
+    if(a.top<b.top)list.scrollTop-=b.top-a.top+6;
+   }
+   if($('profile').getBoundingClientRect().top<0)window.scrollTo(0,0);
+  }
+ }
+ function refresh(keep=false){
+  visible=filter(q.value,kind,row.value,mode.value);
+  document.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===kind)));
+  $('stat').textContent=visible.length+' / '+entries.length+' 位';
+  $('rowsCount').textContent='武将 · '+visible.length+' 位';
+  $('nomatch').hidden=visible.length>0;$('profile').hidden=!visible.length;
+  list.innerHTML=renderIndex(visible,current,mode.value);list.scrollTop=0;
+  if(visible.length){
+   const frozen=keep&&visible.find(p=>p.key===current);
+   const exact=visible.find(p=>normalize(p.name)===normalize(q.value));
+   select((frozen||exact||visible[0]).key);
+  }else{document.title='未找到 · 武将档案';expand(false)}
+ }
+ function reset(){
+  kind='all';q.value=row.value='';mode.value='natural';comparison='auto';refresh();expand(false);q.blur();
+ }
+ $('expand').onclick=()=>expand(!rail.classList.contains('open'));
+ $('tabs').onclick=e=>{
+  const b=e.target.closest('[data-kind]');if(!b)return;
+  kind=b.dataset.kind;row.value='';refresh();expand(visible.length>0);
+ };
+ list.onclick=e=>{const b=e.target.closest('[data-key]');if(b)select(b.dataset.key,true)};
+ $('guide').onclick=()=>$('manual').showModal();$('close').onclick=()=>$('manual').close();
+ $('nomatch').querySelector('button').onclick=reset;
+ $('detail').onchange=e=>{
+  if(e.target.id!=='cmp')return;
+  comparison=e.target.value;$('hp').innerHTML=hp(byKey(current));$('cmp').focus({preventScroll:true});
+ };
+ q.oninput=()=>{refresh();expand(visible.length>1)};
+ q.onfocus=()=>{if(visible.length>1)expand(true)};
+ q.onkeydown=e=>{if(e.key==='Enter'&&visible.length){e.preventDefault();q.blur();select(current,true)}};
+ row.onchange=()=>{if(row.value)kind='boss';refresh();expand(visible.length>0)};
+ mode.onchange=()=>refresh();
+ function turn(k){const idx=visible.findIndex(p=>p.key===current);const p=visible[idx+k];if(p)select(p.key,true)}
+ $('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
+ document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||$('manual').open||e.isComposing)return;
+  if(e.key==='Escape'){reset();return}
+  if(e.target.closest('select,input'))return;
+  if(e.key==='/'){e.preventDefault();q.focus();q.select()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turn(e.key==='ArrowLeft'?-1:1)}
+ });
+ refresh();
+}
+init();
+</script>
+</body>
+</html>

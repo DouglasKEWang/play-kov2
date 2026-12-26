@@ -1,4 +1,4 @@
-"""A live, interruptible attempt at 八阵图 → 点 A → 子龙朱雀, never a replay."""
+"""Interruptible live relays: 八阵图 → 点 A → 子龙朱雀 and 猛龙出闸 → 落雷术."""
 if __package__:
     from .live_items import go
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
@@ -58,11 +58,83 @@ def can_spend(player, boss=None):
     return type(bars) is int and reserve < bars <= 5
 
 
+class Crowd:
+    """One defensive thunder cast at a confirmed group. Keep two full bars."""
+
+    def __init__(self):
+        self.active = self.frame = self.room = None
+        self.retry = 0
+
+    def poll(self, f, s, combat, motion, seat, guarded):
+        room = s.get("chapter_signal"), s.get("phase_byte")
+        if room != self.room or self.frame != f-1:
+            self.active = None
+            if room != self.room or self.frame is None or f <= self.frame:
+                self.retry = 0
+        self.room, self.frame = room, f
+        p = s.get("players", {}).get(seat)
+        actor = combat.get(35+seat, {})
+        body = motion.get(35+seat, {})
+        bars = p.get("gauge_full") if p else None
+        if (seat in guarded or not p or p.get("character_id") != 5 or not p.get("position_valid")
+                or p.get("open_panel") or p.get("form_hint") or p.get("pose_hint")
+                or actor.get("role") != 5 or actor.get("form") != 5 or not actor.get("hp")
+                or not Relay._tracked(body) or body["vertical_offset"]
+                or any(s.get(key) for key in ("prompt", "transition", "boss", "second_boss",
+                                               "well", "exit_hint", "pause_combat", "position_suspended"))):
+            self.active = None
+            return
+        near, upright = set(), set()
+        for e in (*s.get("enemies", ()), *s.get("edge_attacks", ())):
+            slot = e["slot"]+27
+            foe, enemy = motion.get(slot, {}), combat.get(slot, {})
+            if (enemy.get("hp") and (enemy.get("role") or 0) >= 50
+                    and foe.get("mode") in (1, 2, 3, 6, 8) and Relay._tracked(foe)
+                    and abs(foe["world_x"]-body["world_x"]) <= 140
+                    and abs(foe["world_y"]-body["world_y"]) <= 55):
+                near.add(slot)
+                # A pack already launched by the ally is not a fresh threat.
+                if not foe["vertical_offset"] and foe["mode"] != 8:
+                    upright.add(slot)
+        if self.active:
+            start, side, hp = self.active
+            age = f-start
+            if (actor["hp"] != hp or age >= 9 or
+                    (age <= 4 and (len(near) < 2 or bars not in (3, 4, 5)))):
+                self.active = None
+                return
+        else:
+            facing = face_left(s, p)
+            # Reserve the cast for real pressure on the caster, or a nearly
+            # exhausted partner within reach of the group.
+            danger = actor["hp"] <= 40 or any(
+                j != 35 + seat and 0 < combat.get(j, {}).get("hp", 0) <= 24
+                and Relay._tracked(motion.get(j, {}))
+                and sum(abs(motion[j]["world_x"] - motion[n]["world_x"]) <= 140
+                        and abs(motion[j]["world_y"] - motion[n]["world_y"]) <= 55
+                        for n in near) >= 2
+                for j in range(36, 40))
+            if (f < self.retry or not danger or len(near) < 3 or len(upright) < 2
+                    or bars not in (3, 4, 5)
+                    or facing is None or body["mode"] != 2):
+                return
+            side = LEFT if facing else RIGHT
+            self.active = f, side, actor["hp"]
+            self.retry = f+600
+            age = 0
+        if age < 4:
+            return RIGHT if side == LEFT else LEFT
+        return side | B if age < 8 else 0
+
+
 class Relay:
     # A positive list avoids assuming every boss can be lifted.
     candidates = {"曹仁", "牛金", "徐晃", "孙权", "曹操", "沙摩柯", "黄盖"}
 
-    def __init__(self):
+    def __init__(self, *, cao="auto"):
+        if cao not in ("auto", "phoenix", "dragon", "save"):
+            raise ValueError("曹仁合击选择应为 auto、phoenix、dragon 或 save")
+        self.cao = cao
         self.stage = self.note = self.blocked = None
         self.until = self.retry = 0
         self.paid = False
@@ -74,7 +146,8 @@ class Relay:
             if self.name == "曹仁" or not self.connected:
                 self.blocked = self.name
             if not self.connected:
-                self.note = f"{self.name}合击未确认追击命中，停止重复消耗八阵图"
+                self.note = ("曹仁猛龙出闸未确认接雷，收手留气" if self.stage in ("猛龙出闸", "落雷术")
+                             else f"{self.name}合击未确认追击命中，停止重复消耗八阵图")
         self.stage = None
 
     def _afford(self, one, two, hp):
@@ -82,6 +155,104 @@ class Relay:
             return False
         # Carry two bars across Cao Ren: escort and the lower-right weapon chest.
         return self.name != "曹仁" or (one["gauge_full"] >= 3 and hp >= 132)
+
+    def _cao(self, s, pair, combat, motion):
+        """Pick a branch only for a verified solitary, grounded opponent."""
+        if self.cao in ("save", "phoenix"):
+            return self.cao
+        body = motion.get(27 + self.slot, {})
+        one, two = motion.get(36, {}), motion.get(37, {})
+        if not self._tracked(one, two, body):
+            # Legacy two-seat host may not expose slot 2.
+            return "phoenix" if self.cao == "auto" else "save"
+        solo = not any(28 <= j < 36 and j != 27 + self.slot and v.get("hp")
+                       for j, v in combat.items())
+        if not solo:
+            return "phoenix" if self.cao == "auto" else "save"
+        if any(v["mode"] != 2 or v["vertical_offset"] for v in (one, two, body)):
+            return "save"
+        dx = body["world_x"] - two["world_x"]
+        # Inside the spear's dead zone the same command can cost a bar
+        # and connect only once. Use the old high-damage setup up close.
+        if abs(dx) <= 35 and self.cao == "auto":
+            return "phoenix" if combat[27+self.slot]["hp"] >= 210 else "save"
+        if (not 72 <= abs(dx) <= 104 or s.get("hit_labels")
+                or any(abs(body["world_y"] - m["world_y"]) > 10 for m in (one, two))
+                or face_left(s, pair[2]) != (dx < 0)
+                or face_left(s, pair[1]) != (body["world_x"] < one["world_x"])):
+            return "save"
+        self.side = LEFT if dx < 0 else RIGHT
+        return "dragon"
+
+    @staticmethod
+    def _tracked(*bodies):
+        return all(type(m.get(k)) is int for m in bodies
+                   for k in ("world_x", "world_y", "vertical_offset", "mode"))
+
+    def _dragon(self, f, s, pair, e, hp, combat, motion):
+        """Confirm the actual charge and a live late hit, not just a timer."""
+        target = motion.get(27 + self.slot, {})
+        one, two = motion.get(36, {}), motion.get(37, {})
+        if (self.last_frame + 1 != f or f - self.last_seen > 10 or not self._tracked(one, two, target)
+                or any(combat.get(slot, {}).get("role") != role or combat[slot].get("form") != role
+                       or combat[slot].get("hp") != self.team_hp[slot] for slot, role in ((36, 5), (37, 13)))
+                or any(28 <= j < 36 and j != 27 + self.slot and v.get("hp")
+                       for j, v in combat.items()) or s["effects"].get("bagua")
+                or any(v.get("open_panel") or v.get("form_hint") for v in s["players"].values())):
+            return self.cancel()
+        self.last_frame = f
+        if self.stage == "猛龙出闸":
+            age = f - self.start
+            if age <= 4:
+                if (not e or len(pair) != 2 or not self._afford(pair[1], pair[2], hp)
+                        or target.get("mode") != 2 or two.get("mode") != 2
+                        or abs(target["world_y"] - two["world_y"]) > 10
+                        or (target["world_x"] < two["world_x"]) != (self.side == LEFT)):
+                    return self.cancel()
+                if age < 4:
+                    return 0, RIGHT if self.side == LEFT else LEFT
+                # Once B is issued, never retry this boss after ambiguity.
+                self.blocked = self.name
+            if age < 8:
+                return 0, self.side | B
+            # Blood Zhao Yun's portrait may flicker during the charge.
+            bars = s["players"].get(2, {}).get("gauge_full")
+            self.paid |= bars is not None and bars < self.bars
+            if hp < self.previous_hp and target.get("mode") == 8 and two.get("mode") == 6:
+                self.contacts += 1
+            if hp > self.previous_hp or (age > 32 and (not self.paid or not self.contacts or two["mode"] != 6)):
+                return self.cancel()
+            self.previous_hp = hp
+            if not (self.paid and self.contacts >= 16 and e and 1 in pair
+                    and any(v["value"] == 18 for v in s.get("hit_labels", ()))):
+                return 0, 0
+            if (hp < 44 or one.get("mode") != 2 or target.get("mode") != 8
+                    or not -95 <= target.get("vertical_offset", 0) < 0
+                    or abs(target["world_y"] - one["world_y"]) > 12
+                    or abs(target["world_x"] - one["world_x"]) > 150):
+                return self.cancel()
+            self.side = LEFT if target["world_x"] < one["world_x"] else RIGHT
+            if face_left(s, pair[1]) != (self.side == LEFT):
+                return self.cancel()
+            self.stage, self.launch, self.launch_hp = "落雷术", f, hp
+            self.bolt_bars, self.bolt_paid = pair[1].get("gauge_full"), False
+            self.until = f + 65
+        age = f - self.launch
+        if age <= 4:
+            if (not e or 1 not in pair or not can_spend(pair[1]) or pair[1]["gauge_full"] < 3 or hp < 44
+                    or target["mode"] != 8 or one["mode"] != 2 or abs(target["world_y"] - one["world_y"]) > 12
+                    or (target["world_x"] < one["world_x"]) != (self.side == LEFT)):
+                return self.cancel()
+            if age < 4:
+                return (RIGHT if self.side == LEFT else LEFT), 0
+        if age < 8:
+            return self.side | B, 0
+        bars = s["players"].get(1, {}).get("gauge_full")
+        self.bolt_paid |= bars is not None and bars < self.bolt_bars
+        if not self.connected and self.bolt_paid and hp < self.launch_hp:
+            self.connected = True
+            self.note = f"落雷术接力期间，曹仁体力 {self.launch_hp} → {hp}"
+        return 0, 0
 
     def poll(self, f, s, pair, e, allow_start, combat, motion):
         """Match the visible target to its battle slot before committing either special."""
@@ -101,11 +272,18 @@ class Relay:
                     or (name == "曹仁" and (self.role != 26 or e["shape"] == 0x253D2C
                         or not lifted(e) and motion.get(36, {}).get("mode") != 2))):
                 return None
-            self.stage, self.start = "八阵图", f
+            kind = self._cao(s, pair, combat, motion) if name == "曹仁" else "phoenix"
+            if kind == "save":
+                return None
+            self.start, self.last_seen = f, f
             self.until, self.retry = f + 300, f + 480
             self.connected = self.paid = False
-            self.bars = pair[1]["gauge_full"]
-            self.last_seen = f
+            if kind == "dragon":
+                self.stage, self.bars = "猛龙出闸", pair[2]["gauge_full"]
+                self.last_frame, self.previous_hp, self.contacts = f - 1, body["hp"], 0
+                self.team_hp = {i: combat.get(i, {}).get("hp") for i in (36, 37)}
+            else:
+                self.stage, self.bars = "八阵图", pair[1]["gauge_full"]
         body = combat.get(27 + self.slot, {})
         hp = body.get("hp")
         if (f >= self.until or name != self.name or body.get("role") != self.role or not hp
@@ -113,6 +291,8 @@ class Relay:
             return self.cancel()
         if e:
             self.last_seen = f
+        if self.stage in ("猛龙出闸", "落雷术"):
+            return self._dragon(f, s, pair, e, hp, combat, motion)
         if self.stage == "子龙朱雀" and hp < self.launch_hp and not self.connected:
             self.connected = True
             self.note = f"子龙朱雀追击期间，{name}体力 {self.launch_hp} → {hp}"

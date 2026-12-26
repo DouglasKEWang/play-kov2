@@ -182,9 +182,14 @@ class Record:
                        for i, p in s["players"].items()),
                  tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
                  (s.get("dam") or {}).get("stage"), controller.xinye_fire)
-        if notes or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
+        chain = controller.chains.events + controller.special.events
+        if notes or chain or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
+            row["defense_reason"] = dict(controller.guard.reasons)
+            row["enemy_hp"] = controller.enemy_hp
+            if chain:
+                row["chains"] = chain
             if s.get("chapter") == 3 and self.changban:
                 row["route_note"] = controller.route_note
                 row["changban"] = self.changban.report()
@@ -229,7 +234,8 @@ class Record:
 class Frames:
     """One producer owns the controls. A permit limits work ahead of the viewer."""
 
-    def __init__(self, depth, game_task):
+    def __init__(self, depth, game_task, drive=None):
+        self.drive = drive or _drive
         self.game_task = game_task
         self.credits = Semaphore(depth)
         self.stop = Event()
@@ -245,21 +251,21 @@ class Frames:
     def produce(self, g, record, limit):
         try:
             with self.game_task:
-                return _drive(g, self, record, limit)
+                return self.drive(g, self, record, limit)
         finally:
             self.mailbox.put(None)
 
 
-def run(g, view, record, limit=None):
+def run(g, view, record, limit=None, *, drive=None):
     """Bound the display delay, including at startup, pause and window close."""
     depth = getattr(view, "depth", 1)
     if depth == 1:
-        return _drive(g, view, record, limit)
+        return (drive or _drive)(g, view, record, limit)
     if not 2 <= depth <= 8:
         raise ValueError("实时画面缓冲需要 2 至 8 帧")
     if not view.pump(label(0)):
         return "窗口关闭"
-    pipe = Frames(depth, getattr(view, "game_task", nullcontext()))
+    pipe = Frames(depth, getattr(view, "game_task", nullcontext()), drive)
     pending = deque()
     with getattr(view, "playback_task", nullcontext()), \
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="kov2") as worker:
@@ -324,7 +330,7 @@ def _drive(g, view, record, limit=None):
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
             # Grounded/airborne status is needed for defense in every chapter.
-            motion = g.motion()
+            motion = g.party_motion() if getattr(g, "party_motion_available", False) else g.motion()
             if g.frame != f:
                 raise RuntimeError("观察期间帧号改变")
             present = any(p.get("character_id") == pilot.roster[i][0]
@@ -347,10 +353,12 @@ def _drive(g, view, record, limit=None):
 
 def prepare(args):
     names, plan = selection(args.team, args.xinye)
-    roms, exe = play.paths(args.roms, args.exe)
+    roms, exe = play.paths(args.roms, play.party_host(args.exe))
     host = pgm.realtime_binary(exe)
     pg, _ = live_view.media_modules()
+    features = json.loads(host.with_name("build.json").read_text("ascii")).get("features", [])
     details = dict(ready=True, started=False, skill_version=update.verified_version(),
+                   party_motion="party-motion-v1" in features,
                    audio_mixer="audioop" if live_view.audioop else "python",
                    media="pygame-ce " + pg.version.ver, seats=names, fps=60,
                    source_size=list(pgm.SIZE), requested_scale=args.scale,

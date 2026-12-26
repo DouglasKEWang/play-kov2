@@ -8,10 +8,16 @@ from dataclasses import dataclass
 if __package__:
     from .pgm import UP, DOWN, LEFT, RIGHT, C
     from .boss_guard import BossGuard
+    from .landing import AirGuard
+    from .close_guard import CloseGuard
+    from .breakout import Breakout
     from .defense import ROLES
 else:
     from pgm import UP, DOWN, LEFT, RIGHT, C
     from boss_guard import BossGuard
+    from landing import AirGuard
+    from close_guard import CloseGuard
+    from breakout import Breakout
     from defense import ROLES
 
 
@@ -51,6 +57,7 @@ GUARD = LEFT | C, RIGHT | C
 # On the return fight the second player may still be running into the lane
 # when the rush starts. Track entry into range until the attack ends.
 REMATCH_RUSH = Cue(270, 18, 60, "夏侯惇再战远冲，提前让开")
+REMATCH_LEAP = Cue(180, 18, 42, "夏侯惇再战起跳，保持错线")
 
 
 def face_left(state, actor):
@@ -107,6 +114,10 @@ def incoming(s):
                     break
         elif shape in RAMS and w == 192 and h in (73, 74) and palette == 8:
             yield Threat("冲车", x+64 if left else x+w-64, y+h-8, left, 17, 95)
+        elif ((shape, w, h) in ((0x781E31, 288, 73), (0x782357, 288, 76), (0x7828B3, 288, 74))
+              and palette == 8 and left):
+            # The 288px ram has a longer nose and a different foot anchor.
+            yield Threat("冲车", x+16, y+h-11, True, 17, 112)
         elif shape in CHARGES and 96 <= h <= 112:
             yield Threat("骑兵冲刺", x+36 if left else x+w-36, y+h, left, 20, 112)
 
@@ -116,6 +127,7 @@ class GuardStyle:
     hold = 4
     recover = 8
     lead = 0
+    melee_reach = 85
 
     def grounded(self, hero):
         return hero.get("mode") == 2 and not hero.get("vertical_offset")
@@ -151,6 +163,7 @@ class KongmingGuard(GuardStyle):
 
 class BloodZhaoYunGuard(GuardStyle):
     lead = 6
+    melee_reach = 93
 
     def landing_step(self, hero, group):
         # A known follow-up starts just before landing. Only pre-hold a lane change.
@@ -174,7 +187,8 @@ DEFAULT_STYLE = GuardStyle()
 def _response(state, body, enemy, old, hero, group, cue, style):
     dx = body["world_x"] - hero["world_x"]
     dy = body["world_y"] - hero["world_y"]
-    landing = style.landing_step(hero, group)
+    landing = (style.landing_step(hero, group) or
+               (cue == REMATCH_LEAP and hero.get("mode") == 3 and hero.get("vertical_offset") == 0))
     if abs(dx) > cue.range_x or abs(dy) > cue.lane or (not style.grounded(hero) and not landing):
         return None
     if group == 3:
@@ -204,15 +218,18 @@ def _response(state, body, enemy, old, hero, group, cue, style):
 class Defense:
     """Resolve immediate threats per seat. Leave all unthreatened seats free."""
 
-    def __init__(self, roster=None, *, challenge=False):
+    def __init__(self, roster=None, *, challenge=False, breakout=False):
         if roster is not None and any(type(i) is not int or i not in range(1, 5) for i in roster):
             raise ValueError("座位应为 1 至 4")
         self.roster = None if roster is None else dict(roster)
         self.challenge = challenge
+        # Passive defense drills never trade health or initiate an attack.
+        self.allow_breakout = breakout
         self.reset()
 
     def reset(self):
-        self.previous = None
+        self.previous = self.room = None
+        self.bursting = set()
         self.group = 0
         self.held = {}
         self.pulses = {}
@@ -220,10 +237,14 @@ class Defense:
         self.frame = None
         self.seats = {}
         self.boss_guard = BossGuard() if self.challenge else None
+        self.close = CloseGuard()
+        self.air = AirGuard()
+        self.escape = Breakout() if self.allow_breakout else None
 
     def _forget(self, seat):
         self.pulses.pop(seat, None)
         self.held.pop(seat, None)
+        self.close.plans.pop(seat, None)
         if self.boss_guard:
             self.boss_guard.forget(seat)
 
@@ -258,19 +279,42 @@ class Defense:
         self.reasons[seat] = threat.kind
         return key
 
-    def poll(self, frame, state, combat, motion, *, rematch=False):
-        if (state.get("pause_combat") or state.get("prompt") or state.get("transition")
-                or state.get("position_suspended") or (not self.challenge and not state.get("chapter"))):
+    def poll(self, frame, state, combat, motion, *, rematch=False, managed=None):
+        room = tuple(state.get(k) for k in ("chapter", "chapter_signal", "phase_byte"))
+        if (state.get("prompt") or state.get("transition") or state.get("position_suspended")
+                or (not self.challenge and not state.get("chapter"))):
             self.reset()
             return {}
-        if self.frame is None or self.frame + 1 != frame:
+        if state.get("pause_combat"):
+            # Hit stop can briefly suspend control with the same players
+            # on screen. Drop all held keys, not the cost already paid.
+            last, seats = self.escape, self.seats
+            uninterrupted = self.room == room and self.frame == frame - 1
             self.reset()
-        self.frame = frame
+            if last and uninterrupted and last.attempts:
+                visible = identified_players(state)
+                for seat, attempt in last.attempts.items():
+                    actor = combat.get(35+seat, {})
+                    if (attempt.confirmed and seats.get(seat) == visible.get(seat)
+                            and seat in visible and actor.get("hp")
+                            and actor.get("role") == actor.get("form") == attempt.role
+                            and (managed is None or seat in managed)):
+                        attempt.clear = 0
+                        self.escape.attempts[seat] = attempt
+                        if seat in last.recent:
+                            self.escape.recent[seat] = last.recent[seat]
+                        self.seats[seat] = seats[seat]
+                self.room, self.frame = room, frame
+            return {}
+        if self.frame is None or self.frame + 1 != frame or self.room != room:
+            self.reset()
+        self.room, self.frame = room, frame
+        self.bursting.clear()
         self.reasons.clear()
         seats = identified_players(state) if self.roster is None else self.roster
         for seat, old_id in self.seats.items():
-            if seats.get(seat) != old_id:
-                self._forget(seat)
+            if seats.get(seat) != old_id or (managed is not None and seat not in managed):
+                self.release(seat)
         self.seats = seats
         if self.boss_guard:
             self.boss_guard.observe(frame, state, combat, motion)
@@ -284,18 +328,31 @@ class Defense:
         enemy = next((e for e in state.get("enemies", ()) if e["is_boss"] and e["slot"] == 1), None) if xiahou else None
         old, self.previous = self.previous, enemy
         watch_rush = rematch and group == 4
-        cue = REMATCH_RUSH if watch_rush else XIAHOU.get(group)
-        changed = group != self.group
-        self.group = group
+        # The airborne spin in the return fight never has a host attack
+        # group. Distinguish it from walking, jumping and knock-down.
+        leap = (rematch and xiahou and not group and body["mode"] == 3
+                and body.get("vertical_offset", 0) < 0)
+        cue = REMATCH_LEAP if leap else REMATCH_RUSH if watch_rush else XIAHOU.get(group)
+        signature = "leap" if leap else group
+        changed = signature != self.group
+        self.group = signature
         if changed:
             self.held.clear()
         out = {}
-        if not self.boss_guard and not cue and not threats and not self.pulses:
+        self.close.observe(frame, state, combat, motion)
+        landing = self.air.poll(frame, state, combat, motion)
+        if not (self.boss_guard or cue or threats or self.pulses or landing
+                or self.close.bodies or self.close.plans or self.escape):
             return out
         for seat, (character, role) in seats.items():
+            if managed is not None and seat not in managed:
+                continue
             p = state["players"].get(seat)
             slot = 35 + seat
             actor = combat.get(slot, {})
+            if actor.get("hp") == 0:
+                self.release(seat)
+                continue
             if (not ready(p) or p.get("character_id") != character
                     or actor.get("role") != role or actor.get("form") != role
                     or not actor.get("hp") or slot not in motion):
@@ -303,6 +360,20 @@ class Defense:
                 continue
             hero = {**p, **motion[slot]}
             style = STYLES.get(character, DEFAULT_STYLE)
+            if seat in landing and landing[seat]:
+                self._forget(seat)
+                self.reasons[seat] = self.air.reasons[seat]
+                out[seat] = landing[seat]
+                continue
+            if self.escape:
+                escape = self.escape.react(
+                    frame, seat, hero, actor, state, combat, motion,
+                    can_block=lambda attacks: self.close.single_direction(hero, style, attacks))
+                if escape is not None:
+                    self._forget(seat)
+                    self.bursting.add(seat)
+                    out[seat], self.reasons[seat] = escape
+                    continue
             if self.boss_guard:
                 plan = self.boss_guard.react(frame, seat, hero, actor["hp"], style)
                 if plan:
@@ -310,7 +381,7 @@ class Defense:
                     self.reasons[seat] = plan.reason
                     out[seat] = plan.key
                     continue
-            if cue and (changed or (watch_rush and seat not in self.held)):
+            if cue and (changed or ((leap or watch_rush) and seat not in self.held)):
                 key = _response(state, body, enemy, old, hero, group, cue, style)
                 if key is not None:
                     self.held[seat] = (frame + cue.hold, key, actor["hp"])
@@ -326,7 +397,24 @@ class Defense:
             key = self._intercept(frame, seat, hero, actor["hp"], style, threats)
             if key is not None:
                 out[seat] = key
+                self.close.plans.pop(seat, None)
+            elif seat in landing:
+                out[seat] = landing[seat]
+                self.reasons[seat] = self.air.reasons[seat]
+                self.close.plans.pop(seat, None)
+            else:
+                move = self.close.react(frame, seat, hero, actor["hp"], style, combat, motion)
+                if move:
+                    out[seat], self.reasons[seat] = move
         return out
+
+    def release(self, seat):
+        """Hand control back without leaving a held key or a logged response."""
+        self._forget(seat)
+        self.bursting.discard(seat)
+        if self.escape:
+            self.escape.forget(seat)
+        self.reasons.pop(seat, None)
 
     def protect(self, game, pads, *, seats=None, rematch=False):
         """Return a new pad tuple. Never advance the game or replace a human seat."""
@@ -346,7 +434,7 @@ class Defense:
         else:
             motion = game.motion()
         state = read_ram(game.ram(), sprites=True)
-        active = self.poll(game.frame, state, game.combat(), motion, rematch=rematch)
+        active = self.poll(game.frame, state, game.combat(), motion, rematch=rematch, managed=managed)
         for seat in set(self.seats) - managed:
             self._forget(seat)
             self.reasons.pop(seat, None)
@@ -391,4 +479,4 @@ class StreetExit:
 
 
 def inward(p):
-    return {"left": RIGHT, "right": LEFT}.get(p.get("clipped_edge"), 0)
+    return {"left": RIGHT, "right": LEFT, "bottom": UP}.get(p.get("clipped_edge"), 0)

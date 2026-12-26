@@ -150,6 +150,24 @@ class Powder:
                 self.closing = f
         return (key, 0) if i == 1 else (0, key)
 
+    def recover(self, s, seat, motion):
+        """Walk a grounded thrower back across the bottom edge before aiming."""
+        if (self.lit != {"left", "right", "upper"} or not self.active(s)
+                or s.get("position_suspended") or s.get("pause_combat")
+                or s.get("prompt") or s.get("transition")):
+            return 0
+        player = s.get("players", {}).get(seat) or {}
+        actor = (motion or {}).get(35 + seat, {})
+        cy = (s.get("camera") or {}).get("y")
+        y = actor.get("world_y")
+        if (player.get("position_valid") is False and not player.get("open_panel")
+                and not player.get("form_hint") and (player.get("hp_pixels") or 0) > 0
+                and (player.get("lives_with_current") or 0) > 0
+                and actor.get("mode") == 2 and actor.get("vertical_offset") == 0
+                and cy is not None and y is not None and y - cy >= 224):
+            return UP
+        return 0
+
     def _last(self, f, s, available, combat, motion):
         # The fourth ignition, not the last bomb in the party. A spare can drop mid-fight.
         quiet = {i: 0 for i in available}
@@ -175,9 +193,11 @@ class Powder:
         if not holders:
             return {}
         self.note = "留第四处，引夏侯惇回火药区"
-        if not all(i in available and 35+i in motion for i in (1, 2)) or 28 not in motion:
-            return quiet
         owner = min(holders, key=lambda i: (not item_ready(s, i, FIRE), i))
+        if not all(i in available and 35+i in motion for i in (1, 2)) or 28 not in motion:
+            if owner not in available and 3-owner in available and self.recover(s, owner, motion):
+                quiet[3-owner] = DOWN
+            return quiet
         p = available[owner]
         if not item_ready(s, owner, FIRE):
             if f - self.attempt >= 75 and f - self.closing >= 12 and p.get("panel_closed"):
@@ -188,10 +208,13 @@ class Powder:
         # let the other player draw Xiahou Dun back to the middle of the fires.
         left = point == "left"
         tx = x + 115 if left else x - 115
+        # With 1P aiming at world Y=240 the camera follows 2P upward.
+        # Keep the lower marker visible without drawing the rider past it.
+        lure_y = 220 if point == "lower" and owner == 1 else 195
         for i in available:
             actor = motion[35+i]
             here = dict(center_x=actor["world_x"], lane_y=actor["world_y"])
-            quiet[i] = go(here, tx, y, 12, 7) if i == owner else go(here, 180, 195, 8, 5)
+            quiet[i] = go(here, tx, y, 12, 7) if i == owner else go(here, 180, lure_y, 8, 5)
         if quiet[owner]:
             return quiet
         if face_left(s, p) != left:
@@ -233,6 +256,8 @@ class Powder:
         pending = {name for name, t in self.thrown.items() if f - t < 80}
         output = {}
         total = sum(quantity(p, FIRE) for p in s["players"].values())
+        weapon_pair = (s["players"].get(1, {}).get("character_id") == 6 and
+                       s["players"].get(2, {}).get("character_id") == 7)
         for i, p in available.items():
             if not sites or not quantity(p, FIRE):
                 continue
@@ -250,7 +275,17 @@ class Powder:
                 left = True
             if tx > 332:
                 left = False
-            k = go(p, tx + (115 if left else -115), ty, 33, 9)
+            aim, radius = p, 33
+            if weapon_pair and i == 1:
+                # Diaochan's sprite centre can cross the aim boundary just by
+                # turning. Align the feet and leave room for the turn itself.
+                foot = (motion or {}).get(36, {}).get("world_x")
+                cam = (s.get("camera") or {}).get("x")
+                if foot is not None and cam is not None:
+                    aim = dict(p, center_x=foot - cam)
+                    if face_left(s, p) != left:
+                        radius = 20
+            k = go(aim, tx + (115 if left else -115), ty, radius, 9)
             if not k and face_left(s, p) != left:
                 k = LEFT if left else RIGHT
             if not k:
@@ -263,4 +298,12 @@ class Powder:
                 total -= 1
             output[i] = k
             sites.remove(target)
+        # While retreating to the powder, the unarmed partner must not chase
+        # the rider back out of the field. Defense and aimed throws take priority.
+        if weapon_pair and self.approach and 1 in output and 2 in available and 2 not in output:
+            partner = (motion or {}).get(37, {})
+            x, y = partner.get("world_x"), partner.get("world_y")
+            if x is not None and y is not None:
+                output[2] = go(dict(center_x=x, lane_y=y), 200, 180, 10, 6)
+                self.note = "普通貂蝉对准火药，普通庞统错线接应"
         return output

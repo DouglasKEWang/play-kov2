@@ -219,6 +219,7 @@ FIRE_POINTS = {(104, 200): "left", (304, 200): "right",
 CHEST_SHAPES = {(0x779F93, 48, 25): "wood", (0x77A1AA, 48, 22): "silver",
                 (0x779E43, 64, 32): "large"}
 CHEST_LAYOUTS = {
+    (2, 0): {(1018, 194): "wood"},  # street, outside the armory
     (2, 6): {(399, 193): "wood", (418, 232): "wood"},
     (2, 8): {(106, 196): "wood", (111, 240): "wood", (394, 194): "silver", (255, 200): "large"},
     (3, 0): {(736, 193): "wood", (1051, 196): "large"},
@@ -426,8 +427,8 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
-    if (character, seat) not in ((11, 0), (11, 1), (5, 0), (4, 0), (13, 1), (3, 0), (12, 1),
-                                  (6, 0), (7, 1)):
+    if not (character in (7, 11) and seat in range(4)) and (character, seat) not in (
+            (5, 0), (4, 0), (13, 1), (3, 0), (12, 1), (6, 0)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
     if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
@@ -435,8 +436,8 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
     if ram[0x11534 + 0x12E*seat] != len(items):
         return None
     if character in (6, 7):
-        # China N, ordinary Diaochan 1P and Pang Tong 2P. Check the swap and
-        # allow an empty spare list after dropping the starter.
+        # Match the owner, not an assumed duo position. Tested ordinary
+        # Pang Tong on all four seats. A spare alone never identifies a swap.
         old, new, plain, upgrade = (("0x024E", "0x024F", 0x387840, 0x387880) if character == 6
                                     else ("0x0251", "0x0253", 0x387A40, 0x387A80))
         spares = [v["id"] for v in items if "0x024E" <= v["id"] <= "0x0253"]
@@ -483,6 +484,12 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
     weapons = {it["id"] for it in items if it["id"] in ("0x023F", "0x0242", "0x0243", "0x025C")}
     if tag == 0x38B100 and "0x0243" not in weapons:
         return "0x0243"
+    # The starter and halberds can share a tag. Only identify the plain
+    # spear before halberds are obtainable, or in a fresh C setup.
+    chapter = ram[0x13AD1]
+    if tag == 0x38B0C0 and not weapons and (chapter in (1, 2, 8) or
+            chapter == 3 and struct.unpack_from(">H", ram, 0x13DC8)[0] < 6):
+        return "0x0242"
     if tag == 0x38B0C0 and "0x0243" in weapons and "0x0242" not in weapons:
         pos = 0x15758 + seat*100
         idx = queue.get(ram[pos:pos+10])
@@ -842,7 +849,9 @@ def _draw_lanes(ram):
 def _fire_sites(ram, rows, lanes, queue, cx, cy):
     """A site keeps its world anchor as the small marker changes to a large flame."""
     sites = {}
-    for pos in range(0x17C58, 0x17C8A, 10):
+    # Fire markers may occupy four consecutive descriptors or alternate
+    # entries starting at 0x17C6C (the lower one is then at 0x17CA8).
+    for pos in range(0x17C58, 0x17CB2, 10):
         idx = queue.get(ram[pos:pos+10])
         depth = lanes.get(pos)
         if idx is None or depth is None:
@@ -1402,6 +1411,12 @@ def _scene(ram, rows, players, queue, labels):
                 and x < 448 and x + width > 0 and y < 224 and y + height > 0
                 and player.get("character_id") is not None):
             player["clipped_edge"] = "left" if x + width // 2 < 0 else "right"
+        elif (not valid and not suspended and depth is not None and 224 <= depth - cy <= 248
+              and 0 <= x + width // 2 < 448 and y < 224 and y + height > 0
+              and player.get("character_id") is not None):
+            # A vertical camera pan can leave the feet, but not the torso,
+            # beneath the frame. Keep aim invalid until we can see the lane.
+            player["clipped_edge"] = "bottom"
         player.update(_vitals(ram, seat - 1))
         # At MAX the animation still shows a full 64-pixel gauge under the five.
         # A full progress bar on its own is insufficient evidence of MAX.
@@ -1432,9 +1447,19 @@ def _scene(ram, rows, players, queue, labels):
                        6: (0x36, 0x37)}.get(phase, ()),
                    5: {0: (0x38, 0x39, 0x3A), 4: (0x23, 0x24), 5: (0x30, 0x31),
                        7: (0x2B, 0x2C, 0x2D), 8: (0x26, 0x27, 0x28)}.get(phase, ())}.get(chapter, ())
-    # Xinye can put a live spearman in slot 6 (combat record 33, palette 17).
-    for n in range(6 if chapter == 2 else 5):
-        actor = locate(0x16E1C + 100 * n)
+    # A six-soldier wave is possible in Xinye and Changban. Keep
+    # cropped attack sprites separate: they are cues, never aim points.
+    edge_attacks = []
+    for n in range(6 if chapter in (2, 3) else 5):
+        pos = 0x16E1C + 100*n
+        actor = locate(pos)
+        if not actor and not suspended:
+            idx = queue.get(ram[pos:pos + 10])
+            if idx is not None and lanes.get(pos) is not None:
+                x, y, w, h, pal, flip, shape = rows[idx]
+                if (pal == 12+n and x < 448 and x+w > 0 and 0 <= lanes[pos]-cy < 224
+                        and y < 224 and y+h > 0 and not 0 <= x+w//2 < 448):
+                    edge_attacks.append(dict(sprite_index=idx, shape=shape, slot=n+1))
         if not actor or suspended:
             continue
         group = actor["shape"] >> 16
@@ -1459,7 +1484,9 @@ def _scene(ram, rows, players, queue, labels):
             matched = second
         if chapter == 3 and n == 1 and group in (0x3E, 0x3F, 0x40, 0x41) and (ram[0x1712B] & 0x7F) in (0x42, 0x43):
             matched = second
-        if actor["palette"] == 12 + n or (matched and actor["palette"] in (9, 10)):
+        early_zhang = (chapter == 3 and phase == 1 and n == 0 and actor["palette"] == 9
+                       and group in (0x2E, 0x2F))
+        if actor["palette"] == 12 + n or early_zhang or (matched and actor["palette"] in (9, 10)):
             if matched:
                 matched["slot"] = n + 1
                 if (chapter == 3 and n == 0 and not matched["hp_pixels"]
@@ -1558,6 +1585,7 @@ def _scene(ram, rows, players, queue, labels):
             "chests": chests, "dam": dam, "refuge_cart": cart,
             "road_carts": road, "well": well, "horse_race": race, "wei_ship": ship, "wu_ship": wu,
             "section_signal": section if camera else None, "enemies": enemies, "drops": drops,
+            "edge_attacks": edge_attacks,
             "exit_hint": xinye_exit(rows, camera, chapter, phase, section) if not pause else None,
             "overlapping_weapons": (_overlapping_weapons(ram, rows, players, queue, lanes, cy)
                                     if (chapter, phase, section) == (8, 0, 0) else []),

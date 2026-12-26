@@ -61,6 +61,14 @@ class Route(unittest.TestCase):
         self.s["enemies"] = []
         self.assertTrue(all(k & RIGHT for k in self.go(15)))
 
+    def test_bridge_retreat_before_the_carts_but_not_on_the_well_rim(self):
+        self.s.update(phase_byte=1, section_signal=1)
+        for f in range(6):
+            self.assertIsNone(self.route.edge.poll(f, self.s, self.one, 1))
+        self.assertEqual(self.route.edge.poll(6, self.s, self.one, 1)[0], LEFT)
+        self.s["well"] = dict(rim={})
+        self.assertIsNone(self.route.edge.poll(7, self.s, self.one, 1))
+
     def test_door_and_non_changban_scene_do_not_trigger_edge_actions(self):
         for area, exit_hint in (((2, 0), None), ((3, 1), None), ((3, 0), "right")):
             self.s.update(chapter=area[0], phase_byte=area[1], exit_hint=exit_hint)
@@ -72,20 +80,25 @@ class Route(unittest.TestCase):
         self.s["sprites"] = [(200, 100, 64, 48, 6, 0, 0x555BD7)]
         self.go(0)
         self.assertIsNone(self.route.elder)
-        self.s["sprites"] = [[0]*7, (200, 100, 64, 48, 6, 1, 0x555BD7)]
+        self.s["sprites"] = [[0]*7, (130, 100, 64, 48, 6, 1, 0x555BD7)]
         self.go(1)
         self.assertEqual(self.route.elder, 1)
         self.assertIsNone(self.route.attack)
         self.c.update({i: dict(role=58, hp=55) for i in range(28, 32)})
-        self.assertEqual(self.go(2)[1], LEFT)
-        for f in range(3, 6):
-            self.go(f)
-        self.assertEqual(self.go(6)[1], RIGHT | B)
-        self.two["gauge_full"] = 1
-        self.assertFalse(self.go(7)[1] & B)
+        self.go(2)
+        self.assertIsNone(self.route.attack)  # Off-screen enemies are not a cue.
+        self.s["enemies"] = [dict(slot=i, center_x=415, lane_y=self.one["lane_y"], is_boss=False,
+                                   xywh=[395, 135, 40, 42]) for i in range(1, 5)]
+        self.m[36].update(mode=2)
+        self.assertEqual(self.go(3)[0], RIGHT)
+        for f in range(4, 11):
+            self.assertFalse(self.go(f)[1] & B)
+        first, second = self.go(11)
+        self.assertEqual(first, RIGHT | B)
+        self.assertFalse(second & B)
         self.one["gauge_full"] = 1
-        for f in range(8, 63):
-            self.assertFalse(self.go(f)[0] & B)
+        for f in range(12, 63):
+            self.assertFalse(any(key & B for key in self.go(f)))
 
     def test_escort_returns_to_ordinary_combat_without_spare_energy(self):
         self.one["gauge_full"] = self.two["gauge_full"] = 1
@@ -95,12 +108,15 @@ class Route(unittest.TestCase):
         self.assertIsNone(self.route.attack)
 
     def test_facing_away_turns_before_the_cast(self):
-        self.s["sprites"] = [[0]*5+[1, 0], (200, 100, 64, 48, 6, 1, 0x555BD7)]
+        self.s["sprites"] = [[0]*5+[1, 0], (130, 100, 64, 48, 6, 1, 0x555BD7)]
         self.c.update({i: dict(role=58, hp=55) for i in range(28, 32)})
-        self.assertEqual([self.go(f)[1] for f in range(12)], [RIGHT]*4 + [LEFT]*4 + [RIGHT | B]*4)
-        for f in range(12, 44):
-            self.go(f)
-        self.assertEqual([self.go(f)[0] for f in range(44, 56)], [RIGHT]*4 + [LEFT]*4 + [RIGHT | B]*4)
+        self.s["enemies"] = [dict(slot=i, center_x=415, lane_y=self.one["lane_y"], is_boss=False,
+                                   xywh=[395, 135, 40, 42]) for i in range(1, 5)]
+        self.m[36].update(mode=2)
+        actions = [self.go(f) for f in range(56)]
+        self.assertEqual([a for a, _ in actions[:12]], [RIGHT]*4 + [LEFT]*4 + [RIGHT | B]*4)
+        self.assertFalse(any(b & B for _, b in actions))
+        self.assertFalse(any(a & B for a, _ in actions[12:]))
 
     def test_elder_protection_includes_short_gaps_and_directed_attacks(self):
         self.one.update(center_x=288, lane_y=155)

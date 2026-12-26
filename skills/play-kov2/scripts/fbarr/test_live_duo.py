@@ -398,6 +398,24 @@ class Control(unittest.TestCase):
         self.p[1]["hp_pixels"] = 0
         self.assertEqual(self.go(5), (0, 0))
 
+    def test_a_pan_that_hides_only_the_feet_is_not_a_new_lane(self):
+        p = self.p[1]
+        p.update(position_valid=False, center_x=None, lane_y=None, clipped_edge="bottom")
+        self.s["camera"]["y"] = 30
+        self.m[36]["world_y"] = 254
+        for f in range(30):
+            self.assertEqual(self.go(f)[0], 0)
+        self.m[36]["world_y"] = 264
+        self.assertEqual(self.go(30)[0], pgm.UP)
+        self.m[36]["world_y"] = 257
+        for f in range(31, 31+self.ai.bottom_grace):
+            self.assertEqual(self.go(f)[0], 0)
+        self.assertEqual(self.go(31+self.ai.bottom_grace)[0], pgm.UP)
+        # A gap in observation cannot carry an old re-entry timer over.
+        self.assertEqual(self.go(300)[0], 0)
+        self.m[36].pop("world_y")
+        self.assertEqual(self.go(301)[0], pgm.UP)
+
     def test_pause_and_disappearance_cut_off_stale_guard(self):
         self.go(10)
         self.s.update(pause_combat=True)
@@ -735,6 +753,35 @@ class LastFire(unittest.TestCase):
 
     def fire(self, f=500):
         return self.ai.decide(f, self.s, self.p, self.enemy, self.c, self.m)
+
+    def test_first_thrower_keeps_second_player_low_enough_for_lower_marker(self):
+        stack(self.p[1], live_items.FIRE, 2)
+        self.m[36].update(world_x=96, world_y=238, vertical_offset=0)
+        self.m[37].update(world_x=182, world_y=195, vertical_offset=0)
+        self.assertEqual(self.fire(), {1: 0, 2: pgm.DOWN})
+        self.m[37]["world_y"] = 223
+        self.assertEqual(self.fire(501), {1: pgm.D, 2: 0})
+
+    def test_offscreen_thrower_recenters_before_throwing(self):
+        stack(self.p[1], live_items.FIRE, 2)
+        self.s["camera"]["y"] = 10
+        self.s["fire_sites"][-1]["position_valid"] = False
+        self.m[36].update(world_x=96, world_y=234, vertical_offset=0)
+        self.m[37].update(world_x=290, world_y=228, vertical_offset=0)
+        self.p[1].update(center_x=None, lane_y=None, position_valid=False, lives_with_current=2)
+        self.assertEqual(live_duo.Controller().decide(12427, self.s, self.c, self.m),
+                         (pgm.UP, pgm.DOWN))
+        self.assertEqual(self.ai.recover(self.s, 1, self.m), 0)
+        self.ai.lit = {"left", "right", "upper"}
+        self.assertEqual(self.ai.recover(self.s, 1, self.m), pgm.UP)
+        for invalid in ({"world_y": 233}, {"mode": 8}, {"vertical_offset": -1}, {"world_y": None}):
+            motion = {**self.m, 36: {**self.m[36], **invalid}}
+            self.assertEqual(self.ai.recover(self.s, 1, motion), 0)
+        for invalid in ({"prompt": "surrender"}, {"camera": None}, {"pause_combat": True},
+                        {"position_suspended": True}, {"chapter": 2}):
+            self.assertEqual(self.ai.recover({**self.s, **invalid}, 1, self.m), 0)
+        self.p[1]["lives_with_current"] = 0
+        self.assertEqual(self.ai.recover(self.s, 1, self.m), 0)
 
     def test_strict_half_of_this_bar_even_with_spares(self):
         for width in (352, 528):

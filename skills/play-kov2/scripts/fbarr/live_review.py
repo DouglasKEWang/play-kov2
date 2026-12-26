@@ -2,12 +2,14 @@
 if __package__:
     from .live_armory import BOOK, LORE
     from .live_roof import WEAPONS
+    from .live_pack import NAMES
     from .live_combo import LAST_BAR_FIGHTS
     from .live_items import CAO_REN_SEAL, FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
     from live_armory import BOOK, LORE
     from live_roof import WEAPONS
+    from live_pack import NAMES
     from live_combo import LAST_BAR_FIGHTS
     from live_items import CAO_REN_SEAL, FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
@@ -38,6 +40,7 @@ class Review:
     def __init__(self, stream, names=("普通孔明", "血赵云"), plan=None):
         self.stream = stream
         self.last = [[None] * 3 for _ in range(2)]
+        self.thrown = [{}, {}]
         self.hp = [None, None]
         self.previous = (0, 0)
         self.ground = False
@@ -181,6 +184,16 @@ class Review:
                 if count and self.seal[i] == 0:
                     notes.append(f"{i+1}P 背包确认夏侯惇令 ×{count}")
                 self.seal[i] = count
+            player = s["players"].get(i+1) or {}
+            if values[1] is not None:
+                # Only compare complete bags. D, a discard and a pickup
+                # are distinct events, even with the same item highlighted.
+                for code in ("0x022A", "0x022C", "0x022D"):
+                    count = quantity(player, code)
+                    before = self.thrown[i].get(code)
+                    if before is not None and count != before:
+                        notes.append(f"{i+1}P {NAMES[code]} {before} → {count}")
+                    self.thrown[i][code] = count
             for col, (name, value) in enumerate(zip(("气", "神龙古水", "火焰弹"), values)):
                 if value is None:
                     continue
@@ -192,10 +205,19 @@ class Review:
             if key & B and not self.previous[i] & B:
                 if s.get("prompt"):
                     notes.append(f"{i+1}P 计划投票，{s['prompt']}")
+                elif key & A:
+                    notes.append(f"{i+1}P 尝试 A+B 解围")
+                elif key & C:
+                    notes.append(f"{i+1}P 尝试 B+C 丢出当前物品")
+                elif (path.well.jump.get(i+1) == f or path.well.retry.get(i+1) == f
+                      or (i == 1 and path.well.evade == f)):
+                    notes.append(f"{i+1}P 井口跳跃，{controller.label}")
                 elif key & (LEFT | RIGHT | UP | DOWN):
                     notes.append(f"{i+1}P 计划耗气，{controller.label}")
             if key & D and not self.previous[i] & D:
-                notes.append(f"{i+1}P 计划使用道具，{controller.label}")
+                item = player.get("hud_item_id")
+                name = NAMES.get(item) if values[1] is not None and quantity(player, item) else None
+                notes.append(f"{i+1}P 计划使用道具（{name or '选中项未确认'}），{controller.label}")
             if key & C and not self.previous[i] & C and key & (LEFT | RIGHT):
                 reason = controller.guard.reasons.get(i+1)
                 notes.append(f"{i+1}P 尝试朝来敌格挡" + (f"（{reason}）" if reason else ""))

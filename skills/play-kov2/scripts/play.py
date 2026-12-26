@@ -48,6 +48,15 @@ def _settings(roms, exe, *, need_exe=True):
     return Path(roms).resolve(), exe
 
 
+def party_host(exe):
+    """When not overridden, prefer the local host with all twelve motion slots."""
+    if not exe and not os.getenv("KOV2_PGM_EXE"):
+        sibling = config_path().parent / "v007-party-01" / "kov2pgm.exe"
+        if sibling.is_file():
+            return sibling
+    return exe
+
+
 def paths(roms, exe):
     folder, exe = _settings(roms, exe)
     for name in ("pgm.zip", "kov2nd.zip"):

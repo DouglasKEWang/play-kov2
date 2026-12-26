@@ -1,7 +1,6 @@
 """大陆版 204 武将对战。只练本地独立实例的开场，不接管桌面键盘。"""
 import argparse
 import json
-import os
 from zlib import crc32
 
 if __package__:
@@ -43,7 +42,6 @@ def _step(g, rows):
 def menu(g, n, double):
     """From power-on, check all three codes before choosing a hero."""
     selection_check.enter(g, n, "C")
-    chord = pgm.C | pgm.D if double and n < 3 else 0
     if n == 1:
         selection.solo(g, 0)
         _step(g, ((4, pgm.LEFT), (8,)))
@@ -60,7 +58,12 @@ def menu(g, n, double):
                 g.step(duration, *keys)
             if stage.end in party.UNLOCKS:
                 selection.verify(g.frame, g.ram(), sum(t <= stage.end for t in party.UNLOCKS))
+    confirm(g, n, double)
+
+
+def confirm(g, n, double):
     selection.verify(g.frame, g.ram())
+    chord = pgm.C | pgm.D if double and n < 3 else 0
     g.step(4, *([pgm.A]*n))
     if n == 1:
         g.step(128, chord)
@@ -76,7 +79,7 @@ def menu(g, n, double):
         raise RuntimeError(f"F{g.frame} 手动选将画面不符，停止输入 ({picture:08x})")
 
 
-def opening(g, n, double, name):
+def opening(g, n, double, name, *, lineup=None):
     row, col, role = ROLES[name]
     if n >= 3 or double:
         # This is a drill against the game's next available partner, not a custom pairing.
@@ -94,7 +97,8 @@ def opening(g, n, double, name):
     people = [s["players"].get(i, {}).get("character_id") for i in range(1, n+1)]
     present = [v["role"] for k, v in combat.items() if 28 <= k < 36 and v["hp"]
                and v["role"] in OPENINGS]
-    if (people != CONTROLS[n] or len(present) != (2 if n >= 3 or double else 1)
+    if (people != (CONTROLS[n] if lineup is None else list(lineup))
+            or len(present) != (2 if n >= 3 or double else 1)
             or role not in present or min(_hp(combat, n)) <= 0):
         raise RuntimeError(f"F{g.frame} 参战核对失败，角色 {people}，首领 {present}，停止输入")
     return [NAMES[i] for i in present]
@@ -185,12 +189,7 @@ def run(g, args, seats):
 
 
 def paths(roms, exe):
-    # An explicit executable always wins. Existing live and practice configurations stay intact.
-    if not exe and not os.getenv("KOV2_PGM_EXE"):
-        sibling = play.config_path().parent / "v007-party-01" / "kov2pgm.exe"
-        if sibling.is_file():
-            exe = sibling
-    folder, binary = play.paths(roms, exe)
+    folder, binary = play.paths(roms, play.party_host(exe))
     if FEATURE not in json.loads(binary.with_name("build.json").read_text("ascii")).get("features", []):
         raise ValueError("本练习需要 party-motion-v1。请用本版 build.py 在新目录编译，--exe 指向新前端")
     return folder, binary

@@ -1,0 +1,171 @@
+{
+  "version": "中国版 204",
+  "mode": "C",
+  "players": 2,
+  "seat": 2,
+  "scope": "空地面右，2P 主将选中道具后点一帧 D。18 人各四次，观测个人库存和画面轨迹。时间是相对帧。金珠的高度为图形间距，速度为像素/帧。火焰弹、烟雾弹距离取各处首次爆炸图形中心相对出手脚点的横距，单位为原生像素。均不能作为固定判定框、消耗时限或必定命中的段数。",
+  "profiles": [
+    {
+      "name": "普通关羽", "role": 0, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":7,"effect_centers_dx":[155,233,311],"effect_frames":[22,47,73]},
+        "金珠": {"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":7,"effect_centers_dx":[176,201,226],"effect_frames":[36,46,56]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":7,"first_shard_at":36,"directions":8}
+      }
+    },
+    {
+      "name": "普通张飞", "role": 1, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"自带","stock":[4,3],"spent_at":16,"effect_centers_dx":[132,210,288],"effect_frames":[29,54,80]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":16,"effect_centers_dx":[153,178,203],"effect_frames":[41,51,61]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":16,"first_shard_at":43,"directions":8}
+      }
+    },
+    {
+      "name": "普通赵云", "role": 2, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":11,"effect_centers_dx":[142,220,298],"effect_frames":[24,49,75]},
+        "金珠": {"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":11,"effect_centers_dx":[157,182,207],"effect_frames":[34,44,54]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":11,"first_shard_at":38,"directions":8}
+      }
+    },
+    {
+      "name": "普通黄忠", "role": 3, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":5,"effect_centers_dx":[142,220,298],"effect_frames":[19,44,70]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":5,"effect_centers_dx":[157,182,207],"effect_frames":[30,40,50]},
+        "铁莲花": {"source":"自带","stock":[4,3],"spent_at":5,"first_shard_at":33,"directions":8}
+      }
+    },
+    {
+      "name": "普通马超", "role": 4, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[149,227,305],"effect_frames":[26,51,77]},
+        "金珠": {"source":"自带","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[158,183,208],"effect_frames":[34,44,54]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":13,"first_shard_at":40,"directions":8}
+      }
+    },
+    {
+      "name": "普通孔明", "role": 5, "group": "文官",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":4,"effect_centers_dx":[146],"effect_frames":[18]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},
+        "烟雾弹": {"source":"自带","stock":[3,2],"spent_at":4,"effect_centers_dx":[167],"effect_frames":[31]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":4,"first_shard_at":32,"directions":6}
+      }
+    },
+    {
+      "name": "普通貂蝉", "role": 6, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"自带","stock":[4,3],"spent_at":6,"effect_centers_dx":[134,212,290],"effect_frames":[20,45,71]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":6,"effect_centers_dx":[155,180,205],"effect_frames":[33,43,53]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":6,"first_shard_at":34,"directions":8}
+      }
+    },
+    {
+      "name": "普通庞统", "role": 8, "group": "文官",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[139],"effect_frames":[27]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":10,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[154],"effect_frames":[38]},
+        "铁莲花": {"source":"自带","stock":[4,3],"spent_at":13,"first_shard_at":41,"directions":6}
+      }
+    },
+    {
+      "name": "普通孙权", "role": 9, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":15,"effect_centers_dx":[155,233,311],"effect_frames":[29,54,80]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"自带","stock":[4,3],"spent_at":15,"effect_centers_dx":[170,195,220],"effect_frames":[40,50,60]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":15,"first_shard_at":43,"directions":8}
+      }
+    },
+    {
+      "name": "逆关羽", "role": 11, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":7,"effect_centers_dx":[155,233,311],"effect_frames":[22,47,73]},
+        "金珠": {"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":7,"effect_centers_dx":[176,201,226],"effect_frames":[36,46,56]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":7,"first_shard_at":36,"directions":8}
+      }
+    },
+    {
+      "name": "莽张飞", "role": 12, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"自带","stock":[3,2],"spent_at":16,"effect_centers_dx":[132,210,288],"effect_frames":[29,54,80]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":16,"effect_centers_dx":[153,178,203],"effect_frames":[41,51,61]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":16,"first_shard_at":43,"directions":8}
+      }
+    },
+    {
+      "name": "血赵云", "role": 13, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":11,"effect_centers_dx":[142,220,298],"effect_frames":[24,49,75]},
+        "金珠": {"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":11,"effect_centers_dx":[157,182,207],"effect_frames":[34,44,54]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":11,"first_shard_at":38,"directions":8}
+      }
+    },
+    {
+      "name": "猛黄忠", "role": 14, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":5,"effect_centers_dx":[142,220,298],"effect_frames":[19,44,70]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":5,"effect_centers_dx":[157,182,207],"effect_frames":[30,40,50]},
+        "铁莲花": {"source":"自带","stock":[3,2],"spent_at":5,"first_shard_at":33,"directions":8}
+      }
+    },
+    {
+      "name": "锦马超", "role": 15, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[149,227,305],"effect_frames":[26,51,77]},
+        "金珠": {"source":"自带","stock":[3,2],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[158,183,208],"effect_frames":[34,44,54]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":13,"first_shard_at":40,"directions":8}
+      }
+    },
+    {
+      "name": "智孔明", "role": 16, "group": "文官",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":4,"effect_centers_dx":[146],"effect_frames":[18]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},
+        "烟雾弹": {"source":"自带","stock":[3,2],"spent_at":4,"effect_centers_dx":[167],"effect_frames":[31]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":4,"first_shard_at":32,"directions":6}
+      }
+    },
+    {
+      "name": "伪貂蝉", "role": 17, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"自带","stock":[3,2],"spent_at":6,"effect_centers_dx":[134,212,290],"effect_frames":[20,45,71]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":8,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":6,"effect_centers_dx":[155,180,205],"effect_frames":[33,43,53]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":6,"first_shard_at":34,"directions":8}
+      }
+    },
+    {
+      "name": "隐庞统", "role": 19, "group": "文官",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":13,"effect_centers_dx":[139],"effect_frames":[27]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":10,"visible_objects":3,"horizontal_speeds":[13,15,18],"relative_y":[0,0,0]},
+        "烟雾弹": {"source":"普通孙权","stock":[4,3],"spent_at":13,"effect_centers_dx":[154],"effect_frames":[38]},
+        "铁莲花": {"source":"自带","stock":[3,2],"spent_at":13,"first_shard_at":41,"directions":6}
+      }
+    },
+    {
+      "name": "霸孙权", "role": 20, "group": "武将",
+      "items": {
+        "火焰弹": {"source":"普通张飞","stock":[4,3],"spent_at":15,"effect_centers_dx":[155,233,311],"effect_frames":[29,54,80]},
+        "金珠": {"source":"普通马超","stock":[6,5],"spent_at":11,"visible_objects":3,"horizontal_speeds":[18,18,18],"relative_y":[0,8,16]},
+        "烟雾弹": {"source":"自带","stock":[3,2],"spent_at":15,"effect_centers_dx":[170,195,220],"effect_frames":[40,50,60]},
+        "铁莲花": {"source":"普通黄忠","stock":[4,3],"spent_at":15,"first_shard_at":43,"directions":8}
+      }
+    }
+  ]
+}
