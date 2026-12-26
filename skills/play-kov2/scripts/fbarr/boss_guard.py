@@ -16,7 +16,7 @@ NAMES = {
     29: "夏侯惇", 24: "程昱", 41: "孟获", 45: "步战孟优",
     26: "曹仁", 33: "张辽", 32: "张郃", 35: "甘宁", 38: "吕蒙", 43: "沙摩柯",
     23: "司马懿", 28: "夏侯渊", 9: "孙权", 22: "曹操", 44: "左慈", 39: "徐晃",
-    31: "许褚", 30: "牛金", 37: "黄盖", 36: "周泰", 40: "普通吕布", 46: "真吕布", 64: "木人",
+    31: "许褚", 30: "牛金", 37: "黄盖", 36: "周泰", 40: "普通吕布", 42: "骑象孟优", 46: "真吕布", 64: "木人",
 }
 # 地面接近预警，范围是本机样本的保守起点，不能当作判定框。
 NEAR = {
@@ -47,7 +47,14 @@ def marks(sprites):
             if pal == 4 and shape in BLOCK_SPARKS]
 
 
-def _response(slot, role, body, hero, age, shapes, *, paired=False, wood=False, isolated=False, charged=False):
+def _together(body, rider):
+    """Only a confirmed enemy rider alongside Lu Bu can close the upper lane."""
+    return (rider is not None and abs(rider["world_x"] - body["world_x"]) <= 55
+            and abs(rider["world_y"] - body["world_y"]) <= 16)
+
+
+def _response(slot, role, body, hero, age, shapes, *, paired=False, wood=False, isolated=False, charged=False,
+              rider=None):
     x = body["world_x"] - hero["world_x"]
     y = body["world_y"] - hero["world_y"]
     z, mode = body["vertical_offset"], body["mode"]
@@ -135,9 +142,15 @@ def _response(slot, role, body, hero, age, shapes, *, paired=False, wood=False, 
             return evade("身后回钩，向远离钩子的方向换线", hold=33)
         if -182 <= x < -65 and -10 <= y <= 3:
             return evade("绕后回钩，避开反复穿刺", key=UP, hold=33)
+    elif (role == 42 and mode == 3 and 0x418897 in shapes and hero["world_y"] >= 216
+          and abs(x) <= 165 and abs(y) <= 18):
+        return evade("下沿遇战象抬脚，向上避开踩踏", key=UP, hold=40, priority=0)
     elif role == 40:
         if (mode == 3 and abs(x) > 200 and abs(y) <= 16
                 and (not LU_BU_RAISE.isdisjoint(shapes) or 0x3E2982 in shapes)):
+            if (_together(body, rider) and rider["mode"] == 3
+                    and rider["world_y"] <= hero["world_y"] <= 200):
+                return evade("骑象孟优封上路，向下避开冰斩", hold=43, priority=0)
             return evade("远处起跳前抬手，先避开冰斩", key=UP, hold=56, priority=0)
         if charged and mode == 2:
             return block("指人后收手，朝来敌挡雷", 25)
@@ -150,6 +163,16 @@ def _response(slot, role, body, hero, age, shapes, *, paired=False, wood=False, 
         if mode == 3 and abs(x) >= 255 and abs(y) < 12 and 0x3E2982 in shapes:
             return Response(slot, away, 62, label + "同线飞戟，向远处跑", 0, run=True)
         if mode == 3 and not LU_BU_THUNDER.isdisjoint(shapes):
+            if (_together(body, rider) and abs(x) > 330 and hero["world_y"] > 213
+                    and hero.get("center_x") is not None and abs(hero["center_x"] - 224) > 153):
+                return Response(slot, UP, 36, label + "两敌并排追雷，贴边时先纵向脱离", 0)
+            if (_together(body, rider) and rider["mode"] == 2
+                    and -16 <= y <= -5 and 180 <= hero["world_y"] <= 200):
+                far_run = abs(x) >= 300 and 0x3DE92B in shapes
+                # Resume after a tracking gap only while the elephant leads.
+                ahead = abs(rider["world_x"] - hero["world_x"]) < abs(x) - 10
+                if far_run or (ahead and 195 <= abs(x) <= 245 and 0x3DF22F in shapes):
+                    return Response(slot, side, 41, label + "骑象孟优并排，向前跑开追雷", 0, run=far_run)
             return Response(slot, side | UP, 36, label + "追雷起手，离开原位置", 0)
         if mode == 6 and 170 <= abs(x) <= 222 and abs(y) <= 18:
             return Response(slot, away | B, 64, label + "闪现同线，跳离戟尖", 0)
@@ -170,7 +193,7 @@ class _Watch:
     action: Response | None
 
 
-def _followup(slot, role, body, hero, shapes, old, base, held):
+def _followup(slot, role, body, hero, shapes, old, base, held, *, rider=None):
     """An opponent can start a new attack before the first guard has expired."""
     if hero["mode"] != 2 or hero["vertical_offset"]:
         return None
@@ -195,6 +218,9 @@ def _followup(slot, role, body, hero, shapes, old, base, held):
         if 0x3D8E1B in shapes and -70 <= z <= -55 and 80 <= abs(x) <= 160 and abs(y) <= 12:
             return avoid(toward | C, 24, "同线半空举戟，朝来处挡冰劈")
         if not z and abs(y) <= 15:
+            if (rider and py >= 216 and 0x3DD6C6 in shapes and 70 <= abs(x) <= 140
+                    and rider["world_y"] <= py - 50 and sx is not None and not near_wall(away)):
+                return avoid(UP | away, 20, "冰劈后雷光再起，沿空隙斜退")
             if 0x3D20DC in shapes and abs(x) <= 145:
                 return avoid(toward | C, 20, "飞踢追击，面向来脚格挡")
             if 0x3D47F7 in shapes and abs(x) <= 185:
@@ -221,6 +247,13 @@ def _followup(slot, role, body, hero, shapes, old, base, held):
         return None
 
     if released:
+        if (_together(body, rider) and rider["mode"] == 3 and 95 <= abs(x) <= 260 and -17 <= y <= 0
+                and py <= 200 and base == toward):
+            return avoid(DOWN, 40, "收手时象牙迎面逼近，下移错线")
+        if (rider and rider["mode"] == 2 and abs(rider["world_x"] - body["world_x"]) <= 75
+                and rider["world_y"] <= py - 18 and py >= 216 and 110 <= abs(x) <= 200
+                and abs(y) <= 12 and sx is not None and not near_wall(away)):
+            return avoid(away, 74, "下沿遇追雷，沿空侧退开两位首领")
         if abs(x) <= 45:
             if near_wall(toward):
                 return avoid(away | (UP if py > 176 else DOWN) | B, 42, "收手时靠墙，向场内移")
@@ -235,6 +268,9 @@ def _followup(slot, role, body, hero, shapes, old, base, held):
             return avoid(DOWN, 54, "上沿遇追雷，下移离开原位")
         if 0x3DFB3D in shapes and abs(x) <= 225 and not held:
             if abs(x) >= 125 and abs(y) <= 20 and py >= 216:
+                if (rider and y > 15 and rider["world_y"] <= py - 32
+                        and (rider["world_x"] - hero["world_x"]) * x < 0):
+                    return None  # Outside the blade lane. Do not walk into the elephant.
                 return avoid(UP, 32, "下沿仰身追劈，向上腾开")
             if 30 <= abs(y) <= 44 and 181 <= py <= 216:
                 return avoid((DOWN if y < 0 else UP) | B, 41, "斜向抬手追劈，拉开纵距")
@@ -245,8 +281,13 @@ def _followup(slot, role, body, hero, shapes, old, base, held):
     if old and (mode == 6 or mode == 2 and before == 6) and abs(x) <= 45 and abs(y) <= 20:
         return avoid(UP if py > 181 else DOWN, 21, "贴身闪现或收戟，先拉开纵距")
     if mode == 6 and old and 165 <= abs(x) <= 225 and abs(y) <= 18:
+        if (rider and (rider["world_x"] - hero["world_x"]) * x < 0
+                and abs(rider["world_x"] - hero["world_x"]) <= 155 and abs(rider["world_y"] - py) <= 15):
+            return avoid(DOWN if py < 208 else UP, 29, "闪现夹击，纵向避开戟尖和战象")
         if near_wall(away):
             return avoid(UP if py > 192 else DOWN, 21, "同线闪现，靠墙时转向场内")
+        if rider and held and old.action.key == away:
+            return None  # Already retreating. Avoid restarting with a second jump.
         return avoid(away | B, 42, "同线闪现，按新朝向远离戟尖")
     return None
 
@@ -307,6 +348,7 @@ class BossGuard:
         self.heroes = [motion[k] for k in range(36, 40) if k in motion and combat.get(k, {}).get("hp")]
         self.paired = sum(role != 64 for role, _, _ in current.values()) > 1
         self.wood = any(role == 64 for role, _, _ in current.values())
+        self.rider = next((body for role, body, _ in current.values() if role == 42), None)
         self.until = {key: end for key, end in self.until.items()
                       if frame < end and key[1] in current and current[key[1]][0] == key[2]}
 
@@ -327,7 +369,7 @@ class BossGuard:
                 continue
             held = old and old.action and frame < old.since + old.action.hold
             base = plan.key if plan and plan.source == slot else 0
-            action = _followup(slot, role, body, hero, self.shapes, old, base, held)
+            action = _followup(slot, role, body, hero, self.shapes, old, base, held, rider=self.rider)
             since = frame
             if not action and held:
                 action, since = old.action, old.since
@@ -368,7 +410,8 @@ class BossGuard:
             if (seat, slot, role) in self.until:
                 continue
             plan = _response(slot, role, body, hero, age, self.shapes,
-                             paired=self.paired, wood=self.wood, isolated=isolated, charged=slot in self.after_charge)
+                             paired=self.paired, wood=self.wood, isolated=isolated, charged=slot in self.after_charge,
+                             rider=self.rider)
             if plan:
                 candidates.append((plan.priority, abs(body["world_x"]-hero["world_x"]), slot, plan))
         if not candidates:

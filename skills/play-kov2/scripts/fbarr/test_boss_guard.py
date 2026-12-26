@@ -353,6 +353,147 @@ class PartyMotion(TestCase):
         # The screen-relative test does not mistake the arena's world x for the wall.
         self.assertEqual(policy.poll(45, s, actors, moves)[1], pgm.LEFT | pgm.B)
 
+    def test_rider_closes_only_the_upper_lane_on_an_ordinary_ice_jump(self):
+        s, actors, moves = setup()
+        foe((s, actors, moves), 40, 444, 188, mode=3)
+        foe((s, actors, moves), 42, 422, 187, mode=3, slot=29)
+        s["sprites"] = [sprite(0x3DFB3D)]
+        moves[37]["world_y"] = 182
+        moves[38]["world_y"] = 226
+        moves[39]["world_x"] = 320
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(0, s, actors, moves), {1: pgm.DOWN, 2: pgm.UP})
+        self.assertEqual(reactions.Defense().poll(0, s, actors, moves), {})
+
+    def test_rider_must_be_a_live_confirmed_enemy_beside_lu_bu(self):
+        for variant in ("not seen", "no hp", "player", "other lane", "too far", "on foot"):
+            with self.subTest(variant=variant):
+                s, actors, moves = setup([5])
+                foe((s, actors, moves), 40, 444, 185, mode=3)
+                foe((s, actors, moves), 42, 424, 185, mode=3, slot=29)
+                s["sprites"] = [sprite(0x3E2982)]
+                if variant == "not seen":
+                    s["enemies"].pop()
+                elif variant == "no hp":
+                    actors[29]["hp"] = 0
+                elif variant == "player":
+                    actors[37], moves[37] = actors.pop(29), moves.pop(29)
+                elif variant == "other lane":
+                    moves[29]["world_y"] = 220
+                elif variant == "too far":
+                    moves[29]["world_x"] = 320
+                else:
+                    actors[29]["role"] = 45
+                policy = reactions.Defense(challenge=True)
+                self.assertEqual(policy.poll(0, s, actors, moves), {1: pgm.UP})
+
+    def test_true_lu_bu_and_rider_crossing_uses_each_seats_position(self):
+        data = setup()
+        s, _, moves = data
+        foe(data, 46, 450, 180, mode=3)
+        foe(data, 42, 448, 180, mode=2, slot=29)
+        s["sprites"] = [sprite(0x3DE92B)]
+        moves[37]["world_x"] = 775
+        moves[38]["world_y"] = 203
+        moves[39].update(world_y=221, world_x=90)
+        s["players"][4]["center_x"] = 36
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(0, *data),
+                         {1: pgm.RIGHT, 2: pgm.LEFT, 3: pgm.RIGHT | pgm.UP, 4: pgm.UP})
+        for f in range(1, 8):
+            out = policy.poll(f, *data)
+            if 4 <= f < 7:
+                self.assertEqual((out[1], out[2], out[4]), (0, 0, pgm.UP))
+            else:
+                self.assertEqual((out[1], out[2]), (pgm.RIGHT, pgm.LEFT))
+        moves[36]["world_x"], moves[37]["world_x"] = 290, 670
+        moves[28]["mode"], moves[29]["mode"] = 2, 3
+        s["sprites"] = []
+        out = policy.poll(8, *data)
+        self.assertEqual((out[1], out[2]), (pgm.DOWN, pgm.DOWN))
+
+    def test_no_new_dash_into_charging_rider_or_after_lost_tracking(self):
+        data = setup([5])
+        foe(data, 46, 450, 180, mode=3)
+        foe(data, 42, 430, 180, mode=3, slot=29)
+        data[0]["sprites"] = [sprite(0x3DE92B)]
+        self.assertEqual(reactions.Defense(challenge=True).poll(0, *data), {1: pgm.RIGHT | pgm.UP})
+        data[2][29]["mode"] = 2
+        data[2][36]["world_x"] = 225
+        data[0]["sprites"] = [sprite(0x3DF22F)]
+        policy = reactions.Defense(challenge=True)
+        for f in range(8):
+            self.assertEqual(policy.poll(f, *data), {1: pgm.RIGHT})
+        data[2][29]["world_x"] = 470
+        self.assertEqual(reactions.Defense(challenge=True).poll(0, *data), {1: pgm.RIGHT | pgm.UP})
+
+    def test_after_ice_strike_avoid_the_second_bolt_only_in_open_space(self):
+        data = setup()
+        s, actors, moves = data
+        foe(data, 46, 235, 240, mode=3)
+        foe(data, 42, 100, 180, mode=3, slot=29)
+        s["sprites"] = [sprite(0x3DD6C6)]
+        for seat in range(1, 5):
+            moves[35+seat]["world_y"] = 240
+            s["players"][seat]["center_x"] = 200
+        moves[37]["world_x"] = 345
+        s["players"][3]["center_x"] = 36
+        moves[39]["mode"] = 8
+        self.assertEqual(reactions.Defense(challenge=True).poll(0, *data),
+                         {1: pgm.UP | pgm.LEFT, 2: pgm.UP | pgm.RIGHT})
+        actors[29]["hp"] = 0
+        self.assertEqual(reactions.Defense(challenge=True).poll(0, *data), {})
+
+    def test_do_not_dodge_off_a_clear_lane_into_the_elephant_behind(self):
+        data = setup([5, 11])
+        foe(data, 46, 285, 247, mode=3)
+        foe(data, 42, 36, 180, mode=3, slot=29)
+        data[0]["sprites"] = [sprite(0x3DFB3D)]
+        data[2][36]["world_y"], data[2][37]["world_y"] = 230, 245
+        self.assertEqual(reactions.Defense(challenge=True).poll(0, *data), {2: pgm.UP})
+
+    def test_lower_edge_retreat_needs_room_and_does_not_restart_on_teleport(self):
+        data = setup([5, 11])
+        foe(data, 46, 1320, 222, mode=3)
+        foe(data, 42, 1280, 196, mode=2, slot=29)
+        s, _, moves = data
+        for slot in (36, 37):
+            moves[slot].update(world_x=1480, world_y=222)
+        s["players"][1]["center_x"] = 206
+        s["players"][2]["center_x"] = 399
+        s["sprites"] = [sprite(0x3DE92B)]
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(0, *data), {1: pgm.LEFT | pgm.UP, 2: pgm.LEFT | pgm.UP})
+        moves[28]["mode"] = 2
+        s["sprites"] = []
+        self.assertEqual(policy.poll(1, *data), {1: pgm.RIGHT, 2: pgm.LEFT | pgm.UP | pgm.B})
+        moves[28].update(mode=6, world_x=1295)
+        self.assertEqual(policy.poll(2, *data), {1: pgm.RIGHT, 2: pgm.UP})
+
+    def test_rider_stomp_requires_attack_pose_distance_and_lower_lane(self):
+        data = setup()
+        foe(data, 42, 248, 241, mode=3, slot=29)
+        data[2][36]["world_y"] = 247
+        data[2][38].update(world_x=24, world_y=241)
+        data[2][39].update(world_x=350, world_y=235)
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(4, *data), {})
+        data[0]["sprites"] = [sprite(0x418897)]
+        self.assertEqual(policy.poll(5, *data), {1: pgm.UP, 4: pgm.UP})
+        data[1][29]["hp"] = 0
+        self.assertEqual(policy.poll(6, *data), {})
+
+    def test_teleport_does_not_send_a_player_into_the_elephant(self):
+        data = setup([5, 11])
+        foe(data, 46, 220, 181, mode=2)
+        foe(data, 42, 550, 180, mode=2, slot=29)
+        data[2][36].update(world_x=420, world_y=181)
+        data[2][37].update(world_x=20, world_y=181)
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(0, *data), {})
+        data[2][28]["mode"] = 6
+        self.assertEqual(policy.poll(1, *data), {1: pgm.DOWN, 2: pgm.LEFT | pgm.B})
+
     def test_facing_alone_is_not_enough_for_a_rush(self):
         data = setup([5])
         foe(data, 26, 262, 182, mode=3)
