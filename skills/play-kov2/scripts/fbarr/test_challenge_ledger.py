@@ -126,6 +126,21 @@ class FightBudgetTest(unittest.TestCase):
             self.assertEqual(ledger.report()["team_spent"], 2)
             self.assertIsNone(ledger.report()["margin"])
 
+    def test_direct_pickup_and_recovery_from_a_missing_sprite(self):
+        book = FightBudget(("曹仁", "张辽"), [1, 2, 3, 4])
+        start, first = wallets(0, 0, 0, 0), wallets(1, 0, 0, 0)
+        missing, end = wallets(1), wallets(1, 1, 1, 1)
+        # A jar can land in a bag before its ground tile is ever drawn.
+        self.assertEqual(book.pickup("first", WATER, 1, start, first), 1)
+        for seat in (2, 3, 4):
+            receipt = f"second-{seat}"
+            for a, b in ((first, missing), (missing, end)):
+                self.assertEqual(book.pickup(receipt, WATER, seat, a, b), 0)
+            self.assertEqual(book.pickup(receipt, WATER, seat, first, end), 1)
+            self.assertEqual(book.pickup(receipt, WATER, seat, first, end), 0)
+        self.assertEqual(book.report()["covered_bars"], 20)
+        self.assertEqual(book.report()["actual_water_gain"], 0)
+
     def test_incomplete_bag_or_bad_input(self):
         ledger = FightBudget("牛金", [2])
         partial = wallets(1, 1)

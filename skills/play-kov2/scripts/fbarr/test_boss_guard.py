@@ -211,6 +211,148 @@ class PartyMotion(TestCase):
         data[2][28]["mode"] = 3
         self.assertEqual(policy.poll(12, *data), {4: pgm.LEFT | pgm.B})
 
+    def test_second_attack_can_interrupt_a_guard_on_only_one_seat(self):
+        data = setup([5, 11])
+        s, actors, moves = data
+        moves[37]["world_y"] = 229
+        foe(data, 40, 216, 196, mode=3)
+        policy = reactions.Defense(challenge=True)
+        s["sprites"] = [sprite(0x3D20DC)]
+        self.assertEqual(policy.poll(10, *data), {1: pgm.RIGHT | pgm.C})
+        s["sprites"] = []
+        moves[28]["mode"] = 2
+        policy.poll(11, *data)
+        s["sprites"] = [sprite(0x3D17A5)]
+        moves[28]["mode"] = 3
+        self.assertEqual(policy.poll(12, *data), {1: pgm.UP})
+        actors[36]["hp"] -= 1
+        self.assertEqual(policy.poll(13, *data), {})
+
+    def test_reappearing_spear_chooses_a_lane_at_the_wall(self):
+        data = setup()
+        s, _, moves = data
+        foe(data, 46, 320, 192, mode=2)
+        moves[37]["world_x"] = 519
+        moves[38]["world_y"] = 229
+        moves[39]["world_x"] = 300
+        s["players"][1]["center_x"] = 28
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(10, *data), {})
+        moves[28]["mode"] = 6
+        self.assertEqual(policy.poll(11, *data),
+                         {1: pgm.DOWN, 2: pgm.RIGHT | pgm.B, 4: pgm.UP})
+        for t in range(12, 16):
+            out = policy.poll(t, *data)
+        self.assertEqual(out, {1: pgm.DOWN, 2: pgm.RIGHT, 4: pgm.UP})
+        moves[28]["mode"] = 2
+        policy.poll(16, *data)
+        self.assertIn(4, policy.reasons)
+        self.assertEqual(policy.poll(20, *data), {})
+        self.assertFalse(any(v.action for v in policy.boss_guard.follow.values()))
+
+    def test_lu_bu_near_thunder_uses_lane_or_a_facing_parry(self):
+        for sign, side in ((1, pgm.RIGHT), (-1, pgm.LEFT)):
+            data = setup([5, 11])
+            s, _, moves = data
+            moves[37]["world_y"] = 160
+            foe(data, 40, 125 + sign*112, 192, mode=3)
+            s["sprites"] = [sprite(0x3DF22F)]
+            policy = reactions.Defense(challenge=True)
+            policy.poll(1, *data)
+            moves[28]["mode"] = 2
+            s["sprites"] = []
+            self.assertEqual(policy.poll(2, *data), {1: side | pgm.C, 2: pgm.DOWN})
+
+    def test_teleport_cancels_old_direction_but_not_an_airborne_action(self):
+        data = setup([5, 11])
+        s, _, moves = data
+        foe(data, 46, 403, 192, mode=3)
+        s["sprites"] = [sprite(0x3DE92B)]
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(1, *data), dict.fromkeys((1, 2), pgm.RIGHT | pgm.UP))
+        s["sprites"] = []
+        moves[37]["vertical_offset"] = -3
+        moves[28].update(mode=6, world_x=325)
+        self.assertEqual(policy.poll(2, *data),
+                         {1: pgm.LEFT | pgm.B, 2: pgm.RIGHT | pgm.UP})
+        data[1][28]["hp"] = 0
+        self.assertEqual(policy.poll(3, *data), {})
+        self.assertFalse(policy.boss_guard.follow)
+
+    def test_charged_followup_requires_current_actor_and_no_menu(self):
+        data = setup([5])
+        s, actors, moves = data
+        foe(data, 46, 320, 192, mode=3)
+        moves[36]["world_y"] = 170
+        s["sprites"] = [sprite(0x3DEDAD)]
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(20, *data), {1: pgm.DOWN})
+        moves[28]["mode"] = 2
+        s["sprites"] = []
+        self.assertEqual(policy.poll(21, *data), {1: pgm.RIGHT | pgm.DOWN | pgm.B})
+        s["players"][1]["open_panel"] = "items"
+        self.assertEqual(policy.poll(22, *data), {})
+        self.assertFalse(policy.boss_guard.follow)
+        actors[28]["role"] = 40
+        s["players"][1]["open_panel"] = None
+        self.assertEqual(policy.poll(23, *data), {})
+
+    def test_ice_strike_is_a_new_pose_even_within_the_same_mode(self):
+        for enemy_x, side in ((260, pgm.RIGHT), (30, pgm.LEFT)):
+            s, actors, moves = setup([5, 11])
+            moves[37]["world_y"] = 225
+            foe((s, actors, moves), 46, enemy_x, 192, mode=3, z=-62)
+            policy = reactions.Defense(challenge=True)
+            self.assertEqual(policy.poll(10, s, actors, moves), {})
+            s["sprites"] = [sprite(0x3D8E1B)]
+            self.assertEqual(policy.poll(11, s, actors, moves), {1: side | pgm.C})
+            moves[28]["world_x"] = 250 if side == pgm.LEFT else 30
+            self.assertEqual(policy.poll(12, s, actors, moves), {})
+
+    def test_ice_strike_needs_the_right_height_and_must_not_break_a_run(self):
+        data = setup([5])
+        s, _, moves = data
+        foe(data, 46, 403, 192, mode=3)
+        s["sprites"] = [sprite(0x3E2982)]
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(4, *data), {1: pgm.LEFT})
+        s["sprites"] = [sprite(0x3D8E1B)]
+        moves[28].update(world_x=244, vertical_offset=-62)
+        self.assertEqual(policy.poll(5, *data), {1: pgm.LEFT})
+        moves[28]["vertical_offset"] = -35
+        self.assertEqual(policy.poll(8, *data), {})
+
+    def test_true_lu_bu_ground_chase_has_a_facing_check(self):
+        for shape, distance in [(0x3D20DC, 123), (0x3D47F7, 160)]:
+            s, actors, moves = setup()
+            moves[37]["world_y"] = 226
+            moves[38]["mode"] = 8
+            moves[39]["world_x"] += distance*2
+            foe((s, actors, moves), 46, 125+distance, 192, mode=3)
+            s["sprites"] = [sprite(shape)]
+            policy = reactions.Defense(challenge=True)
+            self.assertEqual(policy.poll(1, s, actors, moves),
+                             {1: pgm.RIGHT | pgm.C, 4: pgm.LEFT | pgm.C})
+
+    def test_low_lance_near_screen_edge_can_interrupt_a_retreat(self):
+        s, actors, moves = setup([5, 11])
+        s["players"][1]["center_x"] = 180
+        s["players"][2]["center_x"] = 240
+        moves[36].update(world_x=1528, world_y=220)
+        moves[37].update(world_x=1610, world_y=220)
+        foe((s, actors, moves), 46, 1828, 220, mode=3)
+        s["sprites"] = [sprite(0x3E2982)]
+        policy = reactions.Defense(challenge=True)
+        self.assertEqual(policy.poll(42, s, actors, moves), {1: pgm.LEFT})
+        moves[28].update(world_x=1346, mode=6)
+        s["sprites"] = [sprite(0x3CE75C)]
+        self.assertEqual(policy.poll(43, s, actors, moves), {1: pgm.UP, 2: pgm.UP})
+        moves[28]["mode"] = 2
+        policy.poll(44, s, actors, moves)
+        moves[28].update(world_x=1728, mode=6)
+        # The screen-relative test does not mistake the arena's world x for the wall.
+        self.assertEqual(policy.poll(45, s, actors, moves)[1], pgm.LEFT | pgm.B)
+
     def test_facing_alone_is_not_enough_for_a_rush(self):
         data = setup([5])
         foe(data, 26, 262, 182, mode=3)

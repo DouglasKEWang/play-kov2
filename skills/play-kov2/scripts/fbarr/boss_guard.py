@@ -1,4 +1,6 @@
 """C 模式开场威胁。只看当前及此前的数据，不读未来按键或受击帧。"""
+from __future__ import annotations
+
 from dataclasses import dataclass, replace
 
 if __package__:
@@ -158,6 +160,97 @@ def _response(slot, role, body, hero, age, shapes, *, paired=False, wood=False, 
     return None
 
 
+@dataclass(frozen=True)
+class _Watch:
+    mode: int
+    hp: int
+    charged: bool
+    jumping: bool
+    since: int
+    action: Response | None
+
+
+def _followup(slot, role, body, hero, shapes, old, base, held):
+    """An opponent can start a new attack before the first guard has expired."""
+    if hero["mode"] != 2 or hero["vertical_offset"]:
+        return None
+    mode, py = body["mode"], hero["world_y"]
+    before = old.mode if old else None
+    x = body["world_x"] - hero["world_x"]
+    y = body["world_y"] - py
+    toward, away = (RIGHT, LEFT) if x > 0 else (LEFT, RIGHT)
+    # World x includes scrolling. Only screen x tells us how much room remains.
+    sx = hero.get("center_x")
+
+    def avoid(key, duration, reason):
+        return Response(slot, key, duration, NAMES[role] + " " + reason, 0)
+
+    def near_wall(direction):
+        return sx is not None and (sx >= 335 if direction == RIGHT else sx <= 113)
+
+    # A distant charge can turn into a jumping ice strike without a mode change.
+    # Do not replace an escape already in progress with a stationary guard.
+    if role == 46 and mode == 3 and not held and not base:
+        z = body["vertical_offset"]
+        if 0x3D8E1B in shapes and -70 <= z <= -55 and 80 <= abs(x) <= 160 and abs(y) <= 12:
+            return avoid(toward | C, 24, "同线半空举戟，朝来处挡冰劈")
+        if not z and abs(y) <= 15:
+            if 0x3D20DC in shapes and abs(x) <= 145:
+                return avoid(toward | C, 20, "飞踢追击，面向来脚格挡")
+            if 0x3D47F7 in shapes and abs(x) <= 185:
+                return avoid(toward | C, 20, "横戟追击，面向戟尖格挡")
+    if before == mode:
+        # The pose can outlast the jump startup. Correct the first jump only.
+        if (role == 46 and mode == 3 and 0x3DFB3D in shapes and abs(x) <= 18
+                and not held and base & B and not old.jumping):
+            vertical = DOWN if py < 192 else UP
+            if near_wall(LEFT) or near_wall(RIGHT):
+                horizontal = LEFT if near_wall(RIGHT) else RIGHT
+                return avoid(horizontal | vertical | B, 60, "近身蓄力，朝场内避开")
+        return None
+    released = mode == 2 and before == 3 and old.charged
+    if role == 40:
+        if released and abs(x) <= 200:
+            if base & C and base & toward and abs(y) <= 20:
+                return None
+            return avoid(DOWN if py <= 176 or y < 0 else UP, 32, "收手后错线避开雷击")
+        if mode == 3 and 0x3D17A5 in shapes and abs(x) < 128 and abs(y) <= 14:
+            return avoid(UP if y > 0 else DOWN, 24, "飞踢后出拳，离开拳路")
+        if mode == 3 and 0x3D6AFD in shapes and abs(x) <= 135 and abs(y) <= 20:
+            return avoid(DOWN if py <= 176 else UP, 34, "近身抬戟，避开跳劈")
+        return None
+
+    if released:
+        if abs(x) <= 45:
+            if near_wall(toward):
+                return avoid(away | (UP if py > 176 else DOWN) | B, 42, "收手时靠墙，向场内移")
+            return avoid(toward | B, 42, "近身收手，横向越过对手")
+        if py <= 176:
+            return avoid(toward | DOWN | B, 76, "上沿收手，斜向场内避开追雷")
+        if y <= -15 and py >= 205:
+            return avoid(away | UP | B, 76, "下沿收手，斜退避开追劈")
+        return avoid(toward | UP | B, 76, "指人后收手，斜向避开延迟雷击")
+    if mode == 3:
+        if not LU_BU_THUNDER.isdisjoint(shapes) and py <= 176:
+            return avoid(DOWN, 54, "上沿遇追雷，下移离开原位")
+        if 0x3DFB3D in shapes and abs(x) <= 225 and not held:
+            if abs(x) >= 125 and abs(y) <= 20 and py >= 216:
+                return avoid(UP, 32, "下沿仰身追劈，向上腾开")
+            if 30 <= abs(y) <= 44 and 181 <= py <= 216:
+                return avoid((DOWN if y < 0 else UP) | B, 41, "斜向抬手追劈，拉开纵距")
+    if mode == 6 and old and 0x3CE75C in shapes and py >= 205 and abs(y) <= 18:
+        edge = sx is not None and (sx + x <= 2 or sx + x >= 446)
+        if 90 <= abs(x) <= 265 and (edge or abs(x) > 225):
+            return avoid(UP, 36, "下沿同线伸戟，先向上避开")
+    if old and (mode == 6 or mode == 2 and before == 6) and abs(x) <= 45 and abs(y) <= 20:
+        return avoid(UP if py > 181 else DOWN, 21, "贴身闪现或收戟，先拉开纵距")
+    if mode == 6 and old and 165 <= abs(x) <= 225 and abs(y) <= 18:
+        if near_wall(away):
+            return avoid(UP if py > 192 else DOWN, 21, "同线闪现，靠墙时转向场内")
+        return avoid(away | B, 42, "同线闪现，按新朝向远离戟尖")
+    return None
+
+
 class BossGuard:
     """Each enemy has its own tell. Holds and cooldowns belong to a single seat."""
 
@@ -167,9 +260,13 @@ class BossGuard:
         self.active = {}
         self.busy = {}
         self.until = {}
+        self.follow = {}
+        self.lu = set()
 
     def forget(self, seat):
         self.busy.pop(seat, None)
+        for key in [key for key in self.follow if key[0] == seat]:
+            self.follow.pop(key)
         for pair in [key for key in self.until if key[0] == seat]:
             self.until.pop(pair)
 
@@ -203,6 +300,9 @@ class BossGuard:
                              and current[s][1]["mode"] == 2}
         self.charged = {s for s, (role, body, _) in current.items()
                         if role == 40 and body["mode"] == 3 and not LU_BU_THUNDER.isdisjoint(self.shapes)}
+        self.lu = {slot for slot, (role, _, _) in current.items() if role in (40, 46)}
+        self.follow = {key: v for key, v in self.follow.items() if key[1] in self.lu
+                       and self.actors[key[1]][0] == track[key[1]][0]}
         self.actors, self.active = track, current
         self.heroes = [motion[k] for k in range(36, 40) if k in motion and combat.get(k, {}).get("hp")]
         self.paired = sum(role != 64 for role, _, _ in current.values()) > 1
@@ -211,6 +311,37 @@ class BossGuard:
                       if frame < end and key[1] in current and current[key[1]][0] == key[2]}
 
     def react(self, frame, seat, hero, hp, style):
+        plan = self._first(frame, seat, hero, hp, style)
+        if not self.lu:
+            return plan
+        # Keep the existing parry and its recovery current, even if another
+        # threat interrupts its output. Tracks belong to individual pairs.
+        choices = []
+        for slot in self.lu:
+            role, body, _ = self.active[slot]
+            key = seat, slot
+            old = self.follow.get(key)
+            if old and old.hp != hp:
+                # Do not restart an interrupted dodge on the same attack pose.
+                self.follow[key] = _Watch(body["mode"], hp, False, False, frame, None)
+                continue
+            held = old and old.action and frame < old.since + old.action.hold
+            base = plan.key if plan and plan.source == slot else 0
+            action = _followup(slot, role, body, hero, self.shapes, old, base, held)
+            since = frame
+            if not action and held:
+                action, since = old.action, old.since
+                if action.key & C and bool(action.key & LEFT) != (body["world_x"] < hero["world_x"]):
+                    action = None
+            self.follow[key] = _Watch(body["mode"], hp, not LU_BU_THUNDER.isdisjoint(self.shapes),
+                                      bool(base & B), since, action)
+            if action:
+                if action.key & B and frame >= since + 4:
+                    action = replace(action, key=action.key & ~B)
+                choices.append((abs(hero["world_x"] - body["world_x"]), slot, action))
+        return min(choices)[-1] if choices else plan
+
+    def _first(self, frame, seat, hero, hp, style):
         if seat in self.busy:
             end, hit_points, role, plan = self.busy[seat]
             source = self.active.get(plan.source)

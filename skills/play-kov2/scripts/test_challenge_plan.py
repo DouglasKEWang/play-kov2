@@ -53,6 +53,14 @@ class Plan(unittest.TestCase):
             _, result = prepare(["夏侯惇", "徐晃"], [5]*n, [])
             self.assertEqual(result["team_limit"], 10)
 
+    def test_one_player_double_boss_uses_receipts_from_the_pair(self):
+        for pair, jars in [(["孙权", "步战孟优"], 2), (["张辽", "张郃"], 2),
+                           (["曹操", "曹仁"], 3), (["徐晃", "夏侯惇"], 2), (["牛金", "孟获"], 2)]:
+            ledger, plan = prepare(pair, [5], [(1, 1)], capacity=[1])
+            self.assertEqual(plan["sample_bottles"], jars)
+            self.assertEqual(plan["planned_bottles"], 1)
+            self.assertEqual(ledger.report()["bottles_picked"], 0)
+
     def test_no_extrapolation_from_two_player_drills(self):
         _, plan = prepare(["吕蒙", "牛金"], [3], [(1, 1)])
         self.assertIsNone(plan["sample_bottles"])

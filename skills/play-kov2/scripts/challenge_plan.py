@@ -25,6 +25,13 @@ def sample(bosses, n):
                   else None)
     if n == 1 and len(bosses) == 1:
         return SOLO.get(bosses[0]), comparison
+    if n == 1 and len(pair) == 2:
+        # Single-seat double-boss runs. Count the conservative bag gain, not
+        # the sum of two separate two-player fights.
+        if pair in ({"夏侯惇", "徐晃"}, {"牛金", "孟获"}, {"步战孟优", "孙权"}, {"张郃", "张辽"}):
+            return 2, comparison
+        if pair == {"曹仁", "曹操"}:
+            return 3, comparison
     if n == 2 and len(bosses) == 1:
         return comparison, comparison
     # Use the lower verified haul when part of a batch expired in another run.
