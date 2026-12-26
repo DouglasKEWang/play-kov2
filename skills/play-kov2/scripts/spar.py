@@ -221,6 +221,9 @@ def drive(g, view, session, limit):
             if len(keys) != n or any(pgm.keymask(k) & (pgm.START | pgm.COIN) for k in keys):
                 raise RuntimeError("战斗按键越界")
             events = policy.chains.events + policy.special.events
+            tactics = getattr(policy, "tactics", None)
+            if tactics:
+                events += tactics.events
             for event in events:
                 stats["actions"][str(event["seat"]) + "P " + event["move"] + " " + event["event"]] += 1
             if out and (events or policy.guard.reasons or f % 30 == 0):
@@ -243,6 +246,8 @@ def drive(g, view, session, limit):
     except Closed:
         return "窗口关闭"
     finally:
+        if getattr(policy, "tactics", None):
+            stats["tactics"] = policy.tactics.report()
         stats.update(end=g.frame, hp_after=challenge._hp(g.combat(), n),
                      players=result.seats, peak_hit=result.peak)
 

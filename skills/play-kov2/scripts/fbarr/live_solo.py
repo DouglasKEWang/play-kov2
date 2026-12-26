@@ -4,6 +4,7 @@ if __package__:
     from .live_chain import Chains, SPEARS, _body
     from .live_field import Field
     from .live_special import BossSpecial
+    from .live_tactics import Tactics
     from .solo_fire import Fire
     from .live_squad import _target, _approach, _aim
     from .live_moves import motion_key, STYLES
@@ -14,6 +15,7 @@ else:
     from live_chain import Chains, SPEARS, _body
     from live_field import Field
     from live_special import BossSpecial
+    from live_tactics import Tactics
     from solo_fire import Fire
     from live_squad import _target, _approach, _aim
     from live_moves import motion_key, STYLES
@@ -28,6 +30,7 @@ class Pilot:
         self.guard = reactions.Defense(breakout=True)
         self.special = BossSpecial()
         self.fire = Fire()
+        self.tactics = Tactics(mission=True)
         self.field = Field()
         self.exit = reactions.StreetExit()
         self.labels = {}
@@ -305,7 +308,11 @@ class Pilot:
         self.special.begin(f, s, combat, motion)
         self.guard_keys = self.guard.poll(f, s, combat, motion, rematch=self.rematch)
         self.exit_keys = self.exit.poll(s)
-        key, label = self._act(f, s, combat, motion)
+        moves = self.tactics.poll(f, s, combat, motion, self.guard, self.guard_keys, {1},
+                                  busy={1} if self.cast or self.chains.active or self.special.active else (),
+                                  protected=self.exit_keys is not None)
+        key, label = moves[1] if 1 in moves else self._act(f, s, combat, motion)
+        self.tactics.finish(f, (key,))
         if self.cast and label != self.cast[-1]:
             self.cast = None
         self.labels = {1: label}

@@ -50,6 +50,28 @@ class SpecialTest(unittest.TestCase):
                 self.assertEqual(self.policy.target(i, self.s["enemies"]), self.s["enemies"][0])
                 self.assertEqual(self.policy.events[-1]["event"], "出招")
 
+    def test_preposition_after_confirmed_landing_only(self):
+        for seat in range(1, 5):
+            self.policy = special.BossSpecial()
+            self.s, self.c, self.m = scene(seat, left=True)
+            self.s.update(section_signal=4, boss=dict(name="张郃", slot=1))
+            self.m[28].update(mode=1, vertical_offset=-48, world_x=112, world_y=161)
+            self.assertEqual(self.tick(0, seat), 0)
+            self.m[28]["vertical_offset"] = 0
+            self.assertEqual(self.tick(1, seat), UP | LEFT)
+            self.m[28]["mode"] = 6
+            self.assertEqual(self.tick(2, seat), UP | LEFT)
+            self.m[28]["mode"] = 2
+            self.assertEqual(self.tick(3, seat), 0)
+            self.m[28]["mode"] = 6
+            self.assertEqual(self.tick(4, seat), 0)
+
+    def test_full_reversal_near_a_crossing(self):
+        self.emergency(boss_hp=177)
+        self.m[28]["world_x"] = 303
+        self.hero["gauge_full"] = 2
+        self.assertEqual([self.tick(f) for f in range(1, 6)], [LEFT]*4 + [RIGHT | B])
+
     def test_entry_waits_for_the_return_of_the_rest_pose(self):
         self.m[28]["mode"] = 1
         self.assertEqual(self.tick(0), 0)

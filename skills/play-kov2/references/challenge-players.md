@@ -2,6 +2,8 @@
 
 [离线检索与血量对比](challenge.html) · [首领实血与掉落](challenge-bosses.md) · [选人和开场](challenge.md) · [武器取舍](weapons.md) · [各人的 B 招](b-specials.md) · [四种投掷物实测](item-trials.md) · [转交与使用](item-use.md)
 
+[按招式或按键查人](hero-moves.md) · [实时投掷、跳跃和交接](live-tactics.md) · [换身后查降将](combos-allies.md) · [特殊令牌](tokens.md)
+
 **十八人开局都是 128 点实血、5 格满气、1 条命、0 分，防具栏为空。** 每人自带一格道具。地上的武器和护甲还需实际拾取。
 
 [空甲跳跃表](jumping.md)列出十八人的离地和首次落地差异。离线档案可搜“三段跳”直接查看五人。道具查询另用 `python -B scripts/challenge_profile.py --items 普通庞统` 核对转交后的投法与自带道具的首领实伤。

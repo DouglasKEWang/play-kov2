@@ -41,6 +41,64 @@ def sprite(shape):
     return [100, 90, 80, 81, 13, 0, shape]
 
 
+class Halberd(TestCase):
+    def prepare(self, chars=(5, 11, 6, 1)):
+        self.s, self.c, self.m = setup(chars)
+        foe((self.s, self.c, self.m), 46, 272, 119, mode=3)
+        self.s["enemies"][0]["shape"] = 0x3DFFFB
+        for i, p in self.s["players"].items():
+            p["sprite_index"] = i-1
+            self.s["sprites"].append(sprite(0x128018))
+        self.guard = reactions.Defense(challenge=True)
+
+    def tick(self, f, seats=None):
+        return self.guard.poll(f, self.s, self.c, self.m, managed=seats)
+
+    def test_kneel_and_confirm_stand_for_both_variants(self):
+        for char in range(9):
+            self.prepare((char, char+9, 11, 1))
+            self.assertEqual(self.tick(0), dict.fromkeys(range(1, 5), pgm.DOWN | pgm.B))
+            for i, p in self.s["players"].items():
+                shape, height = guard.CROUCH[p["character_id"] % 9]
+                body = self.s["sprites"][i-1]
+                body[6], body[3] = shape, height
+            for j in range(1, 15):
+                self.assertEqual(self.tick(j), dict.fromkeys(range(1, 5), pgm.DOWN | pgm.B if j < 3 else 0))
+            self.m[28]["mode"] = 2
+            self.assertEqual(self.tick(15), dict.fromkeys(range(1, 5), pgm.B))
+            self.assertEqual(self.tick(16), {})
+
+    def test_no_unconfirmed_rise_after_hit_or_changed_control(self):
+        self.prepare()
+        self.tick(0)
+        self.c[36]["hp"] -= 1
+        self.s["players"][3]["open_panel"] = "items"
+        self.m[28]["mode"] = 2
+        # 2P never crouched. A fresh B could jump into a second attack.
+        self.assertNotIn(pgm.B, self.tick(1, {1, 2, 3}).values())
+        self.assertNotIn(4, self.guard.boss_guard.kneeling)
+        self.assertFalse(self.tick(3))
+
+    def test_need_confirmed_ground_charge(self):
+        for bad in ("form", "role", "shape", "same_lane", "air", "paired", "panel"):
+            self.prepare((5,))
+            if bad == "role":
+                self.c[28]["role"] = 40
+            if bad == "form":
+                self.c[28]["form"] = 40
+            if bad == "shape":
+                self.s["enemies"][0]["shape"] = 0x3DFB3D
+            if bad == "same_lane":
+                self.m[28]["world_y"] = 192
+            if bad == "air":
+                self.m[28]["vertical_offset"] = -50
+            if bad == "paired":
+                foe((self.s, self.c, self.m), 42, 90, 90, slot=29)
+            if bad == "panel":
+                self.s["players"][1]["open_panel"] = "items"
+            self.assertNotEqual(self.tick(0).get(1), pgm.DOWN | pgm.B)
+
+
 class PartyMotion(TestCase):
     def test_motion_and_legacy_agree(self):
         def row(k):

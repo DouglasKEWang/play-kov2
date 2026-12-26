@@ -4,9 +4,13 @@
 
 目前的实时操作由本地规则控制。让模型直接观察战况、选择操作，是[下一阶段的研究目标](#实时-ai-玩家的现状与目标)。
 
+**本轮进度**　普通孔明和血赵云[各一币两命打到张郃复战](#n-一般任务--普通孔明与血赵云各一币两命)，合计 **9,945,600 分**。已接入 1～4P 道具和跳跃防守。真吕布横戟蓄力可用 [↓+B 下跪避石](skills/play-kov2/references/challenge-extra.md#真吕布)。
+
 | 想查什么 | 直接进入 |
 |---|---|
 | C 武将对战，查血量、冰火雷爆、掉落、招式与实收 | [20 位手选首领和 3 位加赛首领](skills/play-kov2/references/challenge-bosses.md) · [可玩十八将初始装备与属性](skills/play-kov2/references/challenge-players.md) |
+| 看招名、按键、首领起手和应对 | [离线武将档案](skills/play-kov2/references/challenge.html) · [十八将招式](skills/play-kov2/references/hero-moves.md) · [首领动作](skills/play-kov2/references/boss-moves.md) |
+| 招降后怎么操作，令旗（战旗）在哪捡 | [十二名降将按键表](skills/play-kov2/references/combos-allies.md#十二名降将出招速查) · [虎符与令旗（战旗）](skills/play-kov2/references/tokens.md) |
 | 基础道具给谁，铁莲花什么时候能清场 | [操作与留用顺序](skills/play-kov2/references/item-use.md) · [文官、武将的弹道与十八人实投](skills/play-kov2/references/item-trials.md) |
 | 不穿踏云天衣能否三段跳，什么时候换线 | [五人三段跳、十八人跳跃高度与落地受伤对照](skills/play-kov2/references/jumping.md) |
 | 自选一至四席练习，或试一次单人一币两命 | [开局方法与验证样本](skills/play-kov2/references/spar.md) · [九部通关录像和普通武将、反将实测](skills/play-kov2/references/nine-r.md) |
@@ -129,7 +133,7 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 - [血赵云和普通庞统的连段](skills/play-kov2/references/spar.md#同起点对照)适用 1～4P。血赵云近身先核对命中，再接飞天或大鹏展翅。普通庞统收刀后按敌人新位置追击。改成单人、两至四人练习时，选人和每席防守分开处理。
 - [铁莲花清场与转交](skills/play-kov2/references/item-use.md)按实际使用者判断。文官六路，武将八路。烟雾弹和火焰弹在水中会扣库存而失效。查[按脚点识别水域](skills/play-kov2/references/item-trials.md#水里先停用烟雾弹和火焰弹)或逐人查看下方的档案。
 - [空甲三段跳](skills/play-kov2/references/jumping.md)已核对普通貂蝉、伪貂蝉、普通马超、锦马超、血赵云。普通赵云只确认单跳。实测躲刀时，有的局面直接换线就能无伤，也有要先跳开再换线的局面。
-- 道具与三段跳表供玩家和模型判断。本轮增加了只读水纹提示，尚未让控制器按新表自动消耗道具或连续起跳。
+- [1～4P 实时投掷、选物和连续起跳](skills/play-kov2/references/live-tactics.md)按席位核对背包、脚线、威胁与落点。20 段道具复测中，14 次实扣、4 次保留、2 次交接未误投。10 组跳跃防守对照有 3 组减伤、7 组末血相同。四席混合控制另有 28 段，未托管席位的按键均保持原样。
 
 ### R 专家排名 · 十八将一币两命
 
@@ -146,16 +150,23 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 
 ### C 武将对战
 
-用浏览器打开本地的 [C 模式武将档案](skills/play-kov2/references/challenge.html)，可以按姓名、武器、文官、武将、三段跳或手选位置查找，再选两名武将比较实血。页面自带数据，离线可用。在 GitHub 上阅读请直接看下方两张表。
+打开本地的[离线武将档案](skills/play-kov2/references/challenge.html)，能按角色、招名或按键检索。在首领页点“可招降”可看换身后的操作，另有虎符和令旗入口。页面自带数据，复制这一个文件即可离线用。GitHub 网页可直接读[招式说明](skills/play-kov2/references/hero-moves.md)与[降将按键](skills/play-kov2/references/combos-allies.md)。
+
+共 **438 条**记录，含 18 名主将的 299 条动作、23 位首领的 64 条起手与应对、12 名降将的 66 条操作，以及虎符和令旗的 9 条操作。共通技按角色分别计。每条标注资料或实测范围，列出招式不表示控制器会自动打出所有连招。
 
 **[首领档案](skills/play-kov2/references/challenge-bosses.md)** 可按手选位置查开场实血、受击系数、进攻前兆、反击和战利品。120 个开场的 200 个首领读数中，20 位可选首领的同一角色未出现因人数而改变实血的情况。双人单首领的 20 个击破样本共捡到 24 瓶神龙古水，见到 40 张军令状，原局只捡了 18 张。普通吕布、真吕布、骑象孟优的加赛掉落另列。
 
-**[可玩武将](skills/play-kov2/references/challenge-players.md)** 在 C 模式统一以 128 实血、5 格气、1 条命开场。初始道具数量和受击系数仍有差别。下面三条从仓库根目录离线查资料，不用启动游戏。
+**[可玩武将](skills/play-kov2/references/challenge-players.md)** 在 C 模式统一以 128 实血、5 格气、1 条命开场。初始道具数量和受击系数仍有差别。从仓库根目录执行下面的命令即可离线查询。招式以面向右为准，朝左时左右镜像。搜 `28B` 即可比较普通赵云的狂风术、血赵云的子龙朱雀和许褚的泰山压顶。
 
 ```powershell
 python -B skills/play-kov2/scripts/challenge_profile.py --boss 曹仁
 python -B skills/play-kov2/scripts/challenge_profile.py --hero 血赵云
 python -B skills/play-kov2/scripts/challenge_profile.py --items 普通庞统
+python -B skills/play-kov2/scripts/challenge_profile.py --move 28B
+python -B skills/play-kov2/scripts/challenge_profile.py --move 横戟蓄力
+python -B skills/play-kov2/scripts/challenge_profile.py --ally 许褚
+python -B skills/play-kov2/scripts/challenge_profile.py --ally 虎符
+python -B skills/play-kov2/scripts/challenge_profile.py --ally 战旗
 ```
 
 单人普通孔明打完两条九战路线。第七场结束后，**65,857,800 分遇普通吕布，129,721,400 分遇真吕布**。两场都击破了，之后仍打预选的沙摩柯。两条路线都用本机练习点比较了不同按键，再从投币复演成功分支。分数是这两局的观察值，不能用来断言精确门槛。
@@ -192,7 +203,23 @@ python -B skills/play-kov2/scripts/challenge.py --run --players 4 --boss 曹仁 
 
 ### N 一般任务 · 普通孔明与血赵云各一币两命
 
-**最新独立开局打到第三章张郃首次倒地，共 8,654,100 分。** 1P 普通孔明 3,389,900 分，2P 血赵云 5,264,200 分。各投一币，两条命含当前，不续关。选人后由本地规则逐帧读状态和出招。本次在后台核对画面和音频数据，没有播放窗口或声音。
+**最新单局到第三章张郃复战，共 9,945,600 分。** 1P 普通孔明 4,177,700 分，2P 血赵云 5,767,900 分。每席各投一币、两条命含当前。开机、选人后由本地规则逐帧读状态并决定按键。全程未读档、未续币，在后台核对画面和声音数据，未播放。张郃最后还有 101 实血，未收服、未通关。
+
+| 阶段 | 这一局实际做到哪一步 |
+|---|---|
+| 选人和博望坡 | F2330、F2410、F2506 依次确认令旗、虎符、真方天画戟的密令。血赵云拿神龙古水，第四处起火前夏侯惇 55/352，普通孔明拿到夏侯惇令 |
+| 新野和白河 | 不点火进地面武器库，两人分别收到道家密本和孙子兵法。曹仁战普通孔明开八阵图，血赵云点 A 后未确认追击命中，停止重复开阵 |
+| 长坂坡 | 老人道谢、民兵策进 2P 背包。血赵云换上红缨梨花枪并丢出长枪。五轮避险，三次三段跳、两次双跳，其中一次按了第三下 B 但没有再次上升 |
+| 井口和水路 | 血赵云先越井，普通孔明救阿斗加 600,000 分后跟进。2P 用完铁莲花腾格。F54355 出井，反刃甲、五火神焰扇、神龙古水、吴子兵法四件实收。两席各留一瓶神龙古水 |
+| 张郃、孟获 | 血赵云用孙子兵法，第一轮四次猛龙出闸。普通孔明已退场。血赵云剩 7 血，跑近后交一瓶，F59089 背包 1→0，F59379 张郃 1→234。复战再用一次猛龙出闸，F60086 最后一命用尽 |
+
+**如何复核。** 9,241 段按键连续覆盖 62,918 帧。复演对照 115 个画面采样，有差异的只有首次投币前的 F600。另起三次核对，F600 为机台日期和实时时钟，差异在时钟数字内。从 F1200 开始，114 个采样全部相符。跳跃再看[实测高度和落地](skills/play-kov2/references/jumping.md)，交水看[库存、复战与取武器的区分](skills/play-kov2/references/live-tactics.md#留水交水和复战)。
+
+**再从开机独立复测。** 更新令旗识别后，重新从开机选人，每帧按当前状态决定操作。两次的按键、事件、得分和终点全部相同，采样仍只差 F600。两局各 58,439 次状态读取和决策，分别有 20 次和 4 次超过一帧的 16.67 毫秒，最长分别为 221.459 和 53.378 毫秒。后台复测无法判断窗口播放是否流畅。
+
+#### 上一轮独立开局
+
+**前一局打到第三章张郃首次倒地，共 8,654,100 分。** 1P 普通孔明 3,389,900 分，2P 血赵云 5,264,200 分。各投一币，两条命含当前，不续关。选人后由本地规则逐帧读状态和出招。本次在后台核对画面和音频数据，没有播放窗口或声音。
 
 | 场景 | 这一局实际做到哪一步 |
 |---|---|
@@ -207,7 +234,7 @@ python -B skills/play-kov2/scripts/challenge.py --run --players 4 --boss 曹仁 
 
 #### 较早版本的对照
 
-**上一版剧情双打打到第三章张郃战，共 6,999,300 分。** 调整持续格挡后，从投币重新跑完一局，检查了 57,858 帧画面和音频数据，未在窗口播放。普通孔明 2,554,300 分，血赵云 4,445,000 分。两人都用完两条命，未击败张郃。
+**更早的剧情双打打到第三章张郃战，共 6,999,300 分。** 调整持续格挡后，从投币重新跑完一局，检查了 57,858 帧画面和音频数据，未在窗口播放。普通孔明 2,554,300 分，血赵云 4,445,000 分。两人都用完两条命，未击败张郃。
 
 在[井口地面救阿斗](skills/play-kov2/references/realtime.md#井口的两种分工)得到 600,000 分。血赵云最后单独面对弓兵，F51728 横扫和 F52145 飞箭两次发出格挡后，体力保持 71 到 F52284。随后仍受伤。张郃已在场内交战，直到 F54659 控制器才读到首领名字。
 
@@ -254,7 +281,7 @@ python -B skills/play-kov2/scripts/challenge.py --run --players 4 --boss 曹仁 
 | 点火上屋顶 | 见鹰时按距离起跳，F20144 拿到血匕首，F20285 完成换装。大洞上逐次确认落地。出口取薤叶芸香 | 开中央大箱拿流马，出门先破弩车，F25917 取巫刀，F26058 完成换装 | F26158，64 / 51 |
 | 不点火进武器库 | 取军令状和道家密本，保留匕首 | 取孙子兵法和薤叶芸香，先破上方弩车，完成巫刀换装 | F24418，29 / 23 |
 
-本轮屋顶 2,440,900 分，地面 2,057,700 分。两局均从选人开始，全部检查通过，两人各剩两条命。覆盖范围到第二章指定目标，未测试这对角色的全程通关或隐藏变体。[分路与开箱步骤](skills/play-kov2/references/realtime.md#普通貂蝉与普通庞统)给出具体帧号。验证采用本地模拟器和音画输出检查，窗口流畅度需在实际播放环境另看。
+接入道具和跳跃防守后，重新从选人跑两条路线。屋顶 2,440,900 分，地面 2,057,700 分。两局全部检查通过，两人各剩两条命。覆盖范围到第二章指定目标，未测试这对角色的全程通关或隐藏变体。[分路与开箱步骤](skills/play-kov2/references/realtime.md#普通貂蝉与普通庞统)给出具体帧号。验证采用本地模拟器和音画输出检查，窗口流畅度需在实际播放环境另看。
 
 **按场景复测。** 用[快照工具](skills/play-kov2/references/checkpoints.md)从自己完成的对局生成本地索引。`--verify` 逐项检查，`--show` 复看原输入，`--branch` 另试双人操作。技能包和仓库不含快照、游戏或个人日志。
 
@@ -455,7 +482,7 @@ python -B skills/play-kov2/scripts/selftest.py
 
 ## 维护者发布新版
 
-修改 C 模式两份 JSON 后，在仓库根目录执行 `python -B tools/refresh_challenge.py --write`，再按下面的步骤核对版本。
+修改武将、首领、降将、特殊令牌或投掷资料后，在仓库根目录执行 `python -B tools/refresh_challenge.py --write`，再运行 `python -B tools/refresh_challenge.py --check`。同时核对[降将按键表](skills/play-kov2/references/combos-allies.md#十二名降将出招速查)和[虎符与令旗](skills/play-kov2/references/tokens.md)，随后按下面的步骤核对版本。
 
 只更新自己的安装，请看[用户更新步骤](skills/play-kov2/references/local-agents.md#更新技能)。下面供修改仓库的人使用。版本记录覆盖 `skills/play-kov2`，单改仓库首页不会让已安装的技能显示有更新。
 

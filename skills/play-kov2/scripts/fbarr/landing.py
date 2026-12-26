@@ -50,6 +50,7 @@ class AirGuard:
     def __init__(self):
         self.locks = {}
         self.takeoff = {}
+        self.charges = {}
         self.steps = {}
         self.reasons = {}
         self.frame = self.room = None
@@ -147,12 +148,26 @@ class AirGuard:
         if paused or self.frame != frame-1 or room != self.room:
             self.locks.clear()
             self.takeoff.clear()
+            self.charges.clear()
         self.frame, self.room = frame, room
         if paused:
             return {}
         self._observe(frame, state, combat, motion)
+        prior, self.charges = self.charges, {}
         if not self.locks and not self.takeoff:
             return {}
+        # A warning to stop attacking is not permission to stand in a
+        # second enemy's charge. Require a visible, advancing Meng Huo.
+        for e in state.get("enemies", ()):
+            n = e.get("slot")
+            if type(n) is not int or not 1 <= n <= 8:
+                continue
+            k = 27+n
+            actor, body = combat.get(k, {}), motion.get(k, {})
+            if (actor.get("role") == actor.get("form") == 41 and actor.get("hp")
+                    and body.get("mode") == 3 and body.get("vertical_offset") == 0
+                    and all(type(body.get(v)) is int for v in ("world_x", "world_y"))):
+                self.charges[k] = body["world_x"]
         keys = {}
         for seat, p in state.get("players", {}).items():
             if type(seat) is not int or not 1 <= seat <= 4:
@@ -165,6 +180,14 @@ class AirGuard:
                 continue
             reply = self._response(frame, {**p, **hero, "role": actor.get("role")}, motion,
                                    seat, previous.get(seat))
+            if reply and not reply[0] and hero["mode"] == 2:
+                for k, x in self.charges.items():
+                    dx, dy = x-hero["world_x"], motion[k]["world_y"]-hero["world_y"]
+                    speed = x-prior.get(k, x)
+                    if abs(dx) < 220 and abs(dy) <= 42 and dx*speed < 0 and 2 <= abs(speed) <= 16:
+                        key = UP if dy > 0 or dy == 0 and p.get("lane_y", 0) >= 176 else DOWN
+                        reply = key, "等待落点时避开孟获冲锋"
+                        break
             if reply:
                 keys[seat], self.reasons[seat] = reply
         return keys

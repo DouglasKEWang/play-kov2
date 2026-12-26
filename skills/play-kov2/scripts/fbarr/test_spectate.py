@@ -31,6 +31,14 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(s.ITEMS["0x025C"], "真方天画戟")
         self.assertEqual(s.ITEMS["0x023A"], "将军印（曹仁）")
         self.assertEqual(s.ITEMS["0x0239"], "虎符")
+        self.assertEqual(s.ITEMS["0x023B"], "令旗")
+
+    def test_banner_label_distinguishes_spent_from_selected(self):
+        full = dict(slot=1, id="0x023B", count=1)
+        self.assertEqual(s._bag(dict(item_candidates=[full], hud_item_id="0x023B")), "▸令旗×1")
+        bag = dict(item_candidates=[dict(slot=2, id="0x0239", count=2)], hud_item_id="0x0239",
+                   spent_seals=[dict(full, count=0)])
+        self.assertEqual(s._bag(bag), "令旗×0   ▸虎符×2")
 
     def test_picture_and_geometry(self):
         raw = game().screen()

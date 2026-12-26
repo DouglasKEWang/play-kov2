@@ -321,6 +321,12 @@ class AllyTests(unittest.TestCase):
         self.assertIn((1, "程昱", 2, 3), pick["gains"])
         self.assertIn((2, 1, "曹仁"), pick["loans"])
 
+    def test_token_aliases_share_the_same_inventory_slot(self):
+        self.assertEqual(allies.inventory([1, 3], ["3:战旗:1", "1:骑象孟优:0"]),
+                         {(3, "令旗"): 1, (1, "虎符"): 0})
+        with self.assertRaises(ValueError):
+            allies.inventory([1], ["1:战旗:0", "1:木人:1"])
+
     def test_unmeasured_generals_recharge_on_picker_only(self):
         stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:令旗:1"]
         r = self.plan([], seats=[1, 4], seals=stock, refill="auto")

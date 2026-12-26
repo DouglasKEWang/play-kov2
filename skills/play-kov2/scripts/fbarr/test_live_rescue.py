@@ -175,6 +175,19 @@ class Rescue(unittest.TestCase):
         self.assertEqual(self.poll(185)[2], RIGHT | B)
         self.assertEqual(self.w.jump, {2: 185})
 
+    def test_early_arrival_waits_for_the_lip_while_protecting_adou(self):
+        self.incoming(x=1590, role=60)
+        self.c[36]["hp"] = 4
+        self.poll(10)
+        self.s["section_signal"] = 4
+        self.m[36].update(world_x=1812, world_y=185)
+        self.assertEqual(self.poll(28)[1:], (LEFT | C, RIGHT))
+        self.assertEqual(self.poll(185)[1:], (LEFT | C, RIGHT))
+        self.assertFalse(self.w.jump)
+        self.assertEqual(self.poll(248)[2], RIGHT | B)
+        self.assertEqual(self.w.jump, {2: 248})
+        self.assertIsNone(self.w.saved)
+
     def test_flying_through_the_lip_is_not_enough_to_claim_the_gate(self):
         self.s.update(phase_byte=5, well={})
         self.poll(10)
@@ -274,6 +287,30 @@ class Rescue(unittest.TestCase):
         step(18)
         self.assertIsNone(route.supplies.item)
         self.assertIsNone(route.supplies.fired)
+
+    def test_full_second_bag_needs_one_dry_alternative_for_the_book(self):
+        self.full_pack()
+        self.s.update(phase_byte=5, section_signal=4)
+        self.two.update(item_candidates=self.one["item_candidates"] + [dict(slot=8, id=items.WATER, count=1)],
+                        inventory_slot_count=8, selected_slot=1, hud_item_id="0x022D", hud_item_count=1)
+        actor = well.Supplies(2)
+
+        def tick(f):
+            return actor.poll(f, self.s, self.c, self.m, {}, after_drift=True)
+
+        self.assertIsNone(actor.poll(0, self.s, self.c, self.m, {}))
+        self.assertEqual(tick(1)[1:], (0, 0))
+        self.assertEqual(tick(7)[1:], (0, C))
+        self.two.update(open_panel="items", panel_slots=[dict(id="0x022D", selected=True)])
+        tick(27)
+        self.assertEqual(tick(43)[1:], (0, C))
+        self.two.update(open_panel=None)
+        self.assertEqual(tick(62)[1:], (0, D))
+        self.assertFalse(actor.spent)
+        self.two.update(inventory_slot_count=7, item_candidates=self.two["item_candidates"][1:])
+        self.assertEqual(tick(69)[1:], (0, 0))
+        self.assertEqual(actor.spent, {"0x022D": 69})
+        self.assertIsNone(tick(160))
 
     def test_wrong_hud_selection_never_spends_a_seal(self):
         self.full_pack()

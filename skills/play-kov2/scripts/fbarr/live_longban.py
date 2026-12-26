@@ -84,6 +84,7 @@ class Changban:
         self.last_guard = None
         self.cast_gauge = self.spent = None
         self.supplies = live_well.Supplies()
+        self.partner_bag = live_well.Supplies(2)
         self.well = live_well.Well()
         self.gift_counts = {}
         self.cavalry = self.return_from_well = None
@@ -97,7 +98,8 @@ class Changban:
                     escort_order_at=self.attack, escort_spent_at=self.spent,
                     elder_thanks_at=self.thanked, militia_dropped_at=self.gift, militia_received=self.collected,
                     adou_score_at=self.adou_saved,
-                    well_freed=self.supplies.spent.copy(), supplies_issue=self.supplies.error,
+                    well_freed=self.supplies.spent.copy(), well_freed_2p=self.partner_bag.spent.copy(),
+                    supplies_issue=self.supplies.error or self.partner_bag.error,
                     **self.well.report(),
                     door_attempt_at=self.entry,
                     chest_seen_at=self.inside, spear_seen_at=self.ground, in_bag_at=self.received,
@@ -200,9 +202,16 @@ class Changban:
             # until both of Kongming's moving boxes have shed their cargo.
             if (s.get("phase_byte") == 5 and self.well.opened is not None
                     and self.well.leave is None and "stream_2" in self.well.chests):
-                use = self.supplies.poll(f, s, combat, motion, reaction, after_drift=True)
-                if use is not None:
-                    return use[0], use[1], task[2]
+                # One wheel at a time. The upper chest needs an inventory
+                # slot for the book even when the armor goes straight on.
+                if not self.partner_bag.item:
+                    use = self.supplies.poll(f, s, combat, motion, reaction, after_drift=True)
+                    if use is not None:
+                        return use[0], use[1], task[2]
+                if not self.supplies.item:
+                    use = self.partner_bag.poll(f, s, combat, motion, reaction, after_drift=True)
+                    if use is not None:
+                        return use[0], task[1], use[2]
             return task
         if s.get("phase_byte") == 1 and self.well.outside is None:
             return self.supplies.poll(f, s, combat, motion, reaction)

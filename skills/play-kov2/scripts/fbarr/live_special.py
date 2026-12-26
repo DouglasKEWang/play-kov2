@@ -56,7 +56,7 @@ class BossSpecial:
 
     def __init__(self):
         self.frame = self.previous = self.x = None
-        self.arriving = False
+        self.arriving = self.entering = False
         self.first_round_over = False
         self.last_hp = None
         self.waiting = None
@@ -95,7 +95,7 @@ class BossSpecial:
         if (self.frame != f-1 or s.get("chapter") != 3 or boss.get("role") != 32
                 or not boss.get("hp") or s.get("transition")):
             self.x = self.waiting = None
-            self.arriving = False
+            self.arriving = self.entering = False
             self.active.clear()
             self.retry.clear()
             self.spent = 0
@@ -106,8 +106,13 @@ class BossSpecial:
         self.previous, self.x = self.x, (body.get("world_x") if visible and boss.get("role") == 32 else None)
         if body.get("mode") == 1:
             self.arriving = True
+            if (visible and boss.get("role") == 32 and (boss.get("hp") or 0) >= 560
+                    and body.get("vertical_offset", 0) < 0 and not self.first_round_over):
+                self.entering = True
         elif body.get("mode") != 6 or visible and visible.get("shape") != REST:
             self.arriving = False
+        if body.get("mode") not in (1, 6):
+            self.entering = False
         if body.get("mode") != 6:
             self.waiting = None
         # During the super the portrait can blink out and pause_combat can
@@ -175,7 +180,10 @@ class BossSpecial:
             move, windup = PHOENIX, 4
         else:
             move = MOVE
-            windup = 2 if desperate and self.spent >= 2 else 4
+            # Keep the full back-step at point-blank range. A short
+            # reversal can launch through Zhang He and lose the later hits.
+            separated = abs(foe["world_x"] - hero["world_x"]) >= 40
+            windup = 2 if desperate and self.spent >= 2 and separated else 4
         dx, dy = foe["world_x"] - hero["world_x"], foe["world_y"] - hero["world_y"]
         # After a crossover the sprite can already face the new side while
         # the rush still fires the other way. Do not chase a retreating walk.
@@ -200,6 +208,31 @@ class BossSpecial:
             return False
         return move, windup
 
+    def _line_up(self, s, combat, motion, i, e):
+        """Walk toward the landing spot once the entrance clears the ground."""
+        if (not self.entering or self.active or self.first_round_over or not e
+                or e.get("slot") != 1 or e not in s.get("enemies", ())
+                or s.get("chapter") != 3 or s.get("phase_byte") != 1 or s.get("section_signal") != 4
+                or (s.get("boss") or {}).get("name") != "张郃" or s["boss"].get("slot") != 1
+                or any(s.get(k) for k in ("transition", "prompt", "position_suspended", "second_boss"))):
+            return
+        origin, target = motion.get(35+i, {}), motion.get(28, {})
+        me, enemy = combat.get(35+i, {}), combat.get(28, {})
+        p = s.get("players", {}).get(i)
+        if (not ready(p) or p.get("character_id") != 11 or p.get("weapon_id_hint") not in SPEARS
+                or p.get("gauge_full") not in (4, 5) or me.get("role") != 13 or me.get("form") != 13
+                or not me.get("hp") or enemy.get("role") != 32 or enemy.get("form") != 32
+                or (enemy.get("hp") or 0) < 560 or not _position(target) or not _position(origin)
+                or origin["mode"] not in (2, 6) or origin["vertical_offset"]
+                or target["mode"] not in (1, 6) or target["vertical_offset"]):
+            return
+        dx = target["world_x"] - origin["world_x"]
+        dy = target["world_y"] - origin["world_y"]
+        if abs(dx) > 72 and _open_lane(s, combat, motion, origin, dx):
+            horizontal = RIGHT if dx > 0 else LEFT
+            vertical = (DOWN if dy > 0 else UP) if abs(dy) >= 4 else 0
+            return horizontal | vertical, "张郃落地，持枪调整脚线"
+
     def engage(self, s, combat, motion, i, e):
         """None delegates to free attacks. Never writes a different seat's pad."""
         a = self.active.get(i)
@@ -208,6 +241,9 @@ class BossSpecial:
             return None
         if a and a.issued and (a.paid or self.frame - a.start >= a.windup + 2):
             return 0, "确认" + a.move
+        approach = self._line_up(s, combat, motion, i, e)
+        if approach is not None:
+            return approach
         choice = self._choice(s, combat, motion, i, e, a)
         if not choice:
             if a and not a.issued:

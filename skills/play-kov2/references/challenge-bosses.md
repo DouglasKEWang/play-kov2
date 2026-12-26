@@ -2,6 +2,8 @@
 
 [离线检索与血量对比](challenge.html) · [技能入口](../SKILL.md) · [选人、分工与用气](challenge.md) · [吕布加赛实战](challenge-extra.md) · [可玩武将初始状态](challenge-players.md) · [可供模型直接读取的资料](../assets/challenge-bosses.json)
 
+[识别首领出招](boss-moves.md) · [召出后查十二名降将的按键](combos-allies.md) · [虎符与令旗](tokens.md)
+
 中国版 204。按手选页的行、列查首领，点击名字看攻击前兆、闪避和反击。**先看战斗角色号和形态，再看实血。** 步战孟优和骑象孟优分开记，普通吕布和真吕布也分开记。木人、分身和机关不单占手选席位。
 
 ## 怎么读
@@ -67,6 +69,8 @@
 ### 真吕布
 
 **跳过八阵图。** 远端抬手追雷时离开原线，继续移动躲下一次。转身消失要重新找他的位置。贴近仰身时先避开地刺，回身再出暴风术。附加雷击的落点会变，不能保证打出同样的伤害或无伤。
+
+**横戟蓄力时下跪。** 地刺过去、画面开始变暗时按 ↓+B 三帧后松开，保持蹲姿。等石块过去、画面回亮再按 B。普通孔明同位置的站立、只按下、向前格挡均 48→0，蹲下保住 48。详见[起身时机对照](challenge-extra.md#真吕布)。
 
 单首领样本用 25 格气，普通孔明始终 48 实血，实收两瓶水和四张军令状。五枚令已满，每张折 25,000 分。没有把分数计作额外使用次数。
 
@@ -280,6 +284,10 @@
 python -B scripts/challenge_profile.py --boss 张郃
 python -B scripts/challenge_profile.py --hero 血赵云
 python -B scripts/challenge_profile.py --role 42 --form 42
+python -B scripts/challenge_profile.py --move 横戟蓄力
+python -B scripts/challenge_profile.py --ally 曹仁
+python -B scripts/challenge_profile.py --ally 虎符
+python -B scripts/challenge_profile.py --ally 战旗
 python -B scripts/challenge_profile.py --all
 ```
 

@@ -110,6 +110,18 @@ class Review:
 
     def observe(self, f, s, controller, keys):
         notes = []
+        tactics = getattr(controller, "tactics", None)
+        for event in tactics.events if tactics else ():
+            action = event["event"]
+            prefix = f"{event['seat']}P {event['move']}"
+            if action == "库存确认":
+                notes.append(f"{prefix}，背包 {event['before']} → {event['after']}")
+            elif action == "投后敌方减血":
+                notes.append(f"{prefix}后敌位{event['slot']}实血 {event['before']} → {event['after']}，伤害归属待核")
+            elif action == "张郃复战":
+                notes.append("已交神龙古水，张郃实血恢复至 234")
+            elif action in ("起跳按键", "准备选物", "取消选物", "未确认扣件"):
+                notes.append(f"{prefix}，{action} {event.get('reason', '')}".rstrip())
         if s.get("chapter") == 2 and self.xinye_fire != controller.xinye_fire:
             self.xinye_fire = controller.xinye_fire
             if self.xinye_fire is not None:

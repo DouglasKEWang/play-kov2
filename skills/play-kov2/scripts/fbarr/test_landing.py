@@ -103,6 +103,27 @@ class AirDefense(unittest.TestCase):
             self.assertEqual(self.poll(12 if mutation == "gap" else 11), {})
             self.assertFalse(self.guard.air.locks)
 
+    def test_dont_wait_inside_another_visible_charge(self):
+        self.s["sprites"].pop()
+        x, y = self.m[36]["world_x"], self.m[36]["world_y"]
+        self.c[30] = dict(role=41, form=41, hp=352)
+        self.m[30] = foot(x+180, y-15, 3)
+        self.s["enemies"].append(dict(self.e, slot=3))
+        self.assertEqual(self.poll(), {1: 0})
+        self.m[30]["world_x"] -= 6
+        self.assertEqual(self.poll(11), {1: DOWN})
+        self.m[30]["world_x"] += 6
+        self.assertEqual(self.poll(12), {1: 0})
+
+    def test_finish_the_swing_before_guarding_a_rush(self):
+        self.s["sprites"].pop()
+        self.e["shape"] = 0x2FBF51
+        self.m[28] = foot(self.m[36]["world_x"] + 98, self.m[36]["world_y"], 3)
+        self.m[36]["mode"] = 3
+        self.assertEqual(self.poll(), {1: 0})
+        self.m[36]["mode"] = 2
+        self.assertEqual(self.poll(11), {1: RIGHT | C})
+
     def test_high_jump_without_anchor_reserves_but_does_not_guess_a_side(self):
         self.s["sprites"].pop()
         self.assertEqual(self.poll(), {1: 0})

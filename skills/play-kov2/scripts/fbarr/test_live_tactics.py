@@ -1,0 +1,522 @@
+import unittest
+
+if __package__:
+    from . import live_squad, live_tactics as tactics, live_throw as throw, live_well, reactions
+    from .pgm import A, B, C, D, LEFT, RIGHT, DOWN
+else:
+    import live_squad
+    import live_tactics as tactics
+    import live_throw as throw
+    import live_well
+    import reactions
+    from pgm import A, B, C, D, LEFT, RIGHT, DOWN
+
+
+def pack(player, *rows, selected=1):
+    slots = [dict(slot=k, id=code, count=n) for k, (code, n) in enumerate(rows, 1)]
+    cur = slots[selected-1] if slots else {}
+    player.update(item_candidates=slots, selected_slot=selected if slots else None,
+                  inventory_slot_count=len(slots), hud_item_count=cur.get("count"),
+                  hud_item_id=cur.get("id"))
+
+
+def body(x, y, mode=2, z=0):
+    return dict(world_x=x, world_y=y, mode=mode, vertical_offset=z, attack_group=0)
+
+
+def scene(code=throw.GOLD, who=11, seat=1):
+    role = reactions.PLAYER_ROLES[who]
+    p = dict(character_id=who, lives_with_current=1, hp_pixels=80, position_valid=True,
+             panel_closed=True, open_panel=None, sprite_index=0, center_x=130,
+             lane_y=174, gauge_full=3, weapon_id_hint=None)
+    pack(p, (code, 3))
+    s = dict(camera=dict(x=0, y=16), chapter=None, chapter_signal=8, phase_byte=0, section_signal=0,
+             pause_combat=False, transition=None, position_suspended=False, prompt=None,
+             players={seat: p}, sprites=[[100, 94, 64, 80, 8, 0, 1], [247, 93, 64, 80, 9, 1, 2]],
+             boss=None, second_boss=None, enemies=[dict(slot=1, is_boss=False, shape=2,
+             sprite_index=1, center_x=279, lane_y=173, xywh=[247, 93, 64, 80])], drops=[])
+    c = {seat+35: dict(role=role, form=role, hp=80), 28: dict(role=29, form=29, hp=352)}
+    m = {seat+35: body(133, 190), 28: body(280, 189)}
+    return s, c, m
+
+
+def gang(s, c, m):
+    c[28] = dict(role=59, form=59, hp=55)
+    for slot, x, y, mode, z in [(2, 196, 185, 2, 0), (3, 154, 179, 1, -15)]:
+        s["enemies"].append(dict(slot=slot, is_boss=False, center_x=x, lane_y=y-16,
+                                 xywh=[x-24, y-75, 48, 60]))
+        c[slot+27] = c[28].copy()
+        m[slot+27] = body(x, y, mode, z)
+
+
+class LiveItems(unittest.TestCase):
+    def start(self, code=throw.GOLD, who=11, seat=1, challenge=True, mission=False):
+        self.s, self.c, self.m = scene(code, who, seat)
+        self.seat = seat
+        self.p = self.s["players"][seat]
+        self.pilot = tactics.Tactics(challenge=challenge, mission=mission)
+        self.guard = reactions.Defense(challenge=challenge)
+        self.frame = 100
+        self.managed = {seat}
+        self.guarding = {}
+        self.busy = set()
+        self.protected = False
+        if not challenge:
+            self.s.update(chapter=1, chapter_signal=1)
+
+    def tick(self, *, veto=False):
+        moves = self.pilot.poll(self.frame, self.s, self.c, self.m, self.guard, self.guarding,
+                                self.managed, busy=self.busy, protected=self.protected)
+        self.assertTrue(set(moves) <= self.managed)
+        pad = moves.get(self.seat, (0, ""))[0]
+        self.pilot.finish(self.frame, (0,)*(self.seat-1)+(0 if veto else pad,))
+        self.frame += 1
+        return pad
+
+    def test_full_squad_decision_keeps_all_unmanaged_pads(self):
+        for i in range(1, 5):
+            for code, who in [(throw.GOLD, 11), (throw.FIRE, 6), (throw.SMOKE, 5), (throw.LOTUS, 7)]:
+                with self.subTest(seat=i, code=code):
+                    self.start(code, who, i)
+                    if code == throw.LOTUS:
+                        gang(self.s, self.c, self.m)
+                    squad = live_squad.Squad(challenge=True)
+                    pads = (LEFT, RIGHT, A, B)
+                    result = squad.decide(10, self.s, self.c, self.m, pads, seats={i})
+                    self.assertEqual(result, pads[:i-1]+(D,)+pads[i:])
+                    self.assertEqual(squad.tactics.events[0]["event"], "使用按键")
+                    self.assertEqual(squad.decide(11, self.s, self.c, self.m, pads, seats=set()), pads)
+                    self.assertFalse(squad.tactics.events)
+
+    def test_one_owner_for_a_shared_target(self):
+        self.start()
+        for i in (2, 3, 4):
+            self.c[35+i], self.m[35+i] = self.c[36].copy(), self.m[36].copy()
+            self.s["players"][i] = self.p.copy()
+        self.managed = {4, 1, 3, 2}
+        self.assertEqual(self.tick(), D)
+        self.assertEqual(set(self.pilot.moves), {1})
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(set(self.pilot.moves), {1})
+        self.assertFalse(self.pilot.items.stats)
+
+    def test_cross_seat_hit_check_and_flickering_hud(self):
+        self.start(seat=4)
+        self.assertEqual(self.tick(), D)
+        self.s["players"].clear()
+        self.assertEqual(self.tick(), 0)
+        self.assertFalse(self.pilot.items.stats)
+        self.s["players"][4] = self.p
+        pack(self.p, (throw.GOLD, 2))
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(self.pilot.events[0]["event"], "库存确认")
+        self.assertEqual(self.pilot.report()["inventory"], {"4P 金珠消耗": 1})
+        self.c[28]["hp"] -= 6
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(self.pilot.events[0]["event"], "投后敌方减血")
+        self.assertNotIn(4, self.pilot.moves)
+        self.assertEqual(self.tick(), 0)
+        self.assertFalse(self.pilot.events)
+
+    def test_last_item_is_confirmed_only_by_a_readable_empty_bag(self):
+        self.start(throw.SMOKE, 5)
+        pack(self.p, (throw.SMOKE, 1))
+        self.assertEqual(self.tick(), D)
+        self.p["item_candidates"] = []
+        self.assertIsNone(throw.bag(self.p))
+        self.tick()
+        self.assertFalse(self.pilot.items.stats)
+        pack(self.p)
+        self.assertEqual(throw.bag(self.p), {})
+        self.tick()
+        self.assertEqual(self.pilot.items.stats["1P 烟雾弹消耗"], 1)
+
+    def test_real_pads_prevail_and_no_retry_after_failed_throw(self):
+        self.start()
+        self.assertEqual(self.tick(veto=True), D)
+        self.assertIsNone(self.pilot.items.pending)
+        self.assertFalse(self.pilot.events)
+        self.assertEqual(self.tick(), D)
+        self.assertEqual(set(self.tick() for _ in range(112)), {0})
+        self.assertIsNone(self.pilot.items.pending)
+        self.assertFalse(self.pilot.items.stats)
+
+    def test_guard_breaks_wait_but_not_the_receipt(self):
+        self.start(throw.FIRE, 6)
+        self.assertEqual(self.tick(), D)
+        self.guarding = {1: 0}
+        self.assertEqual(self.tick(), 0)
+        self.assertFalse(self.pilot.moves)
+        pack(self.p, (throw.FIRE, 2))
+        self.tick()
+        self.assertEqual(self.pilot.items.stats["1P 火焰弹消耗"], 1)
+        self.assertFalse(self.pilot.moves)
+
+    def test_no_retroactive_hit_or_damage_after_transfer(self):
+        for bad in ("handed_back", "form", "valid"):
+            self.start(seat=4)
+            self.assertEqual(self.tick(), D)
+            self.c[28]["hp"] = 340
+            self.tick()
+            pack(self.p, (throw.GOLD, 2))
+            self.tick()
+            self.assertEqual([a["event"] for a in self.pilot.events], ["库存确认"])
+            if bad == "handed_back":
+                self.managed.clear()
+            if bad == "form":
+                self.c[28]["form"] = 32
+            self.c[28]["hp"] = 334
+            self.tick()
+            self.assertEqual(bool(self.pilot.events), bad == "valid")
+            if bad == "valid":
+                self.assertEqual(self.pilot.events[0]["before"], 340)
+
+    def test_stagger_window_only_for_a_three_burst_thrower(self):
+        for who in (5, 6):
+            self.start(throw.FIRE, who)
+            self.assertEqual(self.tick(), D)
+            pack(self.p, (throw.FIRE, 2))
+            self.c[28]["hp"] -= 14
+            self.m[28]["mode"] = 8
+            self.tick()
+            self.assertEqual(bool(self.pilot.moves), who == 6)
+            for _ in range(45):
+                self.tick()
+            self.assertEqual(bool(self.pilot.moves), who == 6)
+            self.tick()
+            self.assertFalse(self.pilot.moves)
+
+    def test_unconfirmed_drink_respects_the_retry_lock(self):
+        self.start(throw.WATER)
+        self.p.update(gauge_full=0)
+        self.m[28]["world_x"] += 100
+        self.assertEqual(self.tick(), D)
+        self.assertEqual({self.tick() for _ in range(288)}, {0})
+        self.assertEqual(self.tick(), D)
+
+    def book(self, seat):
+        self.start(throw.SUN, 11, seat, challenge=False, mission=True)
+        self.s.update(chapter=3, chapter_signal=3, phase_byte=1, section_signal=4,
+                      boss=dict(name="张郃", slot=1, hp_pixels=704))
+        self.p.update(gauge_full=5, weapon_id_hint="0x0243")
+        self.m[28].update(world_x=325, mode=6)
+        self.c[28].update(role=32, form=32, hp=704)
+
+    def test_book_requires_armed_spear_distant_opening_and_gauge(self):
+        for i in range(1, 5):
+            self.book(i)
+            self.assertEqual(self.tick(), D)
+            pack(self.p, (throw.SUN, 2))
+            self.c[28]["hp"] -= 10
+            self.tick()
+            self.assertIsNone(self.pilot.items.flight)
+            self.assertIsNone(self.pilot.items.track)
+            self.assertEqual([e["event"] for e in self.pilot.events], ["库存确认"])
+            self.assertEqual({self.tick() for _ in range(212)}, {0})
+        for key, value in (("gauge_full", 3), ("weapon_id_hint", "0x0244"), ("mode", 2),
+                           ("world_x", 240), ("form", 31), ("hp", 234), ("vertical_offset", -10)):
+            self.book(1)
+            next(o for o in (self.p, self.m[28], self.c[28]) if key in o)[key] = value
+            self.assertNotEqual(self.tick(), D)
+
+    def test_no_target_or_controller_mismatch(self):
+        for bad in ("not-managed", "foe", "dead", "face", "target", "height", "distance",
+                    "turned", "transformed", "wrong-portrait", "not-on-foot", "in-air", "item",
+                    "spare", "overlay", "frozen", "guard", "chain", "priority", "hud", "seal"):
+            with self.subTest(bad=bad):
+                self.start()
+                if bad == "not-managed":
+                    self.managed.clear()
+                elif bad == "foe":
+                    self.c[28]["hp"] = 0
+                elif bad == "dead":
+                    self.c[36]["hp"] = 0
+                elif bad == "face":
+                    self.p.update(sprite_index=777)
+                elif bad == "target":
+                    self.s.update(enemies=[])
+                elif bad == "height":
+                    self.m[28]["vertical_offset"] = -40
+                elif bad == "distance":
+                    self.m[28]["world_x"] = 433
+                elif bad == "turned":
+                    self.s["sprites"][0][5] = 1
+                elif bad == "transformed":
+                    self.c[36]["form"] = 32
+                elif bad == "wrong-portrait":
+                    self.p.update(character_id=2)
+                elif bad == "not-on-foot":
+                    self.m[36]["mode"] = 7
+                elif bad == "in-air":
+                    self.m[36]["vertical_offset"] = -16
+                elif bad == "item":
+                    self.p.update(hud_item_count=1)
+                elif bad == "spare":
+                    self.p.update(inventory_slot_count=2)
+                elif bad == "overlay":
+                    self.p.update(open_panel="armor")
+                elif bad == "frozen":
+                    self.s.update(pause_combat=True)
+                elif bad == "guard":
+                    self.guarding = {1: LEFT | C}
+                elif bad == "chain":
+                    self.busy = {1}
+                elif bad == "priority":
+                    self.protected = True
+                elif bad == "hud":
+                    self.p.update(panel_closed=False)
+                elif bad == "seal":
+                    pack(self.p, ("0x0230", 2))
+                self.assertEqual(self.tick(), 0)
+                self.assertFalse(self.pilot.moves)
+
+    def test_golden_beads_narrow_and_three_lane_alignment(self):
+        for who in range(18):
+            self.start(who=who)
+            self.m[28]["world_y"] -= 14
+            expect = 0 if who % 9 in (5, 7) else D
+            self.assertEqual(self.tick(), expect, who)
+
+    def test_lotus_scatter_needs_the_third_target(self):
+        for who in (3, 7, 12, 16):
+            self.start(throw.LOTUS, who)
+            gang(self.s, self.c, self.m)
+            self.m[30].update(world_x=61, world_y=105)
+            self.assertEqual(self.tick(), 0)
+            self.m[30].update(world_x=154, world_y=179)
+            self.assertEqual(self.tick(), D)
+            self.assertIn("六向" if who % 9 == 7 else "八向", self.pilot.moves[1][1])
+
+    def test_boss_lookup_uses_the_23_enemy_roles_and_the_right_slot(self):
+        self.start()
+        self.assertEqual(len(throw.BOSSES), 23)
+        for role, name in throw.BOSSES.items():
+            self.c[28].update(role=role, form=role)
+            self.assertTrue(throw.targets(self.s, self.c, self.m, True)[28][1])
+            self.s["boss"] = dict(name=throw.STORY_NAMES.get(role, name), slot=1)
+            self.assertTrue(throw.targets(self.s, self.c, self.m, False)[28][1])
+            self.s["boss"]["slot"] = 2
+            self.assertFalse(throw.targets(self.s, self.c, self.m, False))
+        self.c[28].update(role=9, form=5)
+        self.assertFalse(throw.targets(self.s, self.c, self.m, True))
+        self.c[28].update(role=64, form=64)
+        self.assertFalse(throw.targets(self.s, self.c, self.m, True)[28][1])
+
+    def test_lotus_rejects_airborne_groups_and_escort(self):
+        self.start(throw.LOTUS, 7)
+        gang(self.s, self.c, self.m)
+        self.c[28].update(role=52, form=52)
+        self.assertEqual(self.tick(), 0)
+        self.c[28].update(role=59, form=59)
+        for k in (28, 29, 30):
+            self.m[k].update(mode=1, vertical_offset=-17)
+        self.assertEqual(self.tick(), 0)
+        self.m[28].update(mode=2, vertical_offset=0)
+        self.assertEqual(self.tick(), D)
+
+    def test_mission_preserves_single_targets_and_partners_melee(self):
+        self.start(challenge=False, mission=True, seat=4)
+        self.s.update(chapter=2, chapter_signal=2, phase_byte=2, section_signal=4)
+        self.c[28].update(role=59, form=59)
+        self.assertEqual(self.tick(), 0)
+        self.s["enemies"].append(dict(slot=2))
+        self.m[29] = body(305, 187)
+        self.c[29] = self.c[28].copy()
+        self.m[37] = body(296, 186)
+        self.c[37] = dict(role=5, form=5, hp=56)
+        self.assertEqual(self.tick(), 0)
+        self.m[37]["world_y"] -= 55
+        self.assertEqual(self.tick(), D)
+
+    def test_dry_cue_required_before_smoke_or_fire(self):
+        for code in (throw.FIRE, throw.SMOKE):
+            for seat in range(1, 5):
+                self.start(code, 6, seat)
+                self.s["sprites"].append([117, 170, 32, 8, 0, 0, 0x60DC4E])
+                self.assertEqual([self.tick() for _ in range(2)], [0, 0])
+                self.s["sprites"].pop()
+                self.assertEqual(self.tick(), 0)
+                self.s.update(phase_byte=77)
+                self.assertEqual(self.tick(), 0)
+
+    def test_story_reserves_and_objectives(self):
+        self.start(throw.FIRE, 6, challenge=False)
+        gang(self.s, self.c, self.m)
+        self.assertEqual(self.tick(), 0)
+        for ch, phase, sec in [(1, 0, 3), (2, 4, 2), (2, 8, 2), (3, 0, 0), (3, 6, 1),
+                               (3, 1, 4), (3, 5, 4)]:
+            self.start(throw.LOTUS, 7, challenge=False)
+            self.s.update(chapter=ch, phase_byte=phase, section_signal=sec, chapter_signal=ch)
+            gang(self.s, self.c, self.m)
+            self.assertEqual(self.tick(), 0)
+            self.assertFalse(self.pilot.moves)
+
+    def test_wheel_rereads_direction_selected_row_and_closed_hud(self):
+        for i in range(1, 5):
+            with self.subTest(seat=i):
+                self.start(seat=i)
+                self.m[28]["world_x"] = 331
+                pack(self.p, ("0x0230", 1), (throw.GOLD, 2))
+                self.assertEqual(self.tick(), C)
+                self.s["pause_combat"] = True
+                self.p.update(panel_closed=False, open_panel="items",
+                              panel_slots=[dict(id=throw.GOLD, count=2, selected=False, direction=4)])
+                self.assertEqual([self.tick() for _ in range(8)], [0]*8)
+                self.assertEqual(self.tick(), LEFT)
+                self.p["panel_slots"][0]["selected"] = True
+                self.assertEqual([self.tick() for _ in range(4)], [0, 0, 0, C])
+                self.s["pause_combat"] = False
+                self.p.update(panel_closed=True, open_panel=None, panel_slots=[],
+                              hud_item_id=throw.GOLD, hud_item_count=2, selected_slot=2)
+                self.assertEqual([self.tick() for _ in range(5)], [0, 0, 0, 0, D])
+                self.assertEqual(self.tick(), 0)
+
+    def test_stale_menu_data_never_fires(self):
+        for case in ("unknown", "other seat", "slot", "bag", "threat", "target", "gap",
+                     "hp", "airborne", "new life", "wrong item", "same slot different enemy"):
+            with self.subTest(case=case):
+                self.start()
+                self.m[28]["world_x"] = 331
+                pack(self.p, ("0x0230", 1), (throw.GOLD, 2))
+                self.assertEqual(self.tick(), C)
+                self.s["pause_combat"] = True
+                self.p.update(panel_closed=False, open_panel="items",
+                              panel_slots=[dict(id=throw.GOLD, count=2, selected=True, direction=6)])
+                if case == "unknown":
+                    self.p["open_panel"] = "unknown"
+                if case == "other seat":
+                    self.managed = {2}
+                if case == "slot":
+                    self.p["panel_slots"].clear()
+                if case == "bag":
+                    pack(self.p, ("0x0230", 1), (throw.GOLD, 3))
+                if case == "gap":
+                    self.frame += 1
+                if case == "hp":
+                    self.c[36]["hp"] -= 4
+                if case == "new life":
+                    self.p["lives_with_current"] = 2
+                for _ in range(9):
+                    self.assertNotEqual(self.tick(), D)
+                self.s["pause_combat"] = False
+                self.p.update(panel_closed=True, open_panel=None, panel_slots=[])
+                if case != "wrong item":
+                    self.p.update(hud_item_id=throw.GOLD, hud_item_count=2, selected_slot=2)
+                if case == "target":
+                    self.s["enemies"].clear()
+                if case == "same slot different enemy":
+                    self.c[28].update(role=24, form=24)
+                if case == "threat":
+                    self.guarding = {1: RIGHT | C}
+                if case == "airborne":
+                    self.m[36]["vertical_offset"] = -20
+                self.assertNotIn(D, [self.tick() for _ in range(5)])
+                self.assertIsNone(self.pilot.items.pending)
+
+    def down(self, water=1, seat=1):
+        self.start(who=11, seat=seat, challenge=False, mission=True)
+        self.s.update(chapter=3, chapter_signal=3, phase_byte=1, section_signal=4,
+                      prompt="dialogue", pause_combat=True,
+                      boss=dict(name="张郃", slot=1, hp_pixels=0, pose_hint="down"))
+        self.c[28].update(role=32, form=32, hp=1)
+        self.m[28].update(world_x=258, mode=1)
+        pack(self.p, (throw.WATER, water), ("0x0225", 1))
+
+    def test_offer_once_only_with_confirmed_single_bottle(self):
+        for i in range(1, 5):
+            self.down(seat=i)
+            self.assertEqual(self.tick(), A)
+            self.s.update(prompt=None, pause_combat=False)
+            self.assertEqual(self.tick(), B | C)
+            pack(self.p, ("0x0225", 1))
+            self.assertEqual(self.tick(), 0)
+            self.c[28]["hp"] = 234
+            self.assertEqual(self.tick(), 0)
+            self.assertEqual(self.pilot.offer.accepted, self.frame-1)
+            self.assertEqual(self.pilot.items.stats[f"{i}P 神龙古水交出"], 1)
+            self.c[28]["hp"] = 1
+            pack(self.p, (throw.WATER, 1))
+            self.assertEqual(self.tick(), 0)
+
+    def test_distant_donor_runs_then_rechecks_facing_and_stock(self):
+        self.down(seat=3)
+        self.m[28]["world_x"] = 343
+        self.assertEqual(self.tick(), A)
+        self.s.update(prompt=None, pause_combat=False)
+        self.assertEqual([self.tick() for _ in range(7)], [RIGHT]*3 + [0]*3 + [RIGHT])
+        self.m[38]["world_x"] = 230
+        self.assertEqual(self.tick(), B | C)
+        self.assertEqual(self.tick(), 0)
+
+    def test_only_the_confirmed_lone_donor_can_intercept(self):
+        for case in ("ok", "changed", "teammate", "veto", "hurt", "pike", "switched"):
+            self.down(seat=2)
+            self.m[37]["world_x"] = 177
+            self.c[37]["hp"] = 7
+            self.p.update(gauge_full=1, weapon_id_hint="0x0243")
+            self.tick()
+            self.s.update(prompt=None, pause_combat=False)
+            self.assertEqual(self.tick(), B | C)
+            pack(self.p, ("0x0225", 1))
+            self.m[28]["mode"] = 2
+            self.c[28]["hp"] = 234
+            self.s.update(prompt="dialogue", pause_combat=True)
+            self.tick()
+            self.s.update(prompt=None, pause_combat=False)
+            self.assertEqual(self.tick(), LEFT)
+            self.tick(veto=case == "veto")
+            if case == "changed":
+                self.c[28]["hp"] -= 1
+            if case == "teammate":
+                self.c[36] = dict(role=5, form=5, hp=1)
+            if case == "hurt":
+                self.c[37]["hp"] -= 1
+            if case == "pike":
+                self.p["weapon_id_hint"] = "0x0244"
+            if case == "switched":
+                self.managed.clear()
+            self.tick()
+            self.tick()
+            self.assertEqual(self.tick(), RIGHT | B if case == "ok" else 0)
+            self.assertFalse(self.tick() & B)
+
+    def test_no_offer_without_dialogue_or_with_two_bottles(self):
+        for case in ("two", "dialogue", "standing", "distance", "approach", "attack", "hp", "elsewhere"):
+            self.down(water=2 if case == "two" else 1)
+            if case != "dialogue":
+                self.tick()
+            self.s.update(prompt=None, pause_combat=False)
+            if case == "standing":
+                self.m[28]["mode"] = 2
+            if case == "distance":
+                self.m[28]["world_x"] = 366
+            if case == "approach":
+                self.m[28]["world_x"] = 34
+            if case == "attack":
+                self.guarding = {1: RIGHT | C}
+            if case == "hp":
+                self.c[28]["hp"] = 2
+            if case == "elsewhere":
+                self.s["phase_byte"] = 5
+            self.assertEqual(self.tick(), 0)
+            self.assertIsNone(self.pilot.offer.sent)
+
+    def test_zero_meter_and_safe_lane_for_self_drink(self):
+        self.start(throw.WATER)
+        self.p.update(gauge_full=0)
+        self.assertEqual(self.tick(), 0)
+        self.m[28]["world_x"] += 100
+        self.assertEqual(self.tick(), D)
+        self.assertFalse(self.pilot.items.pending.aim.give)
+
+    def test_no_fire_or_smoke_for_a_slot_underwater(self):
+        for code in (throw.FIRE, throw.SMOKE):
+            self.start(who=5)
+            self.s.update(chapter=3, phase_byte=5, section_signal=4, enemies=[])
+            self.c[37] = dict(hp=80, role=13, form=13)
+            pack(self.p, (code, 1), *((f"0x02{i:02X}", 1) for i in range(0x30, 0x36)))
+            self.assertIsNone(live_well.Supplies().poll(30, self.s, self.c, self.m, {}, after_drift=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

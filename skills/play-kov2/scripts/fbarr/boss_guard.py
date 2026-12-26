@@ -29,6 +29,11 @@ NEAR = {
 LU_BU_THUNDER = frozenset((0x3DE92B, 0x3DEDAD, 0x3DF22F, 0x3DF6BB))
 LU_BU_RAISE = frozenset((0x3DFB3D, 0x3DFFFB, 0x3E05A0))
 BLOCK_SPARKS = (0x580010, 0x58003A, 0x580060)
+# Stable crouching body sprite and height in HUD order. The two variants
+# share each pose. Ignore the brief transition when deciding to stand.
+CROUCH = ((0xB2E1, 60), (0x5942D, 54), (0x96979, 59), (0xD6677, 54),
+          (0xFC62E, 62), (0x12EBDB, 57), (0x14E1F9, 54), (0x180BFD, 54),
+          (0x1A8BAE, 66))
 
 
 @dataclass(frozen=True)
@@ -303,8 +308,12 @@ class BossGuard:
         self.until = {}
         self.follow = {}
         self.lu = set()
+        self.kneeling = {}
+        self.sprites = ()
+        self.halberd = {}
 
     def forget(self, seat):
+        self.kneeling.pop(seat, None)
         self.busy.pop(seat, None)
         for key in [key for key in self.follow if key[0] == seat]:
             self.follow.pop(key)
@@ -312,7 +321,10 @@ class BossGuard:
             self.until.pop(pair)
 
     def observe(self, frame, state, combat, motion):
-        self.shapes = {row[6] for row in state.get("sprites", ())}
+        self.sprites = state.get("sprites", ())
+        self.shapes = {row[6] for row in self.sprites}
+        self.halberd = {27+e["slot"]: e.get("shape") for e in state.get("enemies", ())
+                         if type(e.get("slot")) is int and combat.get(27+e["slot"], {}).get("form") == 46}
         visible = {e.get("slot") for e in state.get("enemies", ())}
         current, track = {}, {}
         for slot in range(28, 36):
@@ -352,7 +364,46 @@ class BossGuard:
         self.until = {key: end for key, end in self.until.items()
                       if frame < end and key[1] in current and current[key[1]][0] == key[2]}
 
+    def _stones(self, frame, seat, hero, hp, style):
+        """Crouch on the raised halberd, get up only from an observed crouch."""
+        char, index = hero.get("character_id"), hero.get("sprite_index")
+        if (type(char) is not int or not 0 <= char < 18 or type(index) is not int
+                or not 0 <= index < len(self.sprites) or hero.get("open_panel")
+                or hero.get("form_hint") or not style.grounded(hero)
+                or len(self.lu) != 1 or self.paired):
+            self.kneeling.pop(seat, None)
+            return
+        slot = next(iter(self.lu))
+        role, enemy, _ = self.active[slot]
+        row = self.sprites[index]
+        source = self.halberd.get(slot)
+        low = (row[6], row[3]) == CROUCH[char % 9]
+        attempt = self.kneeling.get(seat)
+        if attempt:
+            since, target, life, owner = attempt
+            age = frame - since
+            if (role != 46 or slot != target or hp != life or char != owner
+                    or source is None or age >= 130 or (age >= 9 and not low)):
+                self.kneeling.pop(seat)
+                return
+            if enemy["mode"] == 2 and low:
+                self.kneeling.pop(seat)
+                return Response(slot, B, 1, "真吕布收戟，确认蹲姿后起身", 0)
+            return Response(slot, DOWN | B if age < 3 else 0, 1, "真吕布横戟蓄力，下跪避开飞石", 0)
+        # The initial pose is shared with other moves. Require the actual
+        # grounded transition and the separated lanes tested in C mode.
+        if (role == 46 and source in (0x3DFFFB, 0x3E05A0) and not low
+                and enemy["mode"] == 3 and enemy.get("vertical_offset") == 0
+                and 100 <= abs(enemy["world_x"] - hero["world_x"]) <= 235
+                and 43 <= abs(enemy["world_y"] - hero["world_y"]) <= 100):
+            self.kneeling[seat] = frame, slot, hp, char
+            return Response(slot, DOWN | B, 1, "真吕布横戟蓄力，下跪避开飞石", 0)
+
     def react(self, frame, seat, hero, hp, style):
+        stones = self._stones(frame, seat, hero, hp, style)
+        if stones is not None:
+            self.busy.pop(seat, None)
+            return stones
         plan = self._first(frame, seat, hero, hp, style)
         if not self.lu:
             return plan

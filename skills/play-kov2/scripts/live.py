@@ -96,7 +96,7 @@ class Record:
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
         self.unlocks = {}
-        self.changban = None
+        self.changban = self.tactics = None
         self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
         self.path = Path(path).resolve() if path is not None else None
@@ -167,6 +167,7 @@ class Record:
             self.changban = controller.changban
             if self.changban.received is not None:
                 self.receipts["0x0243"] = self.changban.received
+        self.tactics = getattr(controller, "tactics", None)
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
         self.slow += int(elapsed > 1/60)
@@ -183,11 +184,14 @@ class Record:
                  tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
                  (s.get("dam") or {}).get("stage"), controller.xinye_fire)
         chain = controller.chains.events + controller.special.events
-        if notes or chain or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
+        actions = self.tactics.events if self.tactics else ()
+        if notes or chain or actions or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
             row["defense_reason"] = dict(controller.guard.reasons)
             row["enemy_hp"] = controller.enemy_hp
+            if actions:
+                row["tactics"] = actions
             if chain:
                 row["chains"] = chain
             if s.get("chapter") == 3 and self.changban:
@@ -216,6 +220,8 @@ class Record:
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         stats["recording"] = self.path is not None
+        if self.tactics:
+            stats["tactics"] = self.tactics.report()
         if self.changban:
             stats["changban"] = self.changban.report()
         if self.regression:

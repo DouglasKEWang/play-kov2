@@ -49,6 +49,8 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 在刷分、速杀、保命和后续招降之间取舍 | [十四种降将和特殊令分档](references/allies.md) · [牛金招降和保灯对照](scripts/fbarr/NIUJIN.md) · [赤壁 43 连和 47 连](scripts/fbarr/CHIBI.md) · [左角 113 连收将](scripts/fbarr/RECRUIT.md) · [十轮 214 连及卡帧对照](scripts/fbarr/RELAY214.md) · [214 连后收徐晃、五组收尾对照](scripts/fbarr/WIN214.md) · [实收徐晃与子龙朱雀中途补伤害](scripts/fbarr/XUHUANG.md) |
 | 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) · [飞花满天 21 集分集笔记](references/feihua.md) · [庞统追分、速杀和吴钩](references/pangtong.md) |
 | C 武将对战、1～4P 防御、首领掉落与用气 | [离线武将档案](references/challenge.html) · [23 位首领的血量、属性和掉落](references/challenge-bosses.md) · [可玩十八将的手持与开场状态](references/challenge-players.md) · [选将与反击](references/challenge.md) · [牛金刷分与吕布加赛](references/challenge-extra.md) · [全队用气预案](scripts/challenge_plan.py) |
+| 查出招、看降将和特殊令牌 | [十八将按键](references/hero-moves.md) · [首领起手与应对](references/boss-moves.md) · [十二名降将](references/combos-allies.md) · [虎符与令旗（战旗）](references/tokens.md) |
+| 临战投掷、交水、三段跳与下跪 | [按托管席位选择道具和避险](references/live-tactics.md) · [真吕布横戟蓄力](references/challenge-extra.md#真吕布) |
 | 回看救老人、取枪、阿斗、井内四箱和真方天画戟 | [长坂](scripts/fbarr/LONGBAN.md) · [张郃](scripts/fbarr/ZHANGHE.md) · [孟获和赛马](scripts/fbarr/MENGHUO.md) |
 | 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) · [魏船双门、四箱与出舱](scripts/fbarr/WEI.md) · [古墓吕布的两种选择](scripts/fbarr/LUBU.md) · [收吕布后的终战](scripts/fbarr/TWIN.md) |
 | 吴线城后第六章，验证换装、分气、刷分和拾取 | [血赵云换武器](scripts/fbarr/WUMOUNT.md) · [青龙神器和军令状](scripts/fbarr/WUCRANE.md) · [玄武神器与双首领结算](scripts/fbarr/WUEND.md) |
@@ -65,6 +67,10 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 **C 武将对战。** 先用 `python -B scripts/challenge_profile.py --boss 张郃` 查首领，或以 `--hero 血赵云` 查本人。再看 8 格单首领或 16 格双首领。[按当前出招逐席防御](references/challenge.md)，分一人趁另一位首领还在场时取水。没有可靠水源尽量零耗气，本人满气才考虑放一格。每场全队合计支出，神龙古水只认当场实际入包的增量，每瓶抵五格。掉在地上、转交队友、满包折分都不抵。普通吕布与真吕布加赛单列。
 
+**看清当前谁能按这套招。** 从技能目录运行 `python -B scripts/challenge_profile.py --move 28B`，按全名和身份查输出。敌人的攻击查 `--boss`，本体按键查 `--hero`，换身后用 `--ally 许褚`、`--ally 虎符` 或 `--ally 战旗`。使用前核实令在本席且有余次。按 C 选物、C 收盘、D 换身，等本席战斗编号变化再输入。朝左时镜像左右。降将按 A+B 消耗两格气，本体按 A+B 会损血。真吕布没有对应的吕布令招表。
+
+**真吕布横戟蓄力。** 先让过地刺，横戟转暗就按 ↓+B 下跪，松手保持蹲姿。等石块飞过、画面回亮，确认仍在蹲才按 B 起身。此招在 C 模式单人加赛由普通孔明实测，不套给冰劈或近身地刺。
+
 用户想从选人开始连续观看双打并听原声时，使用[实时双打](references/realtime.md)。默认 1P 普通孔明、2P 血赵云。从选人到新野出口的双打回归加 `--team 普通貂蝉 普通庞统`，按终端结算核对密码、招降、密室、手持和腾格。在带媒体依赖的环境运行 `python -B scripts/live.py --check`。用户只要求准备时停在预检。已明确要开新局且预检通过时，用相同配置运行 `python -B scripts/live.py --start`。不要另开同局练习，不需要模型密钥。
 
 用户要求自由阵容试招时，先用 `python -B scripts/spar.py --check --team 血赵云 普通庞统`，确认预检通过且用户要实玩才将 `--check` 改成 `--start`。支持一至四人首战，按席位选人，可指定 C 模式首领。要跑单人一币两命，用 `--team 普通孔明 --mode R --mission`。阵容、目标和限制见[短战说明](references/spar.md)。此入口的 `--review` 只对本次有效。
@@ -74,6 +80,8 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 **普通孔明和血赵云走地面时**，两只木箱打完还要解龙头机关。普通孔明捡军令状后站右边，血赵云站左边。先右二左三，等两边龙嘴都打开，再右一左二右三。核对普通孔明的道家密本和血赵云的孙子兵法。出城前回头看下沿残兵和两排弩车。清完后，看两席脚下位置。下沿被裁掉时先往右上脱离，收回到路面再向右，不让仍在画内的队友一直等。曹仁可能占第二个敌位。先等他起跳锁定原位置，两席上下换线避开落地攻击，再用迎风掸尘和大鹏展翅破闸。洪水出现就转打曹仁。见[第二章双打站位与验收](references/realtime.md#普通孔明与血赵云)。
 
 **第三章进场先查专武。** 普通孔明与血赵云双打，2P 预留一格给[红缨梨花枪](references/realtime.md#长坂坡救人与取枪)。镜头停止且右边没有目标时先退回中场，见敌立刻接战。老人向左跑时，停止朝他点 A，迎风掸尘若会打中他就松开最后的 A。过骑兵后回草垛，1P 拦住拆箱兵，2P 开右下木箱。分别核对落地、入包、手持和初始长枪离包。出屋再看老人答谢、民兵策掉落和入包。仅在初始长枪已选中、其他库存未动且新枪不封招时丢旧件。
+
+**[实时投掷与避险](references/live-tactics.md)。** 1～4P 逐席看本体、库存、脚线和敌人。轮到的一席核对高亮后再用，其他席优先防守。火焰弹留足第一章四处火药。涉水或地形不明不用火焰弹、烟雾弹。张郃首败时由持一瓶神龙古水的队员面对他用 B+C 交出，核对扣件与 1→234 复战。自饮才按 D。交还控制权前先收盘。
 
 **[空甲三段跳](references/jumping.md)。** 普通貂蝉、伪貂蝉、普通马超、锦马超和血赵云各确认能在空中追加两跳。普通赵云只确认一段。先看能否换线，空中按需要追加，落地立即看下一击。跳跃不保证无伤。左右换向后马上按 B 有可能误耗气，先查[方向残留](references/jumping.md#防止起跳变成耗气招)。
 

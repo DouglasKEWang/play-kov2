@@ -4,6 +4,7 @@ if __package__:
     from .live_armory import Armory, walk
     from .live_chain import Chains, HERO
     from .live_special import BossSpecial
+    from .live_tactics import Tactics
     from .live_field import Field
     from .live_longban import Changban
     from .live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
@@ -15,6 +16,7 @@ else:
     from live_armory import Armory, walk
     from live_chain import Chains, HERO
     from live_special import BossSpecial
+    from live_tactics import Tactics
     from live_field import Field
     from live_longban import Changban
     from live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
@@ -90,6 +92,7 @@ class Controller(Armory):
         self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
         self.street_progress = {}
         self.guard, self.exit = Defense(self.roster, breakout=True), StreetExit()
+        self.tactics = Tactics(mission=True)
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
         self.chains = Chains()
@@ -507,7 +510,7 @@ class Controller(Armory):
                 self.plans.pop(i, None)
             if i in avoid:
                 key = avoid[i]
-                label = self.guard.reasons.get(i) or (
+                label = self.tactics.moves.get(i, (None, None))[1] or self.guard.reasons.get(i) or (
                     "换线" if key in (UP, DOWN) else "格挡" if key else "松开防御")
             elif i not in pair:
                 key = (self.powder.recover(s, i, motion) or self._reenter(f, i, p, s, motion)
@@ -570,6 +573,7 @@ class Controller(Armory):
         self.chains.begin(f, s, combat, motion)
         self.special.begin(f, s, combat, motion)
         keys = self._decide(f, s, combat, motion)
+        self.tactics.finish(f, keys)
         self.chains.finish(keys)
         self.special.finish(keys)
         return keys
@@ -624,6 +628,15 @@ class Controller(Armory):
             self.relay.cancel()
         route = self.exit.poll(s)
         self.route_note = None
+        busy = self.chains.active.keys() | self.special.active.keys() | self.plans.keys()
+        moves = self.tactics.poll(
+            f, s, combat, motion, self.guard, self.reaction, SEATS, busy=busy,
+            protected=bool(route or self.relay.stage or self.changban.switching()
+                           or self.changban.supplies.item or self.powder.owner is not None))
+        self.reaction.update({i: move[0] for i, move in moves.items()})
+        if moves and (s.get("pause_combat") or s.get("prompt")):
+            return self._act(" / ".join(v[1] for v in moves.values()),
+                             *(self.reaction.get(i, 0) for i in SEATS))
         if self.roster == ROSTER:
             if gap or (self.changban.plan is not None and s.get("chapter") in (1, 2)):
                 self.changban = Changban()
@@ -743,8 +756,22 @@ class Controller(Armory):
                     safe[i-1] = 0 if i in self.guard.bursting else safe[i-1] & ~A
                     self.route_note = f"{self.names[i-1]}收手，避开老人撤离方向"
             keys = safe
-        # A near a second bottle would grab it even if this seat is attacking.
-        return tuple(0 if key & A and i in pair and items.quantity(pair[i], items.WATER)
-                     and any(d.get("item_id") == items.WATER and d.get("center_x") is not None
-                             and d.get("lane_y") is not None and on_line(pair[i], d, 20) for d in s["drops"])
-                     else key for i, key in enumerate(keys, 1))
+        # A can pick up the stack at the attacker's feet even when the
+        # allocator already refused it. Make room before attacking again.
+        safe = list(keys)
+        for i, key in enumerate(keys, 1):
+            if i not in pair or not key & A:
+                continue
+            p = pair[i]
+            for drop in s["drops"]:
+                if (drop.get("center_x") is None or drop.get("lane_y") is None
+                        or not on_line(p, drop, 20)):
+                    continue
+                if drop.get("item_id") == items.WATER and items.quantity(p, items.WATER):
+                    safe[i-1] = 0
+                elif (i == 1 and self.roster == ROSTER and not key & B
+                      and self.changban.reserve_kongming(p, drop, s)):
+                    safe[i-1] = UP if p["lane_y"] >= 165 else DOWN
+                    self.plans.pop(i, None)
+                    self.route_note = "普通孔明让开脚下投掷物，为井下两件留格"
+        return tuple(safe)

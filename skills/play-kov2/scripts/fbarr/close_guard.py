@@ -158,7 +158,7 @@ class CloseGuard:
                 if (previous.key & C and dx and (dx < 0) != bool(previous.key & LEFT)):
                     pass
                 elif f - start < previous.hold:
-                    return previous.key, previous.reason
+                    return self._action(hero, previous)
                 elif f - start < previous.hold + style.recover and warnings:
                     return 0, "松开近身防御"
             self.plans.pop(seat, None)
@@ -170,4 +170,12 @@ class CloseGuard:
                           "两面近身夹击，先换线", best.distance)
         if best.hold > 1:
             self.plans[seat] = f, best, hp
-        return best.key, best.reason
+        return self._action(hero, best)
+
+    @staticmethod
+    def _action(hero, plan):
+        # C while a normal attack is still active opens the item wheel.
+        # Preserve the warning and arm the block on the first free frame.
+        if plan.role == 32 and plan.key & C and hero["mode"] == 3:
+            return 0, "等普通攻击收招再挡张郃"
+        return plan.key, plan.reason

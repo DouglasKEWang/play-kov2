@@ -122,7 +122,7 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (5, 0x5629A6): "0x022B", (7, 0x562F46): "0x021B",
              (8, 0x562FFA): "0x0220", (8, 0x56301E): "0x0221", (7, 0x562FB2): "0x021E",
              (6, 0x5627F6): "0x022E", (6, 0x56283E): "0x0230", (6, 0x562862): "0x0231",
-             (6, 0x562886): "0x0232", (7, 0x56323A): "0x023A",
+             (6, 0x562886): "0x0232", (7, 0x56323A): "0x023A", (6, 0x56325E): "0x023B",
              (7, 0x5632A6): "0x0223", (7, 0x5629EE): "0x022D", (7, 0x562F6A): "0x021C",
              (4, 0x562AEA): "0x0243", (7, 0x562AC6): "0x0242",
              (4, 0x562C2E): "0x024C", (6, 0x562B9E): "0x0248",
@@ -178,6 +178,7 @@ BAG_DROPS = {
     (5, 0x5E0265, 48, 19): "0x0279",
     (5, 0x5E02A2, 48, 19): "0x027A",
     (7, 0x5E031C, 32, 11): "0x023A",
+    (6, 0x5E0336, 48, 13): "0x023B",  # 令旗，江夏司马懿战实捡
     (7, 0x5E0361, 32, 12): "0x0239",  # 虎符，骑象孟优退场后实捡并召唤
     (7, 0x5E037D, 32, 14): "0x0223",
     (6, 0x5E039D, 32, 14): "0x0224",
@@ -242,7 +243,7 @@ HIGHLIGHTED_ICONS = {
     0x563DFE: "0x022A", 0x563E26: "0x022B", 0x563E4E: "0x022C", 0x563E76: "0x022D",
     0x564466: "0x021B", 0x56448E: "0x021C", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
     0x5643EE: "0x0218", 0x56489E: "0x0226",
-    0x563DAE: "0x0237", 0x5647FE: "0x0239",
+    0x563DAE: "0x0237", 0x5647FE: "0x0239", 0x5647D6: "0x023B",
     0x563D86: "0x0236", 0x563DD6: "0x0238",
     0x563C6E: "0x022F", 0x563D5E: "0x0235",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
@@ -344,7 +345,7 @@ def _spent_seals(ram, seat, items):
         pos = 0x114D4 + offset + (slot-1)*4
         raw = struct.unpack_from(">I", ram, pos)[0]
         if raw not in (0x022E0000, 0x02300000, 0x02310000, 0x02320000, 0x02330000,
-                       0x02340000, 0x02370000, 0x02390000, 0x023A0000):
+                       0x02340000, 0x02370000, 0x02390000, 0x023A0000, 0x023B0000):
             return []
         code = f"0x{raw >> 16:04X}"
         if any(it["id"] == code for it in by_slot.values()):
@@ -381,10 +382,12 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             return []
         if not item["count"]:
             code = {(7, 0x5636BA, False): "0x022E",
-                    (7, 0x563702, False): "0x0230", (7, 0x563726, False): "0x0231",
+                    (7, 0x563702, False): "0x0230", (7, 0x564CFE, True): "0x0230",
+                    (7, 0x563726, False): "0x0231",
                     (7, 0x56374A, False): "0x0232", (7, 0x5637FE, False): "0x0237",
                     (7, 0x56376E, False): "0x0233", (7, 0x56323A, False): "0x023A",
                     (7, 0x563282, False): "0x0239", (7, 0x5647FE, True): "0x0239",
+                    (6, 0x56325E, False): "0x023B", (6, 0x5647D6, True): "0x023B",
                     (7, 0x564D26, True): "0x0231", (7, 0x5647AE, True): "0x023A"}.get((pal, shape, chosen))
         elif chosen and shape == 0x564056:
             code = {5: "0x0262", 6: "0x0248"}.get(pal)
@@ -406,7 +409,7 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
         # Both halberds share the normal AND highlighted icon. Match the live slot.
         if code == "0x025C" and item["id"] == "0x023F":
             code = item["id"]
-        if code in ("0x0229", "0x022F", "0x0235", "0x0236", "0x0237", "0x0238") and item["count"] and pal != 6:
+        if code in ("0x0229", "0x022F", "0x0235", "0x0236", "0x0237", "0x0238", "0x023B") and item["count"] and pal != 6:
             return []
         if code == "0x0239" and pal != 7:
             return []
@@ -592,6 +595,12 @@ def _seat_candidates(ram, rows, queue):
                 and any(it["slot"] == selected and it["id"] == code and it["count"] == count
                         for it in layout)):
             form = "骑象孟优"
+        # The banner keeps its ordinary icon while controlling the wooden soldier.
+        if (code == "0x023B" and count is not None and (rows[index][-1] >> 16) in (0x50, 0x51)
+                and struct.unpack_from(">I", ram, 0xDB86 + 0x20 * seat)[0] == 0x3C4C24
+                and any(it["slot"] == selected and it["id"] == code and it["count"] == count
+                        for it in layout)):
+            form = "木人"
         if code == "0x025C" and any(it["slot"] == selected and it["id"] == "0x023F" for it in items):
             code = "0x023F"
         if not any(it["slot"] == selected and it["id"] == code and it["count"] == count

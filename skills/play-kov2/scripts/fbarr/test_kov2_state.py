@@ -65,6 +65,80 @@ class Snapshot(unittest.TestCase):
         self.assertEqual([(d["kind"], d["item_id"], d["center_x"]) for d in read_ram(self.data)["drops"]],
                          [("inventory", "0x0239", 198)])
 
+    def test_jiangxia_banner_drop_needs_matching_palette_and_size(self):
+        self.word(0x13AD0, 3)
+        self.player()
+        self.draw(0x17632-0x320, 397, 159, 48, 7, 8, 0x605A50, flip=2)
+        self.draw(0x17632, 397, 151, 48, 13, 6, 0x5E0336, 175)
+        self.draw(0x1763C, 324, 151, 48, 13, 7, 0x5E0336, 175)
+        self.draw(0x17646, 256, 151, 48, 12, 6, 0x5E0336, 175)
+        self.assertEqual([(d["kind"], d["item_id"], d["center_x"], d["lane_y"])
+                          for d in read_ram(self.data)["drops"]], [("inventory", "0x023B", 421, 159)])
+
+    def test_banner_seventh_slot_with_spent_xiahou_dun(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 7
+        self.data[0x114D0] = 2
+        # The third slot is an exhausted, highlighted seal before switching to the flag.
+        menu = ((0x022C0300, 404, 70, 7, 0x5629CA), (0x022B0100, 432, 70, 5, 0x5629A6),
+                (0x02300000, 427, 91, 7, 0x564CFE), (0x022A0400, 432, 114, 7, 0x562982),
+                (0x02280100, 376, 114, 6, 0x56335A), (0x022D0100, 376, 92, 7, 0x5629EE),
+                (0x023B0100, 376, 70, 6, 0x56325E))
+        for i, (raw, x, y, pal, shape) in enumerate(menu):
+            self.number(0x114D4 + i*4, raw)
+            self.draw(0x1153C + i*10, x, y, 32, 18 if i == 2 else 16, pal, shape)
+
+        def slots():
+            return read_ram(self.data)["players"][1]["panel_slots"]
+
+        self.assertEqual(slots()[6], dict(id="0x023B", slot=7, count=1, direction=7, selected=False))
+        self.number(0x114EC, 0x023B0000)
+        self.assertEqual(slots()[6]["count"], 0)
+        self.data[0x114D0] = 6
+        self.draw(0x11550, 432, 92, 32, 16, 7, 0x563702)
+        self.draw(0x11578, 371, 69, 32, 18, 6, 0x5647D6)
+        self.assertEqual(slots()[6], dict(id="0x023B", slot=7, count=0, direction=7, selected=True))
+        self.number(0x114EC, 0x023B0100)
+        self.assertEqual(slots()[6]["count"], 1)
+        self.draw(0x11578, 371, 69, 32, 18, 7, 0x5647D6)
+        self.assertFalse(slots())
+        self.number(0x114EC, 0x023B0000)
+        self.assertFalse(slots())
+
+    def test_banner_exhaustion_and_wooden_soldier_attack(self):
+        self.player()
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x023B0100)
+        self.draw(0x115DA, 186, 8, 32, 16, 6, 0x56325E)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EE6)
+        state = read_ram(self.data)
+        self.assertEqual(state["players"][1]["selected_slot"], 1)
+        self.assertTrue(item_ready(state, 1, "0x023B", 1))
+        self.number(0xDB86, 0x3C4C24)
+        self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+        self.draw(0x1574E, 386, 92, 80, 75, 0, 0x50E545, 180, 1)
+        self.number(0x114D4, 0x023B0000)
+        # The stock has changed but the HUD still shows one charge.
+        state = read_ram(self.data)
+        self.assertIsNone(state["players"][1]["form_hint"])
+        self.assertFalse(item_ready(state, 1, "0x023B"))
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EDA)
+        state = read_ram(self.data)
+        p = state["players"][1]
+        self.assertEqual(p["spent_seals"], [dict(id="0x023B", slot=1, count=0)])
+        self.assertEqual(p["item_candidates"], [])
+        self.assertEqual((p["hud_item_id"], p["selected_slot"], p["hud_item_count"]), (None, None, 0))
+        self.assertEqual(p["form_hint"], "木人")
+        self.assertFalse(item_ready(state, 1, "0x023B"))
+        self.draw(0x1574E, 390, 90, 64, 77, 0, 0x51040C, 180, 1)
+        self.assertEqual(read_ram(self.data)["players"][1]["form_hint"], "木人")
+        self.number(0xDB86, 0x387440)
+        self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+        self.number(0x114D4, 0x023B0001)
+        self.assertFalse(read_ram(self.data)["players"][1]["spent_seals"])
+
     def test_tiger_tally_menu_selected_unselected_and_spent(self):
         self.player()
         self.word(0x114CA, 0x0100)

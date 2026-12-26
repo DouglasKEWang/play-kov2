@@ -162,6 +162,81 @@ class Catalog(unittest.TestCase):
         self.assertEqual(profiles.hero("普通赵云")["unarmored_jump"]["observed_jumps"], 1)
         self.assertEqual(profiles.hero("血赵云")["unarmored_jump"]["r_peak_by_jump_count"], [83, 142, 220])
 
+    def test_every_move_has_scope_and_evidence(self):
+        data = profiles.catalog()
+        for group, fields, count in (("heroes", {"input", "use"}, 299),
+                                     ("bosses", {"tell", "counter"}, 64)):
+            self.assertEqual(sum(len(p["moves"]) for p in data[group]), count)
+            for p in data[group]:
+                with self.subTest(owner=p["name"]):
+                    self.assertTrue(p["moves"])
+                    self.assertEqual(len({m["name"] for m in p["moves"]}), len(p["moves"]))
+                    for m in p["moves"]:
+                        self.assertEqual(set(m), fields | {"name", "evidence"})
+                        self.assertTrue(all(isinstance(v, str) and v.strip() for v in m.values()))
+
+    def test_search_mirrors_the_offline_roster(self):
+        rows = profiles.moves("28B")
+        self.assertEqual(rows, profiles.moves(" ↓↑ + Ｂ "))
+        self.assertEqual(rows, profiles.moves("２８ｂ"))
+        self.assertEqual(sum(p["kind"] == "武将" for p in rows), 18)
+        self.assertEqual(sum(p["kind"] == "降将" for p in rows), 12)
+        hit = {p["name"]: p["moves"][0]["name"] for p in rows}
+        self.assertEqual(hit["普通赵云"], "狂风术")
+        self.assertEqual(hit["血赵云"], "子龙朱雀")
+        self.assertEqual(profiles.moves("子龙朱雀")[0]["name"], "血赵云")
+        for p in profiles.moves("236B"):
+            self.assertFalse(any("←↙↓↘→" in m["input"] for m in p["moves"]))
+        burst = profiles.moves("Ａ＋Ｂ")
+        self.assertEqual(sum(p["kind"] == "武将" for p in burst), 18)
+        self.assertEqual(sum(p["kind"] == "降将" for p in burst), 12)
+        self.assertEqual(profiles.moves("2A"), profiles.moves("↓+A"))
+        self.assertEqual({p["name"] for p in profiles.moves("2A")
+                          if any(m["name"] == "神鬼符（对地）" for m in p["moves"])},
+                         {"普通庞统", "隐庞统"})
+        result = io.StringIO()
+        with redirect_stdout(result):
+            self.assertEqual(profiles.main(["--move", "红圈落枪"]), 0)
+        row = json.loads(result.getvalue())[0]
+        self.assertEqual((row["kind"], row["name"]), ("首领", "曹仁"))
+        self.assertIn("counter", row["moves"][0])
+        for query in ("", "    ", ".*"):
+            with self.assertRaises(ValueError):
+                profiles.moves(query)
+
+    def test_summon_controls_are_separate_from_enemy_tells(self):
+        owners = list(profiles._summons(profiles.catalog()))
+        self.assertEqual(len(owners), 14)
+        for kind, row in owners:
+            with self.subTest(item=row["item"]):
+                for name in (row["name"], row["item"], *row["aliases"], row["code"]):
+                    if name:
+                        self.assertEqual(profiles.ally(name), dict(kind=kind, **row))
+                self.assertIn("D", row["summon"])
+                self.assertTrue(all(m["input"] and m["use"] and m["evidence"] for m in row["moves"]))
+                if kind == "降将":
+                    boss = profiles.find(role=row["role"])
+                    self.assertEqual(row["code"], boss["trial"]["seal_item"])
+                    self.assertIn("A+B", row["cost"])
+        self.assertEqual(profiles.ally("将军印")["name"], "曹仁")
+        self.assertEqual(profiles.ally("普通吕布")["item"], "吕布令")
+        self.assertEqual(profiles.ally("许诸")["name"], "许褚")
+        self.assertEqual(profiles.ally("战旗")["item"], "令旗")
+        self.assertEqual(profiles.ally("0x023B"), profiles.ally("战旗"))
+        self.assertEqual(profiles.ally("木人")["role"], 64)
+        self.assertEqual(profiles.ally("0X0239")["name"], "虎符")
+        self.assertIn("↓+B", profiles.moves("横戟蓄力")[0]["moves"][0]["counter"])
+        for name in ("真吕布", "普通孔明", "0x9999", ""):
+            with self.assertRaises(ValueError):
+                profiles.ally(name)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(profiles.main(["--ally", "战旗"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), profiles.ally("木人"))
+        by_name = {r["name"]: r for r in profiles.moves("236B") if r["kind"] == "降将"}
+        self.assertNotIn("徐晃", by_name)
+        self.assertEqual(by_name["吕布"]["item"], "吕布令")
+        self.assertIn("虎符", {r["name"] for r in profiles.moves("28B")})
+
     def test_portable_roster_carries_the_same_evidence(self):
         ref = profiles.DATA.parents[1] / "references"
         page = (ref / "challenge.html").read_text("utf-8")
@@ -170,7 +245,7 @@ class Catalog(unittest.TestCase):
         embedded = json.loads(page.split(tag, 1)[1].split("</script>", 1)[0])
         throws = json.loads(profiles.DATA.with_name("item-throws.json").read_text("utf-8"))
         self.assertEqual(embedded["throws"], throws)
-        for field in ("game", "mode", "bosses", "heroes"):
+        for field in ("game", "mode", "bosses", "heroes", "allies", "tokens"):
             self.assertEqual(embedded[field], profiles.catalog()[field])
         evidence = (ref / "challenge-extra.md").read_text("utf-8")
         self.assertEqual(len(embedded["trials"]), 4)

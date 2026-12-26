@@ -38,7 +38,9 @@ def below_lip(actor):
 class Supplies:
     """Use only confirmed ordinary projectiles, one button per checked unit."""
 
-    def __init__(self):
+    def __init__(self, seat=1):
+        self.seat = seat
+        self.name = "普通孔明" if seat == 1 else "血赵云"
         self.item = self.start = self.fired = self.error = None
         self.spent, self.used = {}, {}
         self.wait = 0
@@ -49,24 +51,29 @@ class Supplies:
         return None
 
     def poll(self, f, s, combat, motion, reaction, after_drift=False):
-        if self.error or f < self.wait:
+        if self.error or f < self.wait or (self.seat == 2 and not after_drift):
             return
-        player = s["players"].get(1)
-        actor = motion.get(36, {})
+        player = s["players"].get(self.seat)
+        actor = motion.get(35+self.seat, {})
         room = s.get("phase_byte"), s.get("section_signal")
         safe = (s.get("chapter") == 3 and room == ((5, 4) if after_drift else (1, 3))
                 and not reaction and not s.get("boss")
                 and not any(combat.get((e.get("slot") or 0)+27, {}).get("hp") != 0
                             for e in s.get("enemies", ()))
                 and not s.get("prompt") and not s.get("transition") and player
-                and player.get("character_id") == 5 and not player.get("form_hint")
+                and player.get("character_id") == (5 if self.seat == 1 else 11)
+                and not player.get("form_hint")
                 and combat.get(36, {}).get("hp") and combat[36].get("form") == 5
                 and combat.get(37, {}).get("hp") and combat[37].get("form") == 13
                 and (after_drift or (actor.get("world_x") or 0) > 1440)
                 and not actor.get("vertical_offset"))
         if not safe:
             if self.item:
-                return self.stop("场景改变或有敌情，停止腾格")
+                if self.fired is not None:
+                    return self.stop("场景改变或有敌情，未能确认腾格")
+                # Nothing was used. Drop a stale selection and wait for a
+                # fresh safe opportunity, including the second drifting box.
+                self.item, self.wait = None, f+30
             return
         if player.get("item_candidates") is None:
             return self.stop("未读到物品栏")
@@ -74,11 +81,15 @@ class Supplies:
         if not self.item:
             count = player.get("inventory_slot_count")
             have_fan = items.quantity(player, FAN) or player.get("weapon_id_hint") == FAN
-            need = int(not have_fan) + int(not items.quantity(player, items.WATER))
+            need = (int(not have_fan) + int(not items.quantity(player, items.WATER))
+                    if self.seat == 1 else int(not items.quantity(player, BOOK)))
             if (count != len(bag) or count <= 8 - need
                     or not ready(player) or actor.get("mode") != 2 or not player.get("panel_closed")):
                 return
-            candidates = [(v, n) for n in (1, 2) for v in THROWABLE
+            # In the well fire and smoke consume inventory without a useful
+            # effect. Free space on the road first, or use a dry alternative.
+            permitted = ("0x022D", "0x022A") if after_drift else THROWABLE
+            candidates = [(v, n) for n in (1, 2) for v in permitted
                           if (v, n) in bag and self.used.get(v, 0) + n <= 2]
             if not candidates:
                 return
@@ -95,9 +106,9 @@ class Supplies:
         name = live_pack.NAMES[self.item]
         age = f - self.start - 6
         if age < 0:
-            return "普通孔明先松开方向，等收招后核对道具", 0, 0
+            return f"{self.name}先松开方向，等收招后核对道具", 0, 0
         if age < 55 and (bag != self.before or player.get("inventory_slot_count") != len(bag)):
-            return self.stop("普通孔明的背包有变")
+            return self.stop(f"{self.name}的背包有变")
         key = 0
         if age < 4:
             key = C
@@ -113,7 +124,7 @@ class Supplies:
             key = C
         elif age == 55:
             if (actor.get("mode") != 2 or self.fired or bag != self.before
-                    or not items.item_ready(s, 1, self.item, self.count)):
+                    or not items.item_ready(s, self.seat, self.item, self.count)):
                 return self.stop("收盘后未确认同一件投掷物")
             self.fired = f
             key = D
@@ -130,10 +141,11 @@ class Supplies:
                 self.item = None
                 if self.count > 1:
                     return f"已确认{name}减一，下一次另行核对", 0, 0
-                return f"普通孔明用完{name}，确认腾出一格", 0, 0
+                return f"{self.name}用完{name}，确认腾出一格", 0, 0
             if age > 107:
                 return self.stop("未确认投掷物数量下降")
-        return f"普通孔明核对并使用一枚{name}，给井内补给留格", key, 0
+        label = f"{self.name}核对并使用一枚{name}，给井内补给留格"
+        return (label, key, 0) if self.seat == 1 else (label, 0, key)
 
 
 class Well:
@@ -294,9 +306,12 @@ class Well:
                 self.wait = f
             # Going straight up while the escape route is still locked
             # loses the entry window. Cover the arriving wave at the lip.
-            # A rescuer one hit from defeat cannot safely spend the extra
-            # guard interval beside Adou. Keep the normal margin otherwise.
-            if f-self.wait < (175 if urgent else 182) or (self.cover is None and self.strike is None):
+            # The runner can reach the wall long before the passage opens.
+            # Measure from both the grounded stop and the actual rim cue.
+            # Repeated early jumps can strand the low-health rescuer outside.
+            locked = urgent and self.cover is not None and f-self.rim_seen < 220
+            if (locked or f-self.wait < (175 if urgent else 182)
+                    or (self.cover is None and self.strike is None)):
                 return RIGHT
         if seat not in self.jump:
             self.jump[seat] = f
@@ -314,13 +329,20 @@ class Well:
         if f-self.rim_seen > 950:
             self.issue = "未确认进入井下"
             return
-        k2 = self._cross(f, 2, two, urgent=0 < (combat.get(36, {}).get("hp") or 0) <= 8)
+        urgent = 0 < (combat.get(36, {}).get("hp") or 0) <= 8
+        k2 = self._cross(f, 2, two, urgent=urgent)
         visible = {e.get("slot") for e in s.get("enemies", ())}
         x, y = one["world_x"], one["world_y"]
         tx, ty = self.child
         if 2 not in self.descended:
             if self.cover is not None:
-                return "守兵尚在，普通孔明靠近阿斗，血赵云先下井", walk(one, tx, ty, 7), k2
+                k1 = walk(one, tx, ty, 7)
+                if (urgent and not k1 and one["mode"] == 2 and not one["vertical_offset"]
+                        and any(28 <= n <= 35 and c.get("hp") and c.get("role") in (59, 60)
+                                and (motion.get(n, {}).get("world_x") or x) < x
+                                for n, c in combat.items())):
+                    return "普通孔明在阿斗身边挡住左侧追兵，血赵云先下井", LEFT | C, k2
+                return "守兵尚在，普通孔明靠近阿斗，血赵云先下井", k1, k2
             if self.strike is None:
                 if x > tx-24 or y < self.lane-1:
                     k1 = (LEFT if x > tx-24 else 0) | (DOWN if y < self.lane else 0)

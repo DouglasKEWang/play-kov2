@@ -3,12 +3,14 @@ if __package__:
     from . import kov2_state, reactions
     from .live_chain import Chains, HERO, _body
     from .live_special import BossSpecial
+    from .live_tactics import Tactics
     from .pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 else:
     import kov2_state
     import reactions
     from live_chain import Chains, HERO, _body
     from live_special import BossSpecial
+    from live_tactics import Tactics
     from pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 
 
@@ -51,6 +53,7 @@ class Squad:
         self.chains = Chains(goal)
         self.special = BossSpecial()
         self.challenge = challenge
+        self.tactics = Tactics(challenge=challenge)
         self.guard = reactions.Defense(challenge=challenge, breakout=True)
         self.labels = {}
         self.assigned = {}
@@ -68,6 +71,8 @@ class Squad:
         self.special.begin(f, s, combat, motion)
         self.labels = {}
         guard = self.guard.poll(f, s, combat, motion, managed=managed)
+        moves = self.tactics.poll(f, s, combat, motion, self.guard, guard, managed,
+                                  busy=self.chains.active.keys() | self.special.active.keys())
         playing = ((self.challenge or s.get("chapter")) and not s.get("horse_race")
                    and not any(s.get(k) for k in ("pause_combat", "transition", "position_suspended", "prompt")))
         roster = reactions.identified_players(s)
@@ -78,6 +83,9 @@ class Squad:
                 self.guard.release(i)
                 continue
             out[i-1], self.labels[i] = 0, "松手"
+            if i in moves:
+                out[i-1], self.labels[i] = moves[i]
+                continue
             if not playing or i not in roster:
                 continue
             p = s["players"][i]
@@ -138,6 +146,7 @@ class Squad:
             if action is None:
                 action = _approach(f, i, s["players"][i], e, s, motion)
             out[i-1], self.labels[i] = action
+        self.tactics.finish(f, out)
         self.chains.finish(out)
         self.special.finish(out)
         return tuple(out)
