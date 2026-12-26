@@ -43,7 +43,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 分配军令状、借还灰令 | [同局五、六、七将对照](scripts/fbarr/SEVEN.md) · [八阵图接许褚泰山压顶、再补七将](scripts/fbarr/AXU.md) · [火焰洞取木牛，靠车回血补气](scripts/fbarr/WOOD.md) · [组队试算](references/allies.md) |
 | 八阵图起手后由队友或降将追击 | 先 A 弹飞并留在屏内。[孙权 14 连与撤离时机](scripts/fbarr/PHOENIX.md) · [许褚 9 连与漏 A 对照](scripts/fbarr/HAMMER.md) · [四套追击](references/combos-allies.md)。真吕布跳过八阵图 |
 | 在刷分、速杀、保命和后续招降之间取舍 | [十四种降将和特殊令分档](references/allies.md) · [牛金招降和保灯对照](scripts/fbarr/NIUJIN.md) · [赤壁 43 连和 47 连](scripts/fbarr/CHIBI.md) · [左角 113 连收将](scripts/fbarr/RECRUIT.md) · [十轮 214 连及卡帧对照](scripts/fbarr/RELAY214.md) · [214 连后收徐晃、五组收尾对照](scripts/fbarr/WIN214.md) · [实收徐晃与子龙朱雀中途补伤害](scripts/fbarr/XUHUANG.md) |
-| 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) · [飞花满天 21 集分集笔记](references/feihua.md) |
+| 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) · [飞花满天 21 集分集笔记](references/feihua.md) · [庞统追分、速杀和吴钩](references/pangtong.md) |
 | C 武将对战、1～4P 防御、首领掉落与用气 | [二十位首领的预警和反击](references/challenge.md) · [牛金刷分与吕布加赛](references/challenge-extra.md) · [全队用气预案](scripts/challenge_plan.py) |
 | 回看救老人、取枪、阿斗、井内四箱和真方天画戟 | [长坂](scripts/fbarr/LONGBAN.md) · [张郃](scripts/fbarr/ZHANGHE.md) · [孟获和赛马](scripts/fbarr/MENGHUO.md) |
 | 带队走六章、收将、打吕布或救场 | [N 模式沿途指令](references/routes.md) · [魏船双门、四箱与出舱](scripts/fbarr/WEI.md) · [古墓吕布的两种选择](scripts/fbarr/LUBU.md) · [收吕布后的终战](scripts/fbarr/TWIN.md) |
