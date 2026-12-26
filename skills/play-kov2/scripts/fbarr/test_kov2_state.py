@@ -40,6 +40,32 @@ class Snapshot(unittest.TestCase):
         self.word(0xF5CC, 498)
         self.word(0xF5D2, 16)
 
+    def test_arena_reuses_the_four_early_slots_after_victory(self):
+        self.number(0x13AD0, 0x000800FF)
+        self.player()
+        self.draw(0x17538, 136, 148, 32, 21, 7, 0x5E1B02, 170)
+        self.draw(0x17542, 194, 164, 32, 16, 6, 0x562862, 182)
+        self.draw(0x1754C, 128, 151, 32, 35, 8, 0x5DFF97, 184)
+        self.draw(0x17556, 101, 169, 32, 30, 7, 0x5E04C5, 196)
+        self.draw(0x17628, 202, 151, 32, 21, 7, 0x5E1B02, 173)
+        drops = read_ram(bytes(self.data))["drops"]
+        self.assertEqual(sorted(d["center_x"] for d in drops if d["item_id"] == "0x021B"), [152, 218])
+        self.assertEqual(sum(d["kind"] == "seal_refill" for d in drops), 1)
+        self.assertIn("0x021E", {d["item_id"] for d in drops})
+        self.assertIn("0x0231", {d["item_id"] for d in drops})
+        self.number(0x13AD0, 0x00010000)
+        self.assertEqual([d["center_x"] for d in read_ram(bytes(self.data))["drops"]], [218])
+
+    def test_arena_cannot_count_stale_or_conflicting_depths(self):
+        self.number(0x13AD0, 0x000800FF)
+        self.player()
+        self.draw(0x17538, 136, 148, 32, 21, 7, 0x5E1B02)
+        self.draw(0x17542, 194, 164, 32, 16, 6, 0x562862, 182)
+        self.link(0x17542, 185)
+        self.draw(0x1754C, 128, 151, 32, 35, 8, 0x5DFF97, 184)
+        self.data[0x1754C:0x17556] = bytes(10)
+        self.assertEqual(read_ram(bytes(self.data))["drops"], [])
+
     def word(self, addr, val):
         struct.pack_into(">H", self.data, addr, val)
 
@@ -986,6 +1012,16 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(drops[1]["kind"], "rice_ball")
         self.assertEqual(drops[1]["observed_heal_pixels"], 16)
 
+    def test_challenge_seal_drops_require_matching_palette_and_size(self):
+        seals = ((0x56281A, "0x022F"), (0x5628F2, "0x0235"),
+                 (0x562916, "0x0236"), (0x56295E, "0x0238"))
+        for i, (shape, code) in enumerate(seals):
+            self.draw(0x17560+i*10, 108+i*32, 136, 32, 16, 6, shape, 168)
+        self.draw(0x17588, 270, 136, 32, 16, 5, 0x56295E, 168)
+        self.draw(0x17592, 334, 136, 16, 16, 6, 0x56295E, 168)
+        self.assertEqual([d["item_id"] for d in read_ram(self.data)["drops"]],
+                         [code for _, code in seals])
+
     def test_drops_and_shadows(self):
         self.draw(0x17560,145,147,32,21,7,0x5E1B02,183)
         self.draw(0x1756A,138,134,16,11,5,0x5E0043,159)
@@ -1475,6 +1511,42 @@ class Snapshot(unittest.TestCase):
         self.assertFalse(item_ready(state, 1, "0x022E"))
         self.number(0x114D4, 0x02300100)
         self.assertFalse(read_ram(self.data)["players"][1]["panel_slots"])
+
+    def test_challenge_six_slot_menu_can_read_full_niu_jin_and_find_the_water(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534], self.data[0x114D0] = 6, 2
+        icons = ((0x022C0300, 195, 106, 7, 0x5629CA), (0x024C0100, 223, 106, 4, 0x562C2E),
+                 (0x02340900, 218, 127, 6, 0x563D36), (0x021B0500, 167, 128, 7, 0x562F46),
+                 (0x02360700, 167, 106, 6, 0x562916), (0x02310400, 195, 150, 6, 0x562862))
+        for i, (raw, x, y, palette, shape) in enumerate(icons):
+            self.number(0x114D4+4*i, raw)
+            self.draw(0x1153C+10*i, x, y, 32, 18 if i == 2 else 16, palette, shape, 175)
+        self.draw(0x115DA, 186, 8, 32, 16, 6, 0x5628CE)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564F46)
+        p = read_ram(self.data)["players"][1]
+        self.assertEqual((p["selected_slot"], p["hud_item_id"], p["hud_item_count"]), (3, "0x0234", 9))
+        self.assertEqual(len(p["panel_slots"]), 6)
+        self.assertEqual([(s["direction"], s["count"]) for s in p["panel_slots"]
+                          if s["id"] == "0x021B"], [(4, 5)])
+
+    def test_challenge_general_icons_at_eight_or_nine_do_not_extend_gauges(self):
+        for code, normal, chosen in ((0x022F, 0x56281A, 0x563C6E), (0x0235, 0x5628F2, 0x563D5E),
+                                     (0x0236, 0x562916, 0x563D86), (0x0238, 0x56295E, 0x563DD6)):
+            for n, digit in ((8, 0x564F3A), (9, 0x564F46)):
+                self.setUp()
+                self.player()
+                self.word(0x114CA, 0x0100)
+                self.data[0x11534], self.data[0x114D0] = 1, 0
+                self.number(0x114D4, (code << 16) | (n << 8))
+                self.draw(0x1153C, 162, 101, 32, 18, 6, chosen, 175)
+                self.draw(0x115DA, 186, 8, 32, 16, 6, normal)
+                self.draw(0x115E4, 188, 0, 16, 8, 5, digit)
+                self.draw(0x15CB8, 168, 8, 16, 8, 5, digit)
+                p = read_ram(self.data)["players"][1]
+                self.assertEqual((p["hud_item_id"], p["hud_item_count"]), (f"0x{code:04X}", n))
+                self.assertEqual(len(p["panel_slots"]), 1)
+                self.assertIsNone(p["gauge_full"])
 
     def test_four_slot_layout_includes_the_spent_seal(self):
         self.player()

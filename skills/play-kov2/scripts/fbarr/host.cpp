@@ -198,22 +198,24 @@ static int combat(Byte* out, unsigned len) {
     return 0;
 }
 
-// Read-only observations for the 204 duo. No caller-selected addresses.
+// Read-only observations for the 204 team. No caller-selected addresses.
 // Slots can outlive the sprites. Consumers also check the room, role and HP.
-static int motion(Byte* out, unsigned len) {
-    if (!active || len!=3*5*sizeof(unsigned) || SekGetActive()>0) return 1;
+static int motion(Byte* out, unsigned len, bool party=false) {
+    const unsigned count = party ? 12 : 3;
+    if (!active || len!=count*5*sizeof(unsigned) || SekGetActive()>0) return 1;
     const bool detached=SekGetActive()<0;
     if (detached) SekOpen(0);
     const unsigned slots[]={28,36,37};
-    unsigned rows[3][5]={};
-    for (unsigned n=0; n<3; ++n) {
-        const unsigned base=0xd00000+slots[n]*0x400;
+    unsigned rows[12][5]={};
+    for (unsigned n=0; n<count; ++n) {
+        const unsigned slot = party ? 28+n : slots[n];
+        const unsigned base=0xd00000+slot*0x400;
         rows[n][0]=SekReadWord(base+0x20);
         rows[n][1]=SekReadWord(base+0x22);
         rows[n][2]=SekReadWord(base+0x24);
         rows[n][3]=SekReadWord(base+0x50);
         // Only export the six observed Xiahou Dun animation groups.
-        if (n==0) {
+        if (slot < 36) {
             const unsigned labels[]={0x2490c8,0x248e88,0x249acc,0x2497c4,0x249978,0x248ec8};
             const unsigned seq=SekReadLong(base+0x2c);
             for (unsigned j=0;j<6;++j) if (seq==labels[j]) rows[n][4]=1+j;
@@ -409,6 +411,7 @@ int main() {
             case 21: rc=defense(buf.data(),n);break;
             case 22: rc=weapon_factors(buf.data(),n);break;
             case 23: n=3*5*sizeof(unsigned);rc=motion(buf.data(),n);break;
+            case 26: n=12*5*sizeof(unsigned);rc=motion(buf.data(),n,true);break;
             case 24: {
                 std::vector<Byte> packet;
                 rc=region ? 6 : export_practice(packet);

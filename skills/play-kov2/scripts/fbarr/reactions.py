@@ -1,4 +1,4 @@
-"""Frame-sensitive decisions for one locally controlled China M204 duo.
+"""Frame-sensitive defense for one to four local China M204 players.
 
 Only game observations come in and pad masks come out. No emulator handles,
 sleeping, filesystem access or look-ahead in the policy.
@@ -7,8 +7,26 @@ from dataclasses import dataclass
 
 if __package__:
     from .pgm import UP, DOWN, LEFT, RIGHT, C
+    from .boss_guard import BossGuard
+    from .defense import ROLES
 else:
     from pgm import UP, DOWN, LEFT, RIGHT, C
+    from boss_guard import BossGuard
+    from defense import ROLES
+
+
+# HUD character IDs and battle roles use different numbering after 貂蝉.
+PLAYER_ROLES = tuple(sorted(ROLES))
+
+
+def identified_players(state):
+    result = {}
+    for seat, player in state.get("players", {}).items():
+        char = (player or {}).get("character_id")
+        if (type(seat) is int and 1 <= seat <= 4 and type(char) is int
+                and 0 <= char < len(PLAYER_ROLES)):
+            result[seat] = (char, PLAYER_ROLES[char])
+    return result
 
 
 @dataclass(frozen=True)
@@ -186,8 +204,11 @@ def _response(state, body, enemy, old, hero, group, cue, style):
 class Defense:
     """Resolve immediate threats per seat. Leave all unthreatened seats free."""
 
-    def __init__(self, roster=None):
-        self.roster = {1: (5, 5), 2: (11, 13)} if roster is None else roster
+    def __init__(self, roster=None, *, challenge=False):
+        if roster is not None and any(type(i) is not int or i not in range(1, 5) for i in roster):
+            raise ValueError("座位应为 1 至 4")
+        self.roster = None if roster is None else dict(roster)
+        self.challenge = challenge
         self.reset()
 
     def reset(self):
@@ -197,12 +218,24 @@ class Defense:
         self.pulses = {}
         self.reasons = {}
         self.frame = None
+        self.seats = {}
+        self.boss_guard = BossGuard() if self.challenge else None
+
+    def _forget(self, seat):
+        self.pulses.pop(seat, None)
+        self.held.pop(seat, None)
+        if self.boss_guard:
+            self.boss_guard.forget(seat)
 
     def _intercept(self, frame, seat, hero, hp, style, threats):
         if not style.grounded(hero):
             self.pulses.pop(seat, None)
             return None
         threat = style.choose(hero, threats)
+        if threat and any(t.leftward != threat.leftward and style.choose(hero, [t]) for t in threats):
+            self.pulses.pop(seat, None)
+            self.reasons[seat] = "两侧夹攻，先换线"
+            return UP if hero["lane_y"] >= 176 else DOWN
         if seat in self.pulses:
             start, source, key, before = self.pulses[seat]
             hold, recover = style.timing(source)
@@ -227,18 +260,25 @@ class Defense:
 
     def poll(self, frame, state, combat, motion, *, rematch=False):
         if (state.get("pause_combat") or state.get("prompt") or state.get("transition")
-                or state.get("position_suspended") or not state.get("chapter")):
+                or state.get("position_suspended") or (not self.challenge and not state.get("chapter"))):
             self.reset()
             return {}
         if self.frame is None or self.frame + 1 != frame:
             self.reset()
         self.frame = frame
         self.reasons.clear()
+        seats = identified_players(state) if self.roster is None else self.roster
+        for seat, old_id in self.seats.items():
+            if seats.get(seat) != old_id:
+                self._forget(seat)
+        self.seats = seats
+        if self.boss_guard:
+            self.boss_guard.observe(frame, state, combat, motion)
         threats = list(incoming(state))
         # The host's attack groups describe Xiahou Dun only. Other threats
         # always use the shared sprite and lane checks, regardless of chapter.
         body = motion.get(28)
-        xiahou = ((state.get("boss") or {}).get("name") == "夏侯惇"
+        xiahou = (not self.challenge and (state.get("boss") or {}).get("name") == "夏侯惇"
                   and combat.get(28, {}).get("role") == 29 and combat[28].get("hp") and body)
         group = body["attack_group"] if xiahou and body["mode"] == 3 else 0
         enemy = next((e for e in state.get("enemies", ()) if e["is_boss"] and e["slot"] == 1), None) if xiahou else None
@@ -250,20 +290,26 @@ class Defense:
         if changed:
             self.held.clear()
         out = {}
-        if not cue and not threats and not self.pulses:
+        if not self.boss_guard and not cue and not threats and not self.pulses:
             return out
-        for seat, (character, role) in self.roster.items():
+        for seat, (character, role) in seats.items():
             p = state["players"].get(seat)
             slot = 35 + seat
             actor = combat.get(slot, {})
             if (not ready(p) or p.get("character_id") != character
                     or actor.get("role") != role or actor.get("form") != role
                     or not actor.get("hp") or slot not in motion):
-                self.held.pop(seat, None)
-                self.pulses.pop(seat, None)
+                self._forget(seat)
                 continue
             hero = {**p, **motion[slot]}
             style = STYLES.get(character, DEFAULT_STYLE)
+            if self.boss_guard:
+                plan = self.boss_guard.react(frame, seat, hero, actor["hp"], style)
+                if plan:
+                    self.pulses.pop(seat, None)
+                    self.reasons[seat] = plan.reason
+                    out[seat] = plan.key
+                    continue
             if cue and (changed or (watch_rush and seat not in self.held)):
                 key = _response(state, body, enemy, old, hero, group, cue, style)
                 if key is not None:
@@ -281,6 +327,30 @@ class Defense:
             if key is not None:
                 out[seat] = key
         return out
+
+    def protect(self, game, pads, *, seats=None, rematch=False):
+        """Return a new pad tuple. Never advance the game or replace a human seat."""
+        if not 1 <= len(pads) <= 4:
+            raise ValueError("需要一至四个独立的按键掩码")
+        managed = set(range(1, len(pads)+1)) if seats is None else set(seats)
+        if any(type(i) is not int or not 1 <= i <= len(pads) for i in managed):
+            raise ValueError("受保护座位不在本次按键范围内")
+        if __package__:
+            from .kov2_state import read_ram
+        else:
+            from kov2_state import read_ram
+        if game.party_motion_available:
+            motion = game.party_motion()
+        elif any(i > 2 for i in managed) or self.challenge:
+            raise ValueError("C 模式或第 3、4 席需要带 party-motion-v1 的前端")
+        else:
+            motion = game.motion()
+        state = read_ram(game.ram(), sprites=True)
+        active = self.poll(game.frame, state, game.combat(), motion, rematch=rematch)
+        for seat in set(self.seats) - managed:
+            self._forget(seat)
+            self.reasons.pop(seat, None)
+        return tuple(active.get(i, pad) if i in managed else pad for i, pad in enumerate(pads, 1))
 
 
 class StreetExit:

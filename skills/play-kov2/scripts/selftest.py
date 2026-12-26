@@ -20,6 +20,8 @@ import test_guan_check
 import test_selection_check
 import test_api_play
 import test_update
+import test_challenge
+import test_challenge_plan
 from fbarr import selection
 
 
@@ -246,7 +248,8 @@ class TeamRoles(unittest.TestCase):
 def load_tests(loader, standard_tests, pattern):
     for module in (test_allies, test_equipment, test_armor_plan, test_supplies, test_nebula_probe,
                    test_model_api, test_play, test_live, test_checkpoints, test_guan_check,
-                   test_selection_check, test_api_play, test_update):
+                   test_selection_check, test_api_play, test_update, test_challenge,
+                   test_challenge_plan):
         standard_tests.addTests(loader.loadTestsFromModule(module))
     return standard_tests
 

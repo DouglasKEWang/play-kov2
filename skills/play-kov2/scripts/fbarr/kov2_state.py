@@ -117,7 +117,7 @@ def _item_candidates(ram, seat, group=0):
 # Missing, duplicated or uncalibrated glyphs deliberately stay unknown.
 HUD_DIGITS = {0x564EDA: 0, 0x564EE6: 1, 0x564EF2: 2, 0x564EFE: 3,
               0x564F0A: 4, 0x564F16: 5}
-ITEM_DIGITS = {**HUD_DIGITS, 0x564F22: 6, 0x564F2E: 7}
+ITEM_DIGITS = {**HUD_DIGITS, 0x564F22: 6, 0x564F2E: 7, 0x564F3A: 8, 0x564F46: 9}
 HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (5, 0x5629A6): "0x022B", (7, 0x562F46): "0x021B",
              (8, 0x562FFA): "0x0220", (8, 0x56301E): "0x0221", (7, 0x562FB2): "0x021E",
@@ -131,6 +131,8 @@ HUD_ICONS = {(7, 0x562982): "0x022A", (7, 0x5629CA): "0x022C",
              (6, 0x56335A): "0x0228", (6, 0x56337E): "0x0229",
              (7, 0x562E4A): "0x0214",
              (6, 0x56293A): "0x0237",
+             (6, 0x562916): "0x0236", (6, 0x56295E): "0x0238",
+             (6, 0x56281A): "0x022F", (6, 0x5628F2): "0x0235",
              (6, 0x5628AA): "0x0233", (6, 0x5628CE): "0x0234", (8, 0x562E6E): "0x0215",
              (6, 0x562E02): "0x0212", (8, 0x562E26): "0x0213",
              (6, 0x563312): "0x0226", (4, 0x562A5A): "0x025C",
@@ -147,9 +149,13 @@ BAG_DROPS = {
     (6, 0x562862, 32, 16): "0x0231",
     (6, 0x562886, 32, 16): "0x0232",
     (6, 0x5627F6, 32, 16): "0x022E",
+    (6, 0x56281A, 32, 16): "0x022F",  # 夏侯渊，C 模式拾取确认
     (6, 0x5628AA, 32, 16): "0x0233",
     (6, 0x5628CE, 32, 16): "0x0234",
+    (6, 0x5628F2, 32, 16): "0x0235",  # 甘宁，拾取后物品盘新增
+    (6, 0x562916, 32, 16): "0x0236",  # 周泰，C 模式拾取与开盘复核
     (6, 0x56293A, 32, 16): "0x0237",
+    (6, 0x56295E, 32, 16): "0x0238",  # 曹操，C 模式地面消失与同席背包新增
     (8, 0x5E1A5B, 32, 17): "0x0215",
     (7, 0x5E002D, 32, 9): "0x022A",
     (6, 0x5E0078, 48, 15): "0x0269",
@@ -235,6 +241,8 @@ HIGHLIGHTED_ICONS = {
     0x564466: "0x021B", 0x56448E: "0x021C", 0x5644DE: "0x021E", 0x563C96: "0x0230", 0x5647AE: "0x023A",
     0x5643EE: "0x0218", 0x56489E: "0x0226",
     0x563DAE: "0x0237",
+    0x563D86: "0x0236", 0x563DD6: "0x0238",
+    0x563C6E: "0x022F", 0x563D5E: "0x0235",
     0x563CBE: "0x0231", 0x563CE6: "0x0232", 0x563D36: "0x0234",
     0x5648C6: "0x0227", 0x564826: "0x0223", 0x563D0E: "0x0233", 0x564376: "0x0215", 0x564506: "0x021F",
     0x5648EE: "0x0228", 0x564916: "0x0229", 0x56434E: "0x0214", 0x564556: "0x0221",
@@ -395,7 +403,7 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
         # Both halberds share the normal AND highlighted icon. Match the live slot.
         if code == "0x025C" and item["id"] == "0x023F":
             code = item["id"]
-        if code in ("0x0237", "0x0229") and item["count"] and pal != 6:
+        if code in ("0x0229", "0x022F", "0x0235", "0x0236", "0x0237", "0x0238") and item["count"] and pal != 6:
             return []
         if code != item["id"] or (code in ("0x023F", "0x0243", "0x024C", "0x024D", "0x025C") and pal != 4):
             return []
@@ -1447,9 +1455,11 @@ def _scene(ram, rows, players, queue, labels):
                         and actor["shape"] == 0x2EE80B and actor["xywh"][2:] == [144, 58]):
                     matched["pose_hint"] = "down"
             enemies.append(dict(actor, slot=n + 1, is_boss=matched is not None))
+    # The C arena reuses four early armor descriptors for the victory drops.
+    # A water bottle can be fully visible in the queue without a separate shadow.
+    arena = ram[0x13AD0:0x13AD4] == b"\x00\x08\x00\xff"
     for pos in lanes:
-        # Two earlier descriptors in the C opening hold the leftmost armors.
-        early = pos in (0x17538, 0x1754C)
+        early = pos in (0x17538, 0x1754C) or arena and pos in (0x17542, 0x17556)
         if not early and not (0x17560 <= pos < 0x17880 and (pos - 0x17560) % 10 == 0):
             continue
         item = locate(pos)
@@ -1462,7 +1472,9 @@ def _scene(ram, rows, players, queue, labels):
         key = item["palette"], item["shape"], width, height
         item_id = BAG_DROPS.get(key)
         armor = item_id is not None and "0x0269" <= item_id <= "0x027B" and item_id != "0x0278"
-        if early and (shadow is None or not armor):
+        reward = arena and (key == (8, 0x5DFF97, 32, 35)
+                            or item_id is not None and "0x021B" <= item_id <= "0x023E")
+        if early and not reward and (shadow is None or not armor):
             continue
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
         score = SCORE_DROPS.get(key)

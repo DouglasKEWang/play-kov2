@@ -2,6 +2,8 @@
 
 双人连续实战见[实时双打](../../references/realtime.md)。在技能目录执行 `python -B scripts/live.py --check` 检查新版前端。实时模式下，`g.step_av()` 同步提交四席并返回一帧 448×224 BGRX 画面和 735 对 44.1 kHz 双声道采样，`g.motion()` 只读三个固定动作槽。前端通过管道提供数据，Python 客户端在同一个窗口播放。原有 `g.step()` 与分步练习继续可用。
 
+[C 武将对战练习](../../references/challenge.md)使用 `party-motion-v1`。新版 `g.party_motion()` 只读 28～35 敌方与 36～39 己方的坐标、高度和动作。用 `g.combat()` 核对角色与实血，结合当前在场图像，避免把旧槽当成仍在进攻的首领。`attack_group` 只按已识别的夏侯惇招式解读。`g.motion()` 仍返回原三个槽。已有旧前端时用下文的 `--out` 指向另一个目录，再把新生成的程序交给 `challenge.py --exe`。
+
 只需查数字时，在技能目录执行 `python -B scripts/weapon_check.py --archive` 或 `python -B scripts/armor_check.py --archive --boss 真吕布`。只读取玩家自备的 204 游戏包，不需要 BIOS 或可执行文件。见[表值和实时浮字](../../references/ram-204.md#读游戏包与拾取浮字)。
 
 从技能目录运行 `python -B scripts/weapon_check.py --read`，也可在本目录运行 `python -B ../weapon_check.py --read`。前端的 `g.weapon_factors()` 只返回中国版 204 的 30 个武器编号和攻击因子。旧前端如无此项，按下方说明另建新目录构建。之前的回放不依赖这项。见[武器篇](../../references/weapons.md)。

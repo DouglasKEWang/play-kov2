@@ -62,7 +62,8 @@ class ReadOnly(unittest.TestCase):
         src = Path(__file__).with_name("host.cpp").read_text(encoding="utf-8")
         dispatch = src.split("switch (cmd[0])", 1)[1].split("default:", 1)[0]
         self.assertEqual([int(n) for n in re.findall(r"case\s+(\d+)\s*:", dispatch)],
-                         [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23, 24, 25])
+                         [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23, 26, 24, 25])
+        self.assertIn("case 26: n=12*5*sizeof(unsigned);rc=motion(buf.data(),n,true);break;", dispatch)
         self.assertNotIn("SekWrite", src)
         reads, files = dispatch.split("case 20:", 1)[1].split("case 24:", 1)
         self.assertNotIn("cmd[1]", reads)

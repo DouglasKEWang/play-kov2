@@ -81,12 +81,13 @@ def realtime_binary(exe):
     return path
 
 
-def decode_motion(raw):
-    words = unpack("<15I", raw)
+def decode_motion(raw, *, party=False):
+    slots = range(28, 40) if party else (28, 36, 37)
+    words = unpack("<60I" if party else "<15I", raw)
     out = {}
-    for i, slot in enumerate((28, 36, 37)):
+    for i, slot in enumerate(slots):
         x, y, height, mode, group = words[5*i:5*i+5]
-        if max(x, y, height, mode) > 65535 or group > 6 or (slot != 28 and group):
+        if max(x, y, height, mode) > 65535 or group > 6 or (slot >= 36 and group):
             raise ValueError("Unexpected motion packet")
         out[slot] = dict(world_x=x, world_y=y, vertical_offset=(height ^ 32768) - 32768,
                          mode=mode, attack_group=group)
@@ -139,8 +140,9 @@ class PGM:
         self.region = region
         self.closed = False
         binary = verified_binary(exe)
-        self.practice_files = "practice-state-v1" in json.loads(
-            binary.with_name("build.json").read_text("ascii")).get("features", ())
+        features = json.loads(binary.with_name("build.json").read_text("ascii")).get("features", ())
+        self.practice_files = "practice-state-v1" in features
+        self.party_motion_available = "party-motion-v1" in features
         self.process = subprocess.Popen(
             [str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True
@@ -211,6 +213,16 @@ class PGM:
     def motion(self):
         """Read three fixed motion records without advancing or writing game state."""
         return decode_motion(self._command(23, expected=60))
+
+    def party_motion(self):
+        """Observe all eight enemy slots and four player slots at the current frame.
+
+        A present motion row alone never proves that a character is still on screen.
+        Match its role, health and visible player or opponent before using it.
+        """
+        if not self.party_motion_available:
+            raise ValueError("四席动作需带 party-motion-v1 的前端，原 motion() 仍可使用")
+        return decode_motion(self._command(26, expected=240), party=True)
 
     def diagnostics(self, n=4):
         """Pulse Diagnostics 1 on this private instance, with every seat released."""
