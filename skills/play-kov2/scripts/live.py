@@ -354,6 +354,7 @@ def prepare(args):
                    audio_mixer="audioop" if live_view.audioop else "python",
                    media="pygame-ce " + pg.version.ver, seats=names, fps=60,
                    source_size=list(pgm.SIZE), requested_scale=args.scale,
+                   requested_filter="scale2x" if args.smooth else "pixel",
                    xinye=plan["route"], xinye_plan=plan)
     return roms, host, details
 
@@ -370,6 +371,7 @@ def main(argv=None):
     parser.add_argument("--scale", type=lambda s: s if s == "auto" else int(s),
                         choices=("auto", *range(1, live_view.MAX_SCALE + 1)), default=2,
                         help="整数倍显示，默认 2 倍。auto 按主屏尺寸选择倍数")
+    parser.add_argument("--smooth", action="store_true", help="放大时默认平滑像素轮廓，F2 可切换")
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
     parser.add_argument("--team", nargs=2, default=live_duo.Controller.names, metavar=("1P", "2P"),
                         help="默认普通孔明 血赵云，普通貂蝉 普通庞统回归至新野密室出口木箱")
@@ -402,7 +404,8 @@ def main(argv=None):
             if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
                 raise ValueError("实测目录请放在技能包之外")
         with Record(output, review=recording, xinye=args.xinye, team=args.team) as log, \
-                live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team)) as view:
+                live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team),
+                               smooth=args.smooth) as view:
             if view.audio_error:
                 print("音频设备不可用，本局无声运行。", file=sys.stderr, flush=True)
             why = "运行错误"

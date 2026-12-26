@@ -163,7 +163,7 @@ class Controls(unittest.TestCase):
     def setUp(self):
         self.events = []
         self.ui = SimpleNamespace(QUIT=0, KEYDOWN=1, K_ESCAPE=2, K_SPACE=3, K_m=4,
-                                  K_UP=5, K_DOWN=6, event=SimpleNamespace(get=self.pop))
+                                  K_UP=5, K_DOWN=6, K_F2=7, event=SimpleNamespace(get=self.pop))
         with patch.object(live_view, "media_modules", return_value=(self.ui, None)):
             self.view = live_view.View()
         self.view.caption = lambda text: None
@@ -174,6 +174,55 @@ class Controls(unittest.TestCase):
 
     def key(self, code):
         return SimpleNamespace(type=self.ui.KEYDOWN, key=code)
+
+    def test_toggle_is_display_only_and_works_while_paused(self):
+        calls = []
+        self.ui.display = SimpleNamespace(flip=lambda: calls.append("flip"))
+        self.view.draw = lambda: calls.append("draw")
+        self.view.frames, self.view.sent, self.view.due = 22, 4, 0.5
+        self.events = [[self.key(7)]]
+        self.assertTrue(self.view.pump("running"))
+        self.assertTrue(self.view.smooth)
+        self.assertEqual(self.view.stats()["display_filter"], "scale2x")
+        self.assertEqual((self.view.sent, self.view.due, self.view.frames), (4, 0.5, 22))
+        self.assertEqual(calls, [])
+        self.events = [[self.key(3), self.key(7), self.key(3)]]
+        self.assertTrue(self.view.pump("paused"))
+        self.assertEqual(self.view.stats()["display_filter"], "pixel")
+        self.assertEqual(calls, ["draw", "flip"])
+        self.assertEqual(self.view.frames, 22)
+        self.view.scale = 1
+        self.events = [[self.key(7)]]
+        self.assertTrue(self.view.pump("native"))
+        self.assertFalse(self.view.smooth)
+
+    def test_scaling_uses_the_source_again_and_reuses_the_buffers(self):
+        calls = []
+        def surface(size, **kwargs):
+            return SimpleNamespace(get_size=lambda: size, get_masks=lambda: (1, 2, 4, 0))
+        self.ui.Surface = surface
+        self.ui.transform = SimpleNamespace(
+            scale2x=lambda src, dst: calls.append((src.get_size()[0], dst.get_size()[0])),
+            scale=lambda src, size, dst: calls.append(("fit", src.get_size()[0], size[0])))
+        self.view.source = surface(pgm.SIZE)
+        for factor in range(1, 9):
+            self.view.scale, self.view.smooth = factor, factor > 1
+            self.view.passes.clear()
+            self.view.window = surface(tuple(n * factor for n in pgm.SIZE))
+            steps = [(448, 896)] if factor >= 2 else []
+            if factor >= 4:
+                steps.append((896, 1792))
+            if factor not in (2, 4):
+                steps.append(("fit", steps[-1][1] if steps else 448, 448 * factor))
+            calls.clear()
+            self.view.draw()
+            surfaces = tuple(self.view.passes)
+            self.view.draw()
+            self.assertEqual(calls, steps * 2)
+            self.assertTrue(all(a is b for a, b in zip(surfaces, self.view.passes)))
+            self.view.smooth = False
+            self.view.draw()
+            self.assertEqual(calls[-1], ("fit", 448, 448 * factor))
 
     def test_pause_resume_clears_stale_sound(self):
         self.view.device.send(b"queued")
@@ -671,12 +720,14 @@ class Live(unittest.TestCase):
              patch.object(live_view, "View", side_effect=AssertionError):
             for args in ([], ["--check", "--output", str(self.out), "--review"],
                          ["--check", "--team", "貂蝉", "庞统"], ["--check", "--scale", "auto"],
-                         ["--check", "--scale", "4"], ["--check", "--scale", "8"]):
+                         ["--check", "--scale", "4"], ["--check", "--scale", "8"],
+                         ["--check", "--smooth", "--scale", "auto"]):
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(live.main(args), 0)
                 info = json.loads(output.getvalue())
                 self.assertFalse(info["started"])
                 self.assertEqual(info["source_size"], [448, 224])
+                self.assertEqual(info["requested_filter"], "scale2x" if "--smooth" in args else "pixel")
                 self.assertEqual(str(info["requested_scale"]), args[-1] if "--scale" in args else "2")
                 self.assertEqual(json.loads(output.getvalue())["review"], "--review" in args)
                 self.assertEqual(json.loads(output.getvalue())["xinye"], "roof" if "--team" in args else "armory")

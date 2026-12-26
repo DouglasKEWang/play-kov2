@@ -21,7 +21,7 @@
 
 想看一局连贯的双人实战，可让本机助手读[实时双打指南](skills/play-kov2/references/realtime.md)。先在技能目录运行 `python -B scripts/live.py --check`。新版前端和媒体环境就绪后，明确要开新局才加 `--start`。默认是普通孔明和血赵云。另有普通貂蝉和普通庞统的选人、招降、密室与换装回归练习。
 
-想在大屏上看清像素和血条，开局时用 `python -B scripts/live.py --start --scale auto`。在 1920×1080 主屏上，448×224 的游戏画面会按原比例放大到 1792×896。也可用 `--scale 4` 固定为 4 倍，省略参数保持 2 倍。详见[窗口尺寸与清晰度](skills/play-kov2/references/realtime.md#放大画面)。
+想在大屏上看清像素和血条，开局时用 `python -B scripts/live.py --start --scale auto`。在 1920×1080 主屏上，448×224 的游戏画面会按原比例放大到 1792×896。也可用 `--scale 4` 固定为 4 倍，省略参数保持 2 倍。**按 F2 切换原像素与平滑轮廓**，也可以先按空格暂停，再对比同一帧。加 `--smooth` 可从开局启用平滑。详见[窗口尺寸与清晰度](skills/play-kov2/references/realtime.md#放大画面)。
 
 **2P 的连段范围。** 实时双打中，血赵云和普通庞统当前共用 ↓↑A 的出招时机。血赵云出大鹏展翅，普通庞统出指地成钢。普通孔明开八阵图后，血赵云可另走点 A、子龙朱雀的接力。常规战斗仍会反复使用一招，两人的[实战记录](skills/play-kov2/references/realtime.md#2p-现在能接哪些招)和实际控制能力有区别。
 

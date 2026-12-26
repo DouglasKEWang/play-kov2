@@ -217,7 +217,7 @@ class AudioQueue:
 class View:
     depth = 5
 
-    def __init__(self, scale=2, sound=True, *, lineup="普通孔明 × 血赵云"):
+    def __init__(self, scale=2, sound=True, *, lineup="普通孔明 × 血赵云", smooth=False):
         self.lineup = lineup
         self.pg, self.sdl = media_modules()
         self.audio = AudioQueue(self.depth)
@@ -226,6 +226,8 @@ class View:
         self.device = None
         self.audio_error = None
         self.scale = scale
+        self.smooth = smooth
+        self.passes = []
         self.sound = sound
         self.paused = self.closed = False
         self.volume = 50
@@ -248,6 +250,8 @@ class View:
                 self.scale = fit_scale(desktops[0]) if desktops else 1
             self.window = pg.display.set_mode(tuple(a * self.scale for a in SIZE))
             self.source = pg.Surface(SIZE, depth=32, masks=(0xff0000, 0xff00, 0xff, 0))
+            self.smooth = self.smooth and self.scale > 1
+            self.passes.clear()
             if self.sound:
                 try:
                     self.device = Speaker(pg, sdl)
@@ -262,7 +266,10 @@ class View:
     def caption(self, label):
         audio = ("静音" if self.audio.muted else f"音量 {self.volume}%") if self.device else "无声"
         state = "暂停" if self.paused else label
-        self.pg.display.set_caption(f"群雄争霸 204  ·  {self.lineup}  |  {self.scale}×  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
+        pixels = "平滑" if self.smooth else "原像素"
+        mode = f"{self.scale}× {pixels} · F2 切换" if self.scale > 1 else "原尺寸"
+        self.pg.display.set_caption(
+            f"群雄争霸 204  ·  {self.lineup}  |  {mode}  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
 
     def pump(self, label):
         pg = self.pg
@@ -277,6 +284,11 @@ class View:
                     self.paused = not self.paused
                     self.pauses += int(self.paused)
                     self.reset_clock()
+                elif event.key == pg.K_F2 and self.scale > 1:
+                    self.smooth = not self.smooth
+                    if self.paused and self.frames:
+                        self.draw()
+                        pg.display.flip()
                 elif event.key == pg.K_m:
                     self.audio.muted = not self.audio.muted
                     self.audio.clear(self.device)
@@ -306,11 +318,31 @@ class View:
             self.audio.feed(self.device, block, self.volume)
         self.sent = len(frames) - 1
 
+    def draw(self):
+        """Render only the last source image, without advancing game or audio."""
+        source = self.source
+        if self.smooth:
+            # Allocate intermediate surfaces once. Limit the work to two passes,
+            # including on large desktops, then scale to the exact window size.
+            if not self.passes:
+                for factor in (2, 4):
+                    if factor > self.scale:
+                        break
+                    size = tuple(n * factor for n in SIZE)
+                    target = self.window if factor == self.scale else self.pg.Surface(
+                        size, depth=32, masks=self.source.get_masks())
+                    self.passes.append(target)
+            for target in self.passes:
+                self.pg.transform.scale2x(source, target)
+                source = target
+        if source is not self.window:
+            self.pg.transform.scale(source, self.window.get_size(), self.window)
+
     def present(self, pixels, pcm, label, *, ahead=()):
         if len(pixels) != VIDEO_BYTES or len(pcm) != PCM_BYTES:
             raise ValueError("音画数据长度错误")
         self.source.get_buffer().write(pixels)
-        self.pg.transform.scale(self.source, self.window.get_size(), self.window)
+        self.draw()
         now = perf_counter()
         if self.due is None:
             self.due = now
@@ -341,6 +373,7 @@ class View:
         fps = round(self.gap_count / self.elapsed, 2) if self.elapsed else None
         return dict(presented=self.frames, fps=fps, gap_over_33ms=self.gaps, max_gap_ms=round(self.max_gap * 1000, 2),
                     display_scale=self.scale, display_size=[a * self.scale for a in SIZE],
+                    display_filter="scale2x" if self.smooth else "pixel",
                     scheduled_display=self.playback_task.registered, scheduled_control=self.game_task.registered,
                     pauses=self.pauses, audio_blocks=self.audio.blocks, underruns=self.audio.underruns,
                     overruns=self.audio.overruns, audio_error=self.audio_error)
