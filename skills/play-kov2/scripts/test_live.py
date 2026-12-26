@@ -132,6 +132,33 @@ class Scheduling(unittest.TestCase):
                 self.assertFalse(task.registered)
 
 
+class Display(unittest.TestCase):
+    def test_integer_fit(self):
+        for desktop, scale in [((800, 600), 1), ((1024, 768), 2), ((1366, 768), 3),
+                               ((1920, 1080), 4), ((2560, 1440), 5), ((3840, 2160), 8),
+                               ((5120, 1440), 6), ((7680, 4320), 8), ((0, 0), 1)]:
+            with self.subTest(desktop=desktop):
+                self.assertEqual(live_view.fit_scale(desktop), scale)
+
+    def test_auto_uses_primary_after_init_and_fixed_scale_does_not_probe(self):
+        calls = []
+        display = SimpleNamespace(init=lambda: calls.append("init"),
+                                  get_desktop_sizes=lambda: calls.append("probe") or [(1920, 1080), (1280, 720)],
+                                  set_mode=calls.append, set_caption=lambda title: None)
+        ui = SimpleNamespace(display=display, Surface=lambda *a, **kw: None, quit=lambda: None)
+        with patch.object(live_view, "media_modules", return_value=(ui, None)):
+            for setting, expected in [("auto", 4), (3, 3), (8, 8)]:
+                calls.clear()
+                with live_view.View(setting, sound=False) as view:
+                    size = (448 * expected, 224 * expected)
+                    self.assertEqual(calls, ["init", "probe", size] if setting == "auto" else ["init", size])
+                    self.assertEqual(view.stats()["display_size"], list(size))
+                    self.assertEqual(view.stats()["display_scale"], expected)
+            display.get_desktop_sizes = lambda: []
+            with live_view.View("auto", sound=False) as view:
+                self.assertEqual(view.scale, 1)
+
+
 class Controls(unittest.TestCase):
     def setUp(self):
         self.events = []
@@ -629,6 +656,11 @@ class Live(unittest.TestCase):
             self.drive()
         self.assertFalse(self.g.moves)
 
+    def test_reject_invalid_scale_before_preflight(self):
+        for value in ("0", "-1", "9", "1.5", "fit"):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                live.main(["--check", "--scale", value])
+
     def test_preflight_never_opens_game_or_devices(self):
         version = SimpleNamespace(ver="test")
         with patch.object(live.play, "paths", return_value=("roms", "exe")), \
@@ -638,10 +670,14 @@ class Live(unittest.TestCase):
              patch.object(pgm, "PGM", side_effect=AssertionError), \
              patch.object(live_view, "View", side_effect=AssertionError):
             for args in ([], ["--check", "--output", str(self.out), "--review"],
-                         ["--check", "--team", "貂蝉", "庞统"]):
+                         ["--check", "--team", "貂蝉", "庞统"], ["--check", "--scale", "auto"],
+                         ["--check", "--scale", "4"], ["--check", "--scale", "8"]):
                 with contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(live.main(args), 0)
-                self.assertFalse(json.loads(output.getvalue())["started"])
+                info = json.loads(output.getvalue())
+                self.assertFalse(info["started"])
+                self.assertEqual(info["source_size"], [448, 224])
+                self.assertEqual(str(info["requested_scale"]), args[-1] if "--scale" in args else "2")
                 self.assertEqual(json.loads(output.getvalue())["review"], "--review" in args)
                 self.assertEqual(json.loads(output.getvalue())["xinye"], "roof" if "--team" in args else "armory")
         self.assertFalse(self.out.exists())

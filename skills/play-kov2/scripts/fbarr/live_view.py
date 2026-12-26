@@ -16,8 +16,20 @@ else:
     from pgm import PCM_BYTES, VIDEO_BYTES, SIZE
 
 
+MAX_SCALE = 8
+
+
+def fit_scale(desktop):
+    """Reserve space for the frame, title and taskbar on the primary desktop."""
+    w, h = desktop
+    return max(1, min(MAX_SCALE, (w - 16) // SIZE[0], (h - 88) // SIZE[1]))
+
+
 def media_modules():
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    if os.name == "nt":
+        # Keep SDL pixels aligned with display pixels on high-DPI desktops.
+        os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
     try:
         import pygame as pg
         from pygame import _sdl2 as sdl
@@ -231,6 +243,9 @@ class View:
         pg, sdl = self.pg, self.sdl
         try:
             pg.display.init()
+            if self.scale == "auto":
+                desktops = pg.display.get_desktop_sizes()
+                self.scale = fit_scale(desktops[0]) if desktops else 1
             self.window = pg.display.set_mode(tuple(a * self.scale for a in SIZE))
             self.source = pg.Surface(SIZE, depth=32, masks=(0xff0000, 0xff00, 0xff, 0))
             if self.sound:
@@ -247,7 +262,7 @@ class View:
     def caption(self, label):
         audio = ("静音" if self.audio.muted else f"音量 {self.volume}%") if self.device else "无声"
         state = "暂停" if self.paused else label
-        self.pg.display.set_caption(f"群雄争霸 204  ·  {self.lineup}  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
+        self.pg.display.set_caption(f"群雄争霸 204  ·  {self.lineup}  |  {self.scale}×  |  {state}  |  {audio}  |  空格 暂停   M 静音   Esc 结束")
 
     def pump(self, label):
         pg = self.pg
@@ -325,6 +340,7 @@ class View:
     def stats(self):
         fps = round(self.gap_count / self.elapsed, 2) if self.elapsed else None
         return dict(presented=self.frames, fps=fps, gap_over_33ms=self.gaps, max_gap_ms=round(self.max_gap * 1000, 2),
+                    display_scale=self.scale, display_size=[a * self.scale for a in SIZE],
                     scheduled_display=self.playback_task.registered, scheduled_control=self.game_task.registered,
                     pauses=self.pauses, audio_blocks=self.audio.blocks, underruns=self.audio.underruns,
                     overruns=self.audio.overruns, audio_error=self.audio_error)

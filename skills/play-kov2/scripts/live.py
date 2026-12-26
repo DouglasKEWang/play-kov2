@@ -353,6 +353,7 @@ def prepare(args):
     details = dict(ready=True, started=False, skill_version=update.verified_version(),
                    audio_mixer="audioop" if live_view.audioop else "python",
                    media="pygame-ce " + pg.version.ver, seats=names, fps=60,
+                   source_size=list(pgm.SIZE), requested_scale=args.scale,
                    xinye=plan["route"], xinye_plan=plan)
     return roms, host, details
 
@@ -366,7 +367,9 @@ def main(argv=None):
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--output", type=Path, help="仅在开启记录时使用的全新目录，单独指定不会开启记录")
-    parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument("--scale", type=lambda s: s if s == "auto" else int(s),
+                        choices=("auto", *range(1, live_view.MAX_SCALE + 1)), default=2,
+                        help="整数倍显示，默认 2 倍。auto 按主屏尺寸选择倍数")
     parser.add_argument("--mute", action="store_true", help="不打开声音设备")
     parser.add_argument("--team", nargs=2, default=live_duo.Controller.names, metavar=("1P", "2P"),
                         help="默认普通孔明 血赵云，普通貂蝉 普通庞统回归至新野密室出口木箱")
