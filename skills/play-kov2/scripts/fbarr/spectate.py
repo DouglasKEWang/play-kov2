@@ -39,7 +39,7 @@ ITEMS = {
     "0x022E": "程昱", replay.RECRUIT: "夏侯惇", "0x0231": "徐晃", "0x0232": "许褚",
     "0x0233": "张郃", "0x0234": "牛金", replay.SEAL: "将军印（曹仁）",
     "0x022F": "夏侯渊", "0x0235": "甘宁", "0x0236": "周泰",
-    "0x0237": "吕布", "0x0238": "曹操",
+    "0x0237": "吕布", "0x0238": "曹操", "0x0239": "虎符",
     **{code: name for name, code in weapon_data.IDS.items()},
     **{f"0x02{k:02X}": v[0] for k, v in defense.CATALOG.items()},
 }

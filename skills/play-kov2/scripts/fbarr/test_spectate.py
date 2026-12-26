@@ -30,6 +30,7 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(s.ITEMS["0x021C"], "威灵仙")
         self.assertEqual(s.ITEMS["0x025C"], "真方天画戟")
         self.assertEqual(s.ITEMS["0x023A"], "将军印（曹仁）")
+        self.assertEqual(s.ITEMS["0x0239"], "虎符")
 
     def test_picture_and_geometry(self):
         raw = game().screen()

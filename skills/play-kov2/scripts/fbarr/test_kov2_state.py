@@ -56,6 +56,63 @@ class Snapshot(unittest.TestCase):
         self.number(0x13AD0, 0x00010000)
         self.assertEqual([d["center_x"] for d in read_ram(bytes(self.data))["drops"]], [218])
 
+    def test_tiger_tally_arena_drop_and_palette(self):
+        self.number(0x13AD0, 0x000800FF)
+        self.player()
+        self.draw(0x17538, 182, 156, 32, 12, 7, 0x5E0361, 181)
+        self.draw(0x17542, 213, 156, 32, 12, 6, 0x5E0361, 181)
+        self.draw(0x1754C, 234, 156, 32, 11, 7, 0x5E0361, 181)
+        self.assertEqual([(d["kind"], d["item_id"], d["center_x"]) for d in read_ram(self.data)["drops"]],
+                         [("inventory", "0x0239", 198)])
+
+    def test_tiger_tally_menu_selected_unselected_and_spent(self):
+        self.player()
+        self.word(0x114CA, 0x0100)
+        self.data[0x11534] = 2
+        self.number(0x114D4, 0x02390400)
+        self.number(0x114D8, 0x021B0100)
+        self.draw(0x1153C, 188, 89, 32, 18, 7, 0x5647FE, 175)
+        self.draw(0x11546, 249, 90, 32, 16, 7, 0x562F46, 175)
+        def slots():
+            return read_ram(self.data)["players"][1]["panel_slots"]
+
+        self.assertEqual(slots()[0], dict(id="0x0239", slot=1, count=4, direction=4, selected=True))
+        self.number(0x114D4, 0x02390000)
+        self.assertEqual(slots()[0]["count"], 0)
+        self.assertFalse(item_ready(read_ram(self.data), 1, "0x0239"))
+        self.draw(0x1153C, 188, 89, 32, 18, 6, 0x5647FE, 175)
+        self.assertFalse(slots())
+        self.data[0x114D0] = 1
+        self.draw(0x1153C, 193, 90, 32, 16, 7, 0x563282, 175)
+        self.draw(0x11546, 244, 89, 32, 18, 7, 0x564466, 175)
+        self.assertEqual(slots()[0], dict(id="0x0239", slot=1, count=0, direction=4, selected=False))
+        self.number(0x114D4, 0x02390100)
+        self.assertEqual(slots()[0]["count"], 1)
+
+    def test_tiger_tally_active_form_needs_matching_icon_body_and_slot(self):
+        self.player()
+        self.data[0x13DD4:0x13DD7] = bytes((2, 0, 5))
+        self.data[0x11534] = 1
+        self.number(0x114D4, 0x02390400)
+        self.draw(0x115DA, 186, 8, 32, 16, 7, 0x563282)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564F0A)
+        state = read_ram(self.data)
+        self.assertEqual(state["players"][1]["hud_item_id"], "0x0239")
+        self.assertTrue(item_ready(state, 1, "0x0239", 4))
+        self.number(0xDB86, 0x3D3458)
+        self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+        self.draw(0x1574E, 52, 80, 160, 100, 0, 0x3EEAFE, 180)
+        state = read_ram(self.data)
+        self.assertEqual(state["players"][1]["form_hint"], "骑象孟优")
+        self.assertFalse(item_ready(state, 1, "0x0239"))
+        self.number(0x114D4, 0x023A0400)
+        self.assertIsNone(read_ram(self.data)["players"][1]["form_hint"])
+        self.number(0x114D4, 0x02390000)
+        self.draw(0x115E4, 188, 0, 16, 8, 5, 0x564EDA)
+        state = read_ram(self.data)
+        self.assertEqual(state["players"][1]["form_hint"], "骑象孟优")
+        self.assertFalse(item_ready(state, 1, "0x0239"))
+
     def test_arena_cannot_count_stale_or_conflicting_depths(self):
         self.number(0x13AD0, 0x000800FF)
         self.player()

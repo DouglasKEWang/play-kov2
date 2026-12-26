@@ -70,12 +70,14 @@ def score_plan(seats, values):
                 gap=None if missing else max(0, target-total))
 
 
-# A tablet restores each general held by its picker. The elephant and wooden
-# troops are special summons. Do not infer that they follow the general rule.
-GENERALS = frozenset(PROFILES) - {"虎符", "令旗"}
-# Observed *starting* counts label the evidence, never eligibility or a cap.
+# The C-mode tiger tally refills alongside regular seals. The wooden troops
+# have not been confirmed. A full seal pays points instead of a tenth use.
+REFILLABLE = frozenset(PROFILES) - {"令旗"}
+REFILL_LIMIT = 9
+# Observed starting counts for increases in uses, not points.
 REFILL_SEEN = {"曹仁": {0, 1, 2}, "夏侯惇": {0, 1, 2}, "张郃": {0, 1, 2},
-               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0, 1, 2}}
+               "牛金": {0, 1, 2}, "徐晃": {0, 1, 2}, "许褚": {1}, "程昱": {0, 1, 2},
+               "虎符": set(range(REFILL_LIMIT))}
 # Only seals actually passed to another seat. A grey seal still needs a slot.
 LOAN_SEEN = {"曹仁": {0, 1, 2}, "徐晃": {0, 1}}
 
@@ -103,10 +105,10 @@ def refill_choices(stock, remain, lock, priority, request, tablets=1):
     target = None if request == "auto" else _name(request)
     options = []
     unknown = [(s, name, q) for (s, name), q in sorted(stock.items())
-               if name in GENERALS and q not in REFILL_SEEN.get(name, ())]
+               if name in REFILLABLE and q < REFILL_LIMIT and q not in REFILL_SEEN.get(name, ())]
     totals = Counter()
     for (_, name), qty in stock.items():
-        if name in GENERALS:
+        if name in REFILLABLE:
             totals[name] += qty
 
     for route in combinations_with_replacement(sorted(remain), tablets):
@@ -120,9 +122,11 @@ def refill_choices(stock, remain, lock, priority, request, tablets=1):
                 names = []
                 unchecked = []
                 for holder, name in before:
-                    if holder != seat or name not in GENERALS:
+                    if holder != seat or name not in REFILLABLE:
                         continue
                     count = after[seat, name]
+                    if count >= REFILL_LIMIT:
+                        continue
                     if count not in REFILL_SEEN.get(name, ()):
                         unchecked.append((seat, name, count))
                     after[seat, name] += 1
@@ -196,8 +200,8 @@ def describe_refill(plan):
         lines.append(f"先确认附近安全、倒计时和空格。逐枚选中{names}，B+C 交令，接收者 A 捡令。"
                      "每次看盘确认余次再选下一枚，最后才捡军令状。"
                      f"出借者保留原空位，借入者逐枚确认选中{names}，再 B+C 整叠还回。")
-    lines.insert(0, "每张军令状给拾取者此刻携带的每位降将各补一次，含灰令。其他席位不变。")
-    lines.append("满盘也能捡牌。只按已报降将估算，虎符和令旗另计。每捡一张就核对余次和上限，实际库存未改动。")
+    lines.insert(0, "每张军令状给拾取者携带的降将和虎符各补一次，含灰令，最多 9 次。其他席位不变。")
+    lines.append("满盘也能拾取。按 C 模式的虎符与上限实测估算，令旗和满次折分未计入。每拾一张重读背包。")
     return lines
 
 

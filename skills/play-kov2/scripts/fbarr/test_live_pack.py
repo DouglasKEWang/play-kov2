@@ -27,6 +27,12 @@ class Priorities(unittest.TestCase):
         for new in (None, "0x024E", "0xFFFF", "0x0253"):
             self.assertFalse(pack.replaceable(6, "0x024E", new))
 
+    def test_tiger_tally_and_seals_are_named_and_keep_zero_uses_visible(self):
+        slots = [dict(slot=i, id=code, count=1) for i, code in enumerate(("0x0235", "0x0238"), 1)]
+        seat = dict(item_candidates=slots, spent_seals=[dict(slot=3, id="0x0239", count=0)])
+        self.assertEqual([(r["item"], r["priority"]) for r in pack.rank({1: seat})],
+                         [("甘宁令", 2), ("曹操令", 2), ("虎符", 4)])
+
     def test_team_order_is_advice_and_never_splits_a_stack(self):
         one = dict(character_id=6, weapon_id_hint="0x024F", item_candidates=[
             dict(slot=1, id="0x024E", count=1), dict(slot=2, id="0x022B", count=4),

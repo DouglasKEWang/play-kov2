@@ -322,7 +322,7 @@ class AllyTests(unittest.TestCase):
         self.assertIn((2, 1, "曹仁"), pick["loans"])
 
     def test_unmeasured_generals_recharge_on_picker_only(self):
-        stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:虎符:1", "4:令旗:1"]
+        stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:令旗:1"]
         r = self.plan([], seats=[1, 4], seals=stock, refill="auto")
         p = r["allies"]["refill"]
         self.assertEqual((p["current"], p["pick"]["seat"], p["pick"]["potential"]), (4, 1, 3))
@@ -331,6 +331,30 @@ class AllyTests(unittest.TestCase):
         self.assertTrue(all(s == 1 and b == a+1 for s, _, a, b in p["pick"]["gains"]))
         self.assertEqual(next(o["potential"] for o in p["options"] if o["seat"] == 4), 2)
         self.assertIn("第一张需核对", team.human(r))
+
+    def test_tiger_tally_counts_with_other_seals_and_the_wooden_troops_do_not(self):
+        stock = ["1:甘宁:0", "1:周泰:1", "1:吕布:0", "4:牛金:2", "4:曹操:1", "4:虎符:1", "4:令旗:1"]
+        p = self.plan([], seats=[1, 4], seals=stock, refill="大象")["allies"]["refill"]
+        self.assertEqual((p["current"], p["pick"]["seat"], p["pick"]["potential"]), (5, 4, 3))
+        self.assertEqual(set(p["pick"]["names"]), {"牛金", "曹操", "虎符"})
+        self.assertIn((4, "虎符", 1, 2), p["pick"]["gains"])
+        self.assertNotIn((4, "虎符", 1), p["pick"]["unverified"])
+
+    def test_all_tiger_tally_counts_and_ninth_use_limit(self):
+        for count in range(10):
+            p = self.plan([], seals=[f"1:虎符:{count}", "1:牛金:9"], tablets=2)["allies"]["refill"]
+            if count == 9:
+                self.assertIsNone(p["pick"])
+                continue
+            gain = min(9-count, 2)
+            self.assertEqual(p["pick"]["gains"], [(1, "虎符", count, count+gain)])
+            self.assertEqual(p["pick"]["observed_pairs"], gain)
+            self.assertEqual(p["pick"]["projected"], count+9+gain)
+        result = self.plan([], seals=["1:虎符:8", "2:牛金:8"], tablets=2)
+        pick = result["allies"]["refill"]["pick"]
+        self.assertEqual([step["seat"] for step in pick["steps"]], [1, 2])
+        self.assertEqual(pick["potential"], 2)
+        self.assertIn("最多 9 次", team.human(result))
 
     def test_two_tablets_count_all_generals_and_flag_unseen_counts(self):
         r = self.plan([], seals=["1:徐晃:2", "1:许褚:1", "2:牛金:3"], tablets=2)
