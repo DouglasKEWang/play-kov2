@@ -116,6 +116,9 @@ class Review:
             for when, note in (
                 (path.plan, "普通孔明和血赵云到长坂坡，为2P预留红缨梨花枪，先护老人再找草垛"),
                 (path.elder, "看见老人向左撤离"),
+                (path.departed, "老人已走到左侧画外，等答谢确认"),
+                (path.thanked, "老人出现答谢对话"),
+                (path.gift, "老人赠送的民兵策落地"),
                 (path.inside, "进入枪房，已见右下木箱"),
                 (path.received, "2P 背包确认红缨梨花枪"),
                 (path.upgrade.swapped if path.upgrade else None, "2P 确认手持红缨梨花枪，初始长枪在包内"),
@@ -124,6 +127,8 @@ class Review:
             ):
                 if when == f:
                     notes.append(note)
+            if path.collected and path.collected["frame"] == f:
+                notes.append(f"{path.collected['seat']}P 背包确认民兵策增加")
         for seat, at in getattr(controller, "equipped", {}).items():
             if at == f:
                 notes.append(f"{seat}P 复核手持，初始武器离包，其余库存不变")
@@ -192,19 +197,23 @@ class Review:
             if key & D and not self.previous[i] & D:
                 notes.append(f"{i+1}P 计划使用道具，{controller.label}")
             if key & C and not self.previous[i] & C and key & (LEFT | RIGHT):
-                notes.append(f"{i+1}P 尝试朝来敌格挡")
+                reason = controller.guard.reasons.get(i+1)
+                notes.append(f"{i+1}P 尝试朝来敌格挡" + (f"（{reason}）" if reason else ""))
         self.previous = keys
         drops = [d for d in s.get("drops", ()) if d.get("item_id") == WATER]
         if bool(drops) != self.ground:
             notes.append("看见地面神龙古水" if drops else "地面神龙古水离开视野")
             self.ground = bool(drops)
         self._fire(f, s, controller, keys, notes)
+        if controller.relay.note:
+            notes.append(controller.relay.note)
         if controller.relay.stage != self.phase:
             self.phase = controller.relay.stage
             if self.phase:
                 notes.append(f"{boss}合击，{self.phase}")
                 if self.phase == "八阵图":
-                    notes.append("限时招降或终战，允许用最后一格气" if boss in LAST_BAR_FIGHTS
+                    notes.append("普通孔明为护送和枪房保留两格气" if boss == "曹仁" else
+                                 "限时招降或终战，允许用最后一格气" if boss in LAST_BAR_FIGHTS
                                  else "两席各保留最后一格气")
         if controller.water.note != self.water_action:
             self.water_action = controller.water.note

@@ -539,6 +539,8 @@ class WeaponPair(live_duo.Controller):
         return super().decide(f, s, combat, motion)
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
+        if avoid:
+            return super()._ordinary(f, s, combat, pair, targets, avoid, motion)
         if (s.get("chapter") == 1 and (s.get("boss") or {}).get("name") == "夏侯惇"
                 and self.xiahou_hp and all(motion.get(i) for i in (28, 36, 37))):
             rider, one = motion[28], motion[36]

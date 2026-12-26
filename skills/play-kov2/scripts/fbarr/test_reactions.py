@@ -139,6 +139,117 @@ class DefenseTests(unittest.TestCase):
         self.assertEqual(self.poll(), {2: pgm.UP})
 
 
+class SharedDefense(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = encounter()
+        self.s["players"][1].update(center_x=200, lane_y=162)
+        self.s.update(boss=None, enemies=[], sprites=[(270, 122, 48, 7, 1, 1, 0x4EC72A)])
+        self.ai = reactions.Defense()
+
+    def poll(self, f):
+        return self.ai.poll(f, self.s, self.c, self.m)
+
+    def test_same_arrow_any_chapter_mirrors_direction(self):
+        for chapter in (1, 2, 3, 5):
+            self.s.update(chapter=chapter, chapter_signal=chapter)
+            self.assertEqual(self.poll(10), {1: pgm.RIGHT | pgm.C})
+            self.assertEqual(self.ai.reasons, {1: "飞箭"})
+        self.s["sprites"] = [(80, 122, 48, 7, 4, 0, 0x4EC759)]
+        self.assertEqual(self.poll(11), {1: pgm.LEFT | pgm.C})
+
+    def test_ignore_departing_arrow_other_lane_scenery_and_clipped(self):
+        for x, y, w, h, flip, shape in ((270, 122, 48, 7, 0, 0x4EC72A),
+                                        (270, 144, 48, 7, 1, 0x4EC72A),
+                                        (270, 122, 48, 7, 1, 0x4EC72B),
+                                        (270, 122, 48, 14, 1, 0x4EC72A),
+                                        (480, 122, 48, 7, 1, 0x4EC72A)):
+            self.s["sprites"] = [(x, y, w, h, 1, flip, shape)]
+            self.assertEqual(self.poll(41), {})
+
+    def test_hold_release_and_damage_cancel(self):
+        for f in range(4):
+            self.assertEqual(self.poll(f), {1: pgm.RIGHT | pgm.C})
+        for f in range(4, 11):
+            self.assertEqual(self.poll(f), {1: 0})
+        self.assertEqual(self.poll(11), {1: pgm.RIGHT | pgm.C})
+        self.c[36]["hp"] -= 9
+        self.assertEqual(self.poll(12), {})
+        self.assertFalse(self.ai.pulses)
+
+    def test_no_guard_without_controllable_body(self):
+        p = self.s["players"][1]
+        for target, change in ((self.s, dict(transition="scene")), (self.s, dict(prompt="dialogue")),
+                               (self.s, dict(pause_combat=True)), (p, dict(open_panel=True)),
+                               (p, dict(position_valid=False)), (self.c[36], dict(form=13)),
+                               (self.m[36], dict(mode=6)), (self.m[36], dict(vertical_offset=2))):
+            before = target.copy()
+            target.update(change)
+            self.assertFalse(self.poll(88))
+            target.clear()
+            target.update(before)
+
+    def test_character_profile_follows_the_hero_across_seats(self):
+        self.ai = reactions.Defense({1: (11, 13), 2: (5, 5)})
+        self.s["players"][1].update(character_id=11, center_x=170)
+        self.s["players"][2] = fighter(170, 162)
+        self.c[37], self.m[37] = self.c[36].copy(), self.m[36].copy()
+        self.c[36].update(role=13, form=13)
+        self.assertEqual(self.poll(1), {1: pgm.RIGHT | pgm.C})
+        self.s["players"][2].update(center_x=190)
+        self.assertEqual(self.poll(2), {1: pgm.RIGHT | pgm.C, 2: pgm.RIGHT | pgm.C})
+
+    def test_diaochan_waits_for_ground_after_multi_jump(self):
+        self.ai = reactions.Defense({1: (6, 6)})
+        self.s["players"][1]["character_id"] = 6
+        self.c[36].update(role=6, form=6)
+        self.assertFalse(self.poll(1))
+        self.m[36]["vertical_offset"] = -1
+        self.assertFalse(self.poll(2))
+        self.m[36]["vertical_offset"] = 0
+        self.assertEqual(self.poll(3), {1: pgm.RIGHT | pgm.C})
+
+    def test_archer_sweep_needs_an_actual_same_lane_enemy(self):
+        self.s["sprites"] = [(30, 90, 96, 67, 12, 0, 0x4EAAD2)]
+        self.assertFalse(self.poll(3))
+        e = dict(shape=0x4EAAD2, lane_y=188, xywh=[30, 90, 96, 67], is_boss=False)
+        self.s["enemies"] = [e]
+        self.assertFalse(self.poll(4))
+        e["lane_y"] = 162
+        self.assertEqual(self.poll(5), {1: pgm.LEFT | pgm.C})
+        self.assertEqual(self.ai.reasons, {1: "弓兵横扫"})
+
+    def test_cart_and_rider_have_distinct_approach_distances(self):
+        self.s["sprites"] = [(180, 97, 192, 73, 8, 1, 0x780330)]
+        self.assertEqual(self.poll(5), {1: pgm.RIGHT | pgm.C})
+        self.assertEqual(self.ai.reasons, {1: "冲车"})
+        self.s["sprites"] = [(210, 62, 176, 100, 4, 1, 0x495745)]
+        self.assertEqual(self.poll(9), {1: pgm.RIGHT | pgm.C})
+        self.assertEqual(self.ai.reasons, {1: "骑兵冲刺"})
+
+    def test_sustained_charge_releases_before_retry_without_blocking_a_reversal(self):
+        for sprite in ((180, 97, 192, 73, 8, 1, 0x780330),
+                       (210, 62, 176, 100, 4, 1, 0x495745)):
+            with self.subTest(shape=sprite[-1]):
+                self.ai.reset()
+                self.s["sprites"] = [sprite]
+                for f in range(8):
+                    self.assertEqual(self.poll(f), {1: pgm.RIGHT | pgm.C})
+                for f in range(8, 27):
+                    self.assertEqual(self.poll(f), {1: 0})
+                self.assertEqual(self.poll(27), {1: pgm.RIGHT | pgm.C})
+                self.s["sprites"] = [(80, 122, 48, 7, 4, 0, 0x4EC759)]
+                self.assertEqual(self.poll(28), {1: pgm.LEFT | pgm.C})
+                self.assertEqual(self.ai.reasons, {1: "飞箭"})
+
+    def test_same_side_arrow_interrupts_cart_recovery(self):
+        self.s["sprites"] = [(180, 97, 192, 73, 8, 1, 0x780330)]
+        for f in range(10):
+            self.poll(f)
+        self.s["sprites"] = [(270, 122, 48, 7, 1, 1, 0x4EC72A)]
+        self.assertEqual(self.poll(10), {1: pgm.RIGHT | pgm.C})
+        self.assertEqual(self.ai.reasons, {1: "飞箭"})
+
+
 class Navigation(unittest.TestCase):
     marker = [220, 77, 48, 49, 7, 2, 0x56819A]
 

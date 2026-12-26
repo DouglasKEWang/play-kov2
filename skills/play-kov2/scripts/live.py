@@ -323,10 +323,8 @@ def _drive(g, view, record, limit=None):
                 if issue:
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
-            need_motion = ((s.get("boss") or {}).get("name") == "夏侯惇"
-                           or s.get("chapter") == 2 and (practice or s["phase_byte"] in (0, 2, 5, 6))
-                           or s.get("chapter") == 3 and s["phase_byte"] in (0, 6))
-            motion = g.motion() if need_motion else {}
+            # Grounded/airborne status is needed for defense in every chapter.
+            motion = g.motion()
             if g.frame != f:
                 raise RuntimeError("观察期间帧号改变")
             present = any(p.get("character_id") == pilot.roster[i][0]

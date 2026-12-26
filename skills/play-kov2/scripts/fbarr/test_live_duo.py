@@ -40,6 +40,37 @@ class Xinye(unittest.TestCase):
     def go(self, frame):
         return self.ai.decide(frame, self.s, self.c, self.m)
 
+    def cleared(self):
+        self.s.update(phase_byte=5, section_signal=3, prompt=None, pause_combat=True,
+                      camera=dict(x=1152, y=12), sprites=[])
+        self.one["position_valid"] = self.two["position_valid"] = False
+        self.m[36].update(world_x=1490, world_y=181)
+        self.m[37].update(world_x=1562, world_y=220)
+
+    def test_exit_uses_feet_even_when_one_seat_leaves(self):
+        self.cleared()
+        self.assertEqual(self.go(0), (pgm.RIGHT, pgm.RIGHT | pgm.UP))
+        self.s["players"].pop(1)
+        self.assertEqual(self.go(1), (0, pgm.RIGHT | pgm.UP))
+        self.m[37]["world_y"] = 198
+        self.assertEqual(self.go(2), (0, pgm.RIGHT))
+        for f in range(3, 42):
+            self.assertEqual(self.go(f), (0, pgm.RIGHT))
+        self.assertEqual(self.go(42), (0, 0))
+        self.m[37]["world_x"] += 2
+        self.assertEqual(self.go(43), (0, pgm.RIGHT))
+
+    def test_exit_keeps_other_seat_moving_and_stops_at_real_transition(self):
+        self.cleared()
+        self.m[36].update(world_x=1270)
+        self.assertEqual(self.go(4), (pgm.RIGHT, pgm.RIGHT | pgm.UP))
+        self.m[37].update(mode=8)
+        self.assertEqual(self.go(5), (0, 0))
+        self.m[37].update(mode=2)
+        for change in (dict(transition="scene"), dict(position_suspended=True), dict(phase_byte=0),
+                       dict(enemies=[dict(slot=1)]), dict(sprites=[(270, 40, 96, 32, 8, 1, 0x77A001)])):
+            self.assertIsNone(self.ai._leave_street(6, {**self.s, **change}, self.c, self.m))
+
     def test_default_skips_fire_and_leaves_after_boxes(self):
         self.assertEqual(self.go(0), (pgm.A, 0))
         self.s["prompt"] = None
@@ -806,7 +837,7 @@ class Relay(unittest.TestCase):
         self.s["boss"]["name"] = "孙权"
 
     def poll(self, f):
-        return self.relay.poll(f, self.s, self.p, self.e, True)
+        return self.relay.poll(f, self.s, self.p, self.e, True, self.c, self.m)
 
     def test_reject_unknown_immune_and_halberd(self):
         for name in ("夏侯惇", "真吕布", "左慈", "大象", "司马懿", "未确认"):
@@ -815,6 +846,25 @@ class Relay(unittest.TestCase):
         self.s["boss"]["name"] = "孙权"
         self.p[2]["weapon_id_hint"] = "0x025C"
         self.assertIsNone(self.poll(4))
+
+    def test_cao_ren_falls_from_above_and_overlaps_spear(self):
+        self.s["boss"]["name"] = "曹仁"
+        self.c[28].update(role=26, hp=528)
+        for i in (1, 2):
+            self.p[i].update(center_x=207, gauge_full=4)
+        self.assertEqual(self.poll(0), (pgm.UP, 0))
+        self.assertEqual(self.poll(4), (pgm.DOWN | pgm.B, 0))
+        self.p[1]["gauge_full"] = 3
+        self.s["effects"]["bagua"] = True
+        self.e.update(shape=0x253D2C, xywh=[110, 60, 120, 64])
+        self.assertEqual(self.poll(45), (0, 0))
+        self.e.update(shape=0x2543AA, xywh=[110, -21, 120, 64])
+        self.assertEqual(self.poll(100), (0, 0))
+        self.e["xywh"][1] = 90
+        self.assertEqual(self.poll(120), (0, pgm.RIGHT | pgm.A))
+        self.c[28]["hp"] -= 8
+        self.assertEqual(self.poll(127), (0, 0))
+        self.assertEqual(self.relay.hit, 127)
 
     def test_each_seat_keeps_a_bar_before_timed_fight(self):
         self.s["boss"]["name"] = "牛金"
@@ -827,11 +877,9 @@ class Relay(unittest.TestCase):
         self.assertIsNone(self.poll(6))
 
     def test_final_fight_rechecks_ally_before_phoenix(self):
-        self.lifted()
-        self.e["center_x"] += 15
-        self.assertEqual(self.poll(130), (0, pgm.DOWN))
+        self.rebound()
         self.p[2]["gauge_full"] = None
-        self.assertIsNone(self.poll(134))
+        self.assertIsNone(self.poll(172))
         self.assertIsNone(self.relay.stage)
 
     def test_no_resource_or_bad_line(self):
@@ -848,45 +896,109 @@ class Relay(unittest.TestCase):
         self.s["effects"]["bagua"] = {"stone_ticks": 90}
         self.assertEqual(self.poll(55), (0, 0))
         self.e["xywh"][1] = 41
-        self.assertEqual(self.poll(110), (pgm.RIGHT | pgm.A, 0))
+        for f in range(110, 114):
+            self.assertEqual(self.poll(f), (0, pgm.RIGHT | pgm.A))
         self.assertEqual(self.poll(122), (0, 0))
 
-    def launch(self):
+    def rebound(self):
         self.lifted()
+        self.c[28]["hp"] -= 8
         self.e["center_x"] += 15
-        self.assertEqual(self.poll(130), (0, pgm.DOWN))
-        self.assertEqual(self.poll(134), (0, pgm.UP | pgm.B))
+        self.assertEqual(self.poll(125), (0, 0))
+        self.e["xywh"][1] = 70
+        self.assertEqual(self.poll(162), (0, 0))
+        self.e["xywh"][1] = 55
+        self.assertEqual(self.poll(168), (0, pgm.DOWN))
 
-    def test_no_effect_or_no_launch(self):
+    def launch(self):
+        self.rebound()
+        self.assertEqual(self.poll(172), (0, pgm.UP | pgm.B))
+        self.c[28]["hp"] -= 66
+
+    def test_no_effect_or_no_hit(self):
         self.poll(0)
         self.assertIsNone(self.poll(85))
-        self.assertIsNone(self.relay.stage)
         self.relay = live_combo.Relay()
         self.lifted()
-        self.assertIsNone(self.poll(165))
+        self.e["center_x"] += 15
+        self.assertIsNone(self.poll(136))
+        self.assertIsNone(self.relay.stage)
+
+    def test_same_living_slot_can_finish_short_command_during_flicker(self):
+        self.rebound()
+        self.s["boss"]["slot"] = None
+        self.e = None
+        self.assertEqual(self.poll(172), (0, pgm.UP | pgm.B))
+        self.c[28]["role"] = 31
+        self.assertIsNone(self.poll(173))
 
     def test_stop_if_launched_off_screen(self):
         self.lifted()
+        self.c[28]["hp"] -= 8
         self.e["center_x"] = 442
         self.assertIsNone(self.poll(126))
+
+    def test_no_projectile_when_another_enemy_is_hit(self):
+        self.lifted()
+        self.c[29] = dict(hp=5, role=50)
+        self.e["center_x"] += 30
+        self.s["hit_labels"] = [dict(value=5)]
+        self.assertIsNone(self.poll(142))
+
+    def test_cao_ren_low_hp_reserve_and_paid_miss(self):
+        self.s["boss"]["name"] = "曹仁"
+        self.c[28].update(role=26, hp=30)
+        self.p[1]["gauge_full"], self.p[2]["gauge_full"] = 3, 2
+        self.assertIsNone(self.poll(0))
+        self.c[28]["hp"] = 240
+        self.p[1]["gauge_full"] = 2
+        self.assertIsNone(self.poll(0))
+        self.p[1]["gauge_full"] = 3
+        self.assertEqual(self.poll(0), (pgm.UP, 0))
+        self.assertEqual(self.poll(4), (pgm.DOWN | pgm.B, 0))
+        self.p[1]["gauge_full"] = 2
+        self.s["effects"]["bagua"] = {"stone_ticks": 90}
+        self.assertEqual(self.poll(12), (0, 0))
+        self.e["xywh"][1] = 41
+        self.assertEqual(self.poll(30), (0, pgm.RIGHT | pgm.A))
+        self.assertIsNone(self.poll(58))
+        self.s["effects"].clear()
+        self.p[1]["gauge_full"] = 4
+        self.assertIsNone(self.poll(800))
+
+    def test_cao_ren_one_paid_setup_even_if_chase_connects(self):
+        self.s["boss"]["name"] = "曹仁"
+        self.c[28].update(role=26, hp=528)
+        self.p[1]["gauge_full"] = self.p[2]["gauge_full"] = 4
+        self.assertEqual(self.poll(0), (pgm.UP, 0))
+        self.assertEqual(self.poll(4), (pgm.DOWN | pgm.B, 0))
+        self.p[1]["gauge_full"] -= 1
+        self.s["effects"]["bagua"] = True
+        self.assertEqual(self.poll(15), (0, 0))
+        self.relay.connected = True
+        self.relay.cancel()
+        self.s["effects"].clear()
+        self.assertIsNone(self.poll(800))
+        self.s["boss"]["name"] = "牛金"
+        self.assertEqual(self.poll(805), (pgm.UP, 0))
 
     def test_help_during_hits(self):
         self.launch()
         self.p[1]["weapon_id_hint"] = "0x024D"
-        self.assertEqual(self.poll(148), (0, 0))
+        self.assertEqual(self.poll(186), (0, 0))
         self.s["hit_labels"] = [dict(value=2)]
-        self.assertEqual(self.poll(149), (pgm.RIGHT | pgm.A, 0))
+        self.assertEqual(self.poll(187), (pgm.RIGHT | pgm.A, 0))
         self.p[1]["weapon_id_hint"] = "0x0261"
-        self.assertEqual(self.poll(162), (pgm.RIGHT | pgm.A, 0))
+        self.assertEqual(self.poll(200), (pgm.RIGHT | pgm.A, 0))
 
     def test_fire_fan_uses_directional_attack(self):
         self.launch()
-        self.s["hit_labels"] = [dict(value=3)]
         self.p[1]["weapon_id_hint"] = "0x0262"
-        self.assertEqual(self.poll(148), (0, 0))
-        self.assertEqual(self.poll(152), (pgm.DOWN, 0))
-        self.assertEqual(self.poll(156), (pgm.DOWN | pgm.RIGHT, 0))
-        self.assertEqual(self.poll(160), (pgm.RIGHT | pgm.A, 0))
+        self.s["hit_labels"] = [dict(value=3)]
+        self.assertEqual(self.poll(186), (0, 0))
+        self.assertEqual(self.poll(190), (pgm.DOWN, 0))
+        self.assertEqual(self.poll(194), (pgm.DOWN | pgm.RIGHT, 0))
+        self.assertEqual(self.poll(198), (pgm.RIGHT | pgm.A, 0))
 
 
 if __name__ == "__main__":

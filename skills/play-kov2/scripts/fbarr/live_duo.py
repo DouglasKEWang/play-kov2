@@ -80,7 +80,8 @@ class Controller(Armory):
         self.route_note = None
         self.stuck = {}
         self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
-        self.guard, self.exit = Defense(), StreetExit()
+        self.street_progress = {}
+        self.guard, self.exit = Defense(self.roster), StreetExit()
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
         self.plans = {}
@@ -239,6 +240,37 @@ class Controller(Armory):
                     keys.append(side | (A if abs(dx) <= 100 and (f//4 + i) % 2 else 0))
             return self._act(f"回身攻击新野街尾{lane}弩车", *keys)
 
+    def _leave_street(self, f, s, combat, motion):
+        """The alley constricts below the lower edge. A lost sprite is not a fade."""
+        cam = s.get("camera") or {}
+        if (s.get("chapter") != 2 or s.get("phase_byte") != 5 or s.get("section_signal") != 3
+                or (cam.get("x") or 0) < 1130 or cam.get("y") is None or s.get("position_suspended")
+                or s.get("prompt") or s.get("transition") or s.get("boss") or s.get("second_boss")
+                or s.get("enemies") or any(p.get("open_panel") for p in s["players"].values())):
+            self.street_progress.clear()
+            return
+        # Don't divert the party from clearing the last ballista or its operator.
+        if any(pal == 8 and 0x77A000 <= shape < 0x77DD97 and -w < x < 448
+               for x, y, w, h, pal, flip, shape in s.get("sprites", ())):
+            return
+        keys = [0, 0]
+        near_exit = False
+        for i in SEATS:
+            p, m = s["players"].get(i), motion.get(35+i, {})
+            x, y = m.get("world_x"), m.get("world_y")
+            if (not alive(i, p, combat, self.roster) or m.get("mode") != 2 or p.get("pose_hint")
+                    or x is None or y is None or not 0 <= x - cam["x"] <= 464 or not 140 <= y <= 255):
+                continue
+            near_exit |= x - cam["x"] >= 295
+            old = self.street_progress.get(i)
+            if not old or old[0] != f-1 or x > old[1] or (old[2] > 199 and y < old[2]):
+                old = f, x, y, f
+            self.street_progress[i] = f, *old[1:]
+            if f - old[3] < 40:
+                keys[i-1] = RIGHT | (UP if y > 199 else 0)
+        if near_exit and any(keys):
+            return self._act("新野出城，按脚下坐标绕开下沿", *keys)
+
     def _advance(self, f, s, p, i):
         if s.get("chapter") == 2 and s.get("phase_byte") == 6:
             return self._armory(f, s, p, i)
@@ -373,10 +405,11 @@ class Controller(Armory):
             return self._act("避开曹仁落地攻击", *(self.cao_escape[i] if i in pair else 0 for i in SEATS))
 
     def _ordinary(self, f, s, combat, pair, targets, avoid, motion):
-        if (s.get("chapter") == 3 and self.roster == ROSTER and not avoid
-                and all(combat.get(35+i, {}).get("role") == ROLE[i] and combat[35+i].get("hp")
-                        for i in SEATS)):
-            action = self.changban.poll(f, s, combat, motion, pair)
+        if s.get("chapter") == 3 and self.roster == ROSTER and not avoid:
+            action = self.changban.regroup(f, s, combat, pair, motion, targets)
+            if action is None and all(combat.get(35+i, {}).get("role") == ROLE[i]
+                                      and combat[35+i].get("hp") for i in SEATS):
+                action = self.changban.poll(f, s, combat, motion, pair)
             if action is not None:
                 return self._act(*action)
         if active_gate(s) and not avoid:
@@ -404,7 +437,7 @@ class Controller(Armory):
         keys, labels, taken = [0, 0], [], set()
         boss = next((e for e in targets if e["is_boss"] and e["slot"] == (s["boss"] or {}).get("slot")), None)
         if self.roster == ROSTER and not avoid and not gate:
-            combo = self.relay.poll(f, s, pair, boss, not self.plans and not items.fire_room(s))
+            combo = self.relay.poll(f, s, pair, boss, not self.plans and not items.fire_room(s), combat, motion)
             if combo is not None:
                 self.label = self.relay.stage
                 return combo
@@ -423,7 +456,8 @@ class Controller(Armory):
             if i in avoid or i not in pair or i in fire or i in loot:
                 self.plans.pop(i, None)
             if i in avoid:
-                key, label = avoid[i], "格挡" if avoid[i] not in (UP, DOWN) else "换线"
+                key = avoid[i]
+                label = ("换线" if key in (UP, DOWN) else "格挡" if key else "松开防御")
             elif i not in pair:
                 key = inward(p) if alive(i, p, combat, self.roster) else 0
                 label = "回到屏内" if key else "松手"
@@ -467,10 +501,14 @@ class Controller(Armory):
         return tuple(keys)
 
     def decide(self, f, s, combat, motion):
+        self.relay.note = None
+        if self.last_frame is not None and f != self.last_frame + 1:
+            self.relay = Relay()
         room = (s["chapter_signal"], s["phase_byte"], s["section_signal"])
         gap = self.last_frame is not None and f != self.last_frame + 1
         if gap or self.room != room:
             self.stuck.clear()
+            self.street_progress.clear()
             if gap or s.get("phase_byte") != 5:
                 self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
             self._release()
@@ -561,13 +599,16 @@ class Controller(Armory):
             self._release()
             self.label = "核对道具栏"
             return panel
+        exit_keys = self._leave_street(f, s, combat, motion) if not self.reaction else None
+        if exit_keys is not None:
+            return exit_keys
         if s["pause_combat"]:
             self._release()
             self.label = "观察切场"
             return NEUTRAL
         pair = {i: p for i, p in s["players"].items() if i in SEATS and i not in hurt
                 and alive(i, p, combat, self.roster) and ready(p)}
-        if route is not None:
+        if route is not None and not self.reaction:
             self._release()
             self.label = "新野上行"
             if (self.roster != ROSTER and self.exit.world_x is not None
@@ -584,7 +625,7 @@ class Controller(Armory):
                 return enter(1), enter(2)
             return tuple(route[i-1] if i in pair or (alive(i, s["players"].get(i), combat, self.roster)
                          and s["players"][i].get("clipped_edge")) else 0 for i in SEATS)
-        if start:
+        if start and not self.reaction:
             keys = self._xinye(f, s, combat, pair, motion)
             if keys is not None:
                 return keys
@@ -601,6 +642,16 @@ class Controller(Armory):
         if position != self.travel:
             self.travel, self.travel_from = position, f
         keys = self._ordinary(f, s, combat, pair, targets, self.reaction, motion)
+        if self.reaction:
+            keys = tuple(self.reaction.get(i, keys[i-1]) for i in SEATS)
+        if self.changban.walker and s.get("phase_byte") == 0 and s.get("section_signal") == 0:
+            safe = list(keys)
+            for i in SEATS:
+                reach = 295 if i == 1 and i in self.plans and self.plans[i][1] == "迎风掸尘" else 105
+                if self.changban.crosses_escort(f, pair.get(i), keys[i-1], reach):
+                    safe[i-1] &= ~A
+                    self.route_note = f"{self.names[i-1]}收手，避开老人撤离方向"
+            keys = safe
         # A near a second bottle would grab it even if this seat is attacking.
         return tuple(0 if key & A and i in pair and items.quantity(pair[i], items.WATER)
                      and any(d.get("item_id") == items.WATER and d.get("center_x") is not None

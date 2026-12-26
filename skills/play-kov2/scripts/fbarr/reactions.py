@@ -48,14 +48,116 @@ def ready(p):
             and (p.get("hp_pixels") or 0) > 0 and (p.get("lives_with_current", 1) or 0) > 0)
 
 
-def _response(state, body, enemy, old, hero, group, cue):
+@dataclass(frozen=True)
+class Threat:
+    kind: str
+    front: int
+    lane: int
+    leftward: bool
+    width: int
+    warning: int
+
+    def distance(self, hero):
+        if abs(self.lane - hero["lane_y"]) > self.width:
+            return None
+        ahead = self.front - hero["center_x"]
+        return ahead if self.leftward else -ahead
+
+
+# Only released arrows, moving rams and mounted thrusts. Spent flames,
+# parked scenery and a rider just walking into view are not attacks.
+ARROWS = {0x4EC72A, 0x4EC746, 0x4EC759, 0x4EC785, 0x4EC7B1}
+RAMS = {0x780330, 0x7806A0, 0x780A1C}
+CHARGES = {0x4952DF, 0x495745, 0x496125, 0x496651, 0x496B59}
+
+
+def incoming(s):
+    """Estimate the incoming edge and feet in screen coordinates, in any room."""
+    for x, y, w, h, palette, flip, shape in s.get("sprites", ()):
+        if x + w <= 0 or x >= 448 or y + h <= 0 or y >= 224:
+            continue
+        left = bool(flip & 1)
+        if shape in ARROWS and 5 <= h <= 10 and w in (48, 64):
+            yield Threat("飞箭", x if left else x+w, y+40, left, 15, 96)
+        elif shape in (0x4EAAD2, 0x4EAC68) and (w, h) in ((96, 67), (128, 63)):
+            # The archer's close sweep has a separate effect. Read the body
+            # only and use its foot lane, not the curved trail or its shadow.
+            for enemy in s.get("enemies", ()):
+                if (enemy.get("shape") == shape and enemy.get("xywh", ())[:2] == [x, y]
+                        and enemy.get("lane_y") is not None):
+                    yield Threat("弓兵横扫", x+w//2, enemy["lane_y"], left, 15, 130)
+                    break
+        elif shape in RAMS and w == 192 and h in (73, 74) and palette == 8:
+            yield Threat("冲车", x+64 if left else x+w-64, y+h-8, left, 17, 95)
+        elif shape in CHARGES and 96 <= h <= 112:
+            yield Threat("骑兵冲刺", x+36 if left else x+w-36, y+h, left, 20, 112)
+
+
+class GuardStyle:
+    """Seat-independent timing and guard rules. A hero can override any part."""
+    hold = 4
+    recover = 8
+    lead = 0
+
+    def grounded(self, hero):
+        return hero.get("mode") == 2 and not hero.get("vertical_offset")
+
+    def landing_step(self, hero, group):
+        return False
+
+    def choose(self, hero, threats):
+        # Intercept toward the source. A sidestep could expose the other seat.
+        best = None
+        for threat in threats:
+            distance = threat.distance(hero)
+            if distance is None or distance < -6 or distance > threat.warning + self.lead:
+                continue
+            if best is None or distance < best[0]:
+                best = distance, threat
+        return best[1] if best else None
+
+    def respond(self, hero, threat):
+        return (RIGHT if threat.leftward else LEFT) | C
+
+    def timing(self, threat):
+        # The cart and rider remain in range across multiple poses. A second
+        # tap during the first block can open the inventory instead.
+        if threat.kind in ("冲车", "骑兵冲刺"):
+            return self.hold + 4, self.recover + 12
+        return self.hold, self.recover
+
+
+class KongmingGuard(GuardStyle):
+    recover = 7
+
+
+class BloodZhaoYunGuard(GuardStyle):
+    lead = 6
+
+    def landing_step(self, hero, group):
+        # A known follow-up starts just before landing. Only pre-hold a lane change.
+        return group == 5 and hero["mode"] == 6 and -8 <= hero.get("vertical_offset", 1) <= 0
+
+
+class DiaochanGuard(GuardStyle):
+    def grounded(self, hero):
+        # During a multi-jump the absence of a height reading is not a landing.
+        return hero.get("vertical_offset") == 0 and super().grounded(hero)
+
+
+class PangTongGuard(GuardStyle):
+    pass
+
+
+STYLES = {5: KongmingGuard(), 11: BloodZhaoYunGuard(), 6: DiaochanGuard(), 7: PangTongGuard()}
+DEFAULT_STYLE = GuardStyle()
+
+
+def _response(state, body, enemy, old, hero, group, cue, style):
     dx = body["world_x"] - hero["world_x"]
     dy = body["world_y"] - hero["world_y"]
-    # One calibrated follow-up starts just before Blood Zhao Yun lands.
-    # Pre-hold the lane input there, never treat that mode as guardable.
-    landing = (group == 5 and hero.get("character_id") == 11 and hero["mode"] == 6
-               and -8 <= hero.get("vertical_offset", 1) <= 0)
-    if abs(dx) > cue.range_x or abs(dy) > cue.lane or (hero["mode"] != 2 and not landing):
+    landing = style.landing_step(hero, group)
+    if abs(dx) > cue.range_x or abs(dy) > cue.lane or (not style.grounded(hero) and not landing):
         return None
     if group == 3:
         # The same sprite occurs while passing over a character. Require two
@@ -82,29 +184,64 @@ def _response(state, body, enemy, old, hero, group, cue):
 
 
 class Defense:
-    def __init__(self):
+    """Resolve immediate threats per seat. Leave all unthreatened seats free."""
+
+    def __init__(self, roster=None):
+        self.roster = {1: (5, 5), 2: (11, 13)} if roster is None else roster
         self.reset()
 
     def reset(self):
         self.previous = None
         self.group = 0
         self.held = {}
+        self.pulses = {}
+        self.reasons = {}
         self.frame = None
 
+    def _intercept(self, frame, seat, hero, hp, style, threats):
+        if not style.grounded(hero):
+            self.pulses.pop(seat, None)
+            return None
+        threat = style.choose(hero, threats)
+        if seat in self.pulses:
+            start, source, key, before = self.pulses[seat]
+            hold, recover = style.timing(source)
+            age = frame - start
+            if hp < before:
+                del self.pulses[seat]
+                return None
+            if age < hold and (not threat or threat.leftward == source.leftward):
+                self.reasons[seat] = source.kind
+                return key
+            if (age < hold + recover and threat and threat.kind == source.kind
+                    and threat.leftward == source.leftward):
+                self.reasons[seat] = threat.kind
+                return 0  # Release C before re-guarding a sustained attack.
+            del self.pulses[seat]
+        if not threat:
+            return None
+        key = style.respond(hero, threat)
+        self.pulses[seat] = frame, threat, key, hp
+        self.reasons[seat] = threat.kind
+        return key
+
     def poll(self, frame, state, combat, motion, *, rematch=False):
-        """Return overrides by seat. Empty means the ordinary plan stays active."""
-        if (state.get("chapter") != 1 or state.get("pause_combat")
-                or (state.get("boss") or {}).get("name") != "夏侯惇"
-                or combat.get(28, {}).get("role") != 29 or not combat[28]["hp"]
-                or not motion.get(28)):
+        if (state.get("pause_combat") or state.get("prompt") or state.get("transition")
+                or state.get("position_suspended") or not state.get("chapter")):
             self.reset()
             return {}
         if self.frame is None or self.frame + 1 != frame:
             self.reset()
         self.frame = frame
-        body = motion[28]
-        group = body["attack_group"] if body["mode"] == 3 else 0
-        enemy = next((e for e in state["enemies"] if e["is_boss"] and e["slot"] == 1), None)
+        self.reasons.clear()
+        threats = list(incoming(state))
+        # The host's attack groups describe Xiahou Dun only. Other threats
+        # always use the shared sprite and lane checks, regardless of chapter.
+        body = motion.get(28)
+        xiahou = ((state.get("boss") or {}).get("name") == "夏侯惇"
+                  and combat.get(28, {}).get("role") == 29 and combat[28].get("hp") and body)
+        group = body["attack_group"] if xiahou and body["mode"] == 3 else 0
+        enemy = next((e for e in state.get("enemies", ()) if e["is_boss"] and e["slot"] == 1), None) if xiahou else None
         old, self.previous = self.previous, enemy
         watch_rush = rematch and group == 4
         cue = REMATCH_RUSH if watch_rush else XIAHOU.get(group)
@@ -113,20 +250,22 @@ class Defense:
         if changed:
             self.held.clear()
         out = {}
-        if not cue:
+        if not cue and not threats and not self.pulses:
             return out
-        for seat, role in ((1, 5), (2, 13)):
+        for seat, (character, role) in self.roster.items():
             p = state["players"].get(seat)
             slot = 35 + seat
             actor = combat.get(slot, {})
-            if (not ready(p) or p.get("character_id") != (5 if seat == 1 else 11)
+            if (not ready(p) or p.get("character_id") != character
                     or actor.get("role") != role or actor.get("form") != role
                     or not actor.get("hp") or slot not in motion):
                 self.held.pop(seat, None)
+                self.pulses.pop(seat, None)
                 continue
             hero = {**p, **motion[slot]}
-            if changed or (watch_rush and seat not in self.held):
-                key = _response(state, body, enemy, old, hero, group, cue)
+            style = STYLES.get(character, DEFAULT_STYLE)
+            if cue and (changed or (watch_rush and seat not in self.held)):
+                key = _response(state, body, enemy, old, hero, group, cue, style)
                 if key is not None:
                     self.held[seat] = (frame + cue.hold, key, actor["hp"])
             if seat in self.held:
@@ -134,7 +273,12 @@ class Defense:
                 switched = key in GUARD and ((body["world_x"] < hero["world_x"]) != bool(key & LEFT))
                 if frame >= end or actor["hp"] < hp or switched:
                     del self.held[seat]
+                else:
+                    out[seat] = key
+                    self.reasons[seat] = cue.reason
                     continue
+            key = self._intercept(frame, seat, hero, actor["hp"], style, threats)
+            if key is not None:
                 out[seat] = key
         return out
 

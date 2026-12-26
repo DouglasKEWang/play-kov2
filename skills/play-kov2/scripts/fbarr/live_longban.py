@@ -4,22 +4,24 @@ if __package__:
     from .live_armory import held, walk
     from .live_combo import can_spend
     from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
-    from .reactions import ready
+    from .reactions import face_left, ready
 else:
     import live_items as items
     import live_pack
     from live_armory import held, walk
     from live_combo import can_spend
     from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
-    from reactions import ready
+    from reactions import face_left, ready
 
 SPEAR = live_pack.SPEAR
 GOLD = "0x022A"
 ELDER = {0x555BD7, 0x555C9B, 0x555D2C, 0x555DF0, 0x555EE9, 0x555FA9, 0x556065}
+MILITIA = "0x0218"
+GO_LEFT = {(35, 139, 64, 27, 7, 0, 0x56800A), (25, 135, 80, 28, 7, 1, 0x5682B5)}
 
 
-def elder_x(s):
-    return next((x+w//2 for x, y, w, h, pal, flip, shape in s.get("sprites", ())
+def elder_position(s):
+    return next(((x+w//2, y+h) for x, y, w, h, pal, flip, shape in s.get("sprites", ())
                  if (pal, flip) == (6, 1) and shape in ELDER), None)
 
 
@@ -69,13 +71,20 @@ class Changban:
 
     def __init__(self):
         self.plan = self.elder = self.attack = self.entry = self.inside = None
-        self.cavalry = None
+        self.walker = self.departed = self.thanked = self.gift = self.collected = None
+        self.turn = set()
+        self.gift_counts = {}
+        self.cavalry = self.return_from_well = None
+        self.rescue = self.adou_score = self.adou_saved = None
         self.cast = self.pearl = self.ground = self.received = self.upgrade = None
         self.leave = self.outside = self.issue = None
         self.edge = Edge()
 
     def report(self):
-        return dict(planned_at=self.plan, elder_seen_at=self.elder, door_attempt_at=self.entry,
+        return dict(planned_at=self.plan, elder_seen_at=self.elder, elder_left_at=self.departed,
+                    elder_thanks_at=self.thanked, militia_dropped_at=self.gift, militia_received=self.collected,
+                    adou_score_at=self.adou_saved,
+                    door_attempt_at=self.entry,
                     chest_seen_at=self.inside, spear_seen_at=self.ground, in_bag_at=self.received,
                     equipped_at=self.upgrade.swapped if self.upgrade else None,
                     starter_removed_at=self.upgrade.discarded if self.upgrade else None,
@@ -86,8 +95,40 @@ class Changban:
             return
         if self.plan is None:
             self.plan = f
+        if s.get("phase_byte") == 0 and s.get("section_signal") == 0:
+            pos = elder_position(s)
+            if pos:
+                self.walker = f, *pos
+                if pos[0] < 0 and self.departed is None:
+                    self.departed = f
+        if self.elder is not None and s.get("phase_byte") == 0 and self.thanked is None:
+            if s.get("prompt") == "dialogue" and any(
+                    (w, h, pal, shape) == (80, 64, 30, 0x68A6E7)
+                    for x, y, w, h, pal, flip, shape in s.get("sprites", ())):
+                self.thanked = f
+                self.gift_counts = {i: items.quantity(p, MILITIA) for i, p in s["players"].items()
+                                    if p.get("inventory_slot_count") is not None}
+        if self.thanked is not None and self.collected is None and f - self.thanked < 720:
+            if self.gift is None and any(d.get("item_id") == MILITIA for d in s.get("drops", ())):
+                self.gift = f
+            if self.gift is not None:
+                for seat, n in self.gift_counts.items():
+                    p = s["players"].get(seat)
+                    if p and items.quantity(p, MILITIA) > n:
+                        self.collected = dict(seat=seat, frame=f)
+                        break
         if self.inside is not None and s.get("phase_byte") == 0 and not s.get("transition"):
             self.outside = self.outside or f
+
+    def crosses_escort(self, f, p, key, reach):
+        # The elder is neutral scenery and never appears in the target list.
+        # Guard the final A of an already queued move, including short sprite gaps.
+        if not self.walker or not p or not key & A or f - self.walker[0] > 10:
+            return False
+        _, x, y = self.walker
+        dx = x - p["center_x"]
+        return (0 <= x < 448 and abs(dx) <= reach and abs(p["lane_y"] - y) <= 40
+                and (not key & (LEFT | RIGHT) or bool(key & LEFT) == (dx < 0)))
 
     def reserve(self, p, obj):
         return (self.plan is not None and self.received is None and self.inside is None
@@ -138,11 +179,14 @@ class Changban:
 
         def door(m):
             dx = 1180 - m["world_x"]
-            return UP if abs(dx) <= 2 else RIGHT if dx > 0 else LEFT
+            # A running hero can straddle the entrance at 1176 and 1184.
+            # Both positions accept UP. Reversing again would loop forever.
+            return UP if abs(dx) <= 4 else RIGHT if dx > 0 else LEFT
         return "骑兵出现后回草垛，两席分别对准入口", door(one), door(two)
 
     def _escort(self, f, s, combat, pair, one, two):
-        pos = elder_x(s)
+        sighting = elder_position(s)
+        pos = sighting[0] if sighting else None
         if pos is not None and self.elder is None:
             self.elder = f
         if self.elder is None or f - self.elder >= 460:
@@ -160,13 +204,84 @@ class Changban:
                 return
 
             def strike(seat, beat):
-                if not 0 <= beat < 8 or seat not in pair or not can_spend(pair[seat]):
+                if not 0 <= beat < 12 or seat not in pair or not can_spend(pair[seat]):
                     return 0
-                return LEFT if beat < 4 else RIGHT | B
+                # Back, forward+B is facing-relative. Turn toward the pursuers
+                # first, otherwise the same inputs can roll toward the elder.
+                if beat == 0 and face_left(s, pair[seat]):
+                    self.turn.add(seat)
+                if seat in self.turn:
+                    beat -= 4
+                if beat < 0:
+                    return RIGHT
+                return LEFT if beat < 4 else RIGHT | B if beat < 8 else 0
             return "拦截追兵，保留两席最后一格气", strike(1, age-44), strike(2, age)
         if pos is not None:
             cx = s["camera"]["x"]
             return "保护老人向左撤离", walk(one, cx+327, 226, 8), walk(two, cx+355, 206, 7)
+
+    def _rescue(self, f, s, well, left, pair, motion):
+        # With a left arrow and stragglers, a jump can land back outside.
+        # A is enough in this situation. Do not spend a bar or drop an item.
+        kid = well.get("adou") or {}
+        if (s["section_signal"] != 4 or s.get("enemies") or 1 not in pair
+                or not kid.get("position_valid") or not (well.get("rim") or {}).get("position_valid")):
+            return
+        hero = motion.get(36, {})
+        value = pair[1].get("score")
+        if (hero.get("world_x") is None or hero.get("world_y") is None
+                or hero.get("mode") != 2 or hero.get("vertical_offset") or value is None):
+            return
+        if self.rescue is None:
+            if not left or abs(hero["world_x"] - kid["world_x"]) > 100:
+                return
+            self.rescue, self.adou_score = f, value
+        if f - self.rescue >= 128:
+            return
+        if well.get("adou_notice") and value == self.adou_score + 600000:
+            self.adou_saved = self.return_from_well = f
+            return "普通孔明救起阿斗，确认增加 600000 分", LEFT, LEFT if 2 in pair else 0
+        key = walk(hero, kid["world_x"], kid["world_y"], 7)
+        return "普通孔明靠近阿斗，确认拾取分数", key or (A if (f-self.rescue) % 12 < 4 else 0), 0
+
+    def regroup(self, f, s, combat, pair, motion, targets):
+        # The remaining pursuers can be a screen away, outside the target list.
+        if (s.get("chapter") != 3 or s.get("phase_byte") != 1 or s.get("boss")
+                or s.get("section_signal") not in (3, 4) or s.get("second_boss")
+                or s.get("prompt") or s.get("transition") or s.get("chests") or s.get("drops")):
+            self.return_from_well = None
+            return
+        if targets:
+            self.return_from_well = None
+            return
+        well = s.get("well") or {}
+        if (well.get("entry_arrow")
+                or not any(v.get("role") in (56, 58, 59, 60) and (v.get("hp") or 0) > 0
+                           for i, v in combat.items() if 28 <= i <= 34)):
+            self.return_from_well = None
+            return
+        left = any(tuple(sprite) in GO_LEFT for sprite in s.get("sprites", ()))
+        if well.get("adou"):
+            self.return_from_well = None
+            # The pickup graphic can stay over the ground for a few more
+            # frames. Wait for it to clear before both seats turn back.
+            if self.adou_saved is None:
+                return self._rescue(f, s, well, left, pair, motion)
+            return
+        feet = {i: motion.get(35+i, {}) for i in pair}
+        ready_feet = {i: p.get("world_x") for i, p in feet.items()
+                      if p.get("mode") == 2 and p.get("world_x") is not None}
+        if self.return_from_well is None:
+            rim = well.get("rim") or {}
+            near = rim.get("position_valid") and any(
+                65 <= rim["world_x"] - x <= 97 for x in ready_feet.values())
+            if not ready_feet or not (near or left):
+                return
+            self.return_from_well = f
+        if not ready_feet or f - self.return_from_well >= 245:
+            return
+        return ("井口仍有追兵，回头检查左侧",
+                LEFT if 1 in ready_feet else 0, LEFT if 2 in ready_feet else 0)
 
     def switching(self):
         return self.upgrade is not None and self.leave is None and self.outside is None
@@ -195,7 +310,15 @@ class Changban:
                     or any(i not in p for i in (1, 2))):
                 return
             self.inside = f
+            self.issue = None
         if self.leave is not None:
+            # A guard can keep the exit locked. After a failed dash, fight
+            # until he is gone and then take the left exit even after respawn.
+            if f - self.leave > 400:
+                if any(e.get("slot") and combat.get(27+e["slot"], {}).get("hp")
+                       for e in s.get("enemies", ())):
+                    return
+                return "枪房未见活兵，两席继续向左撤出", LEFT, LEFT
             return self._run(f)
         age = f - self.inside
         if age >= 950 or any(i not in p for i in (1, 2)):
