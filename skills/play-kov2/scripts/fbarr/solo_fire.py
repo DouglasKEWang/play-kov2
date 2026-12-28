@@ -3,12 +3,14 @@ if __package__:
     from . import live_items as items
     from .kov2_state import FIRE_POINTS, FIRE_SHAPES, item_ready
     from .live_water import charge_keys, move
+    from .solo_blade import Chase
     from .pgm import A, C, D, LEFT, RIGHT, UP
     from .reactions import face_left, ready, identified_players
 else:
     import live_items as items
     from kov2_state import FIRE_POINTS, FIRE_SHAPES, item_ready
     from live_water import charge_keys, move
+    from solo_blade import Chase
     from pgm import A, C, D, LEFT, RIGHT, UP
     from reactions import face_left, ready, identified_players
 
@@ -58,7 +60,15 @@ class Fire:
         self.aim_from = self.bottle_at = self.occluded = None
         self.ground_step = None
 
-    def decide(self, f, s, combat, motion, guarded=False):
+    def waiting(self, f, s):
+        """Give the fire time to resolve even when a defense skips a poll."""
+        at = self.powder.all_lit
+        return (at is not None and 0 <= f-at < 780 and not self.done
+                and s.get("chapter") == 1 and s.get("section_signal") in (2, 3)
+                and (s.get("boss") or {}).get("name") == "夏侯惇"
+                and not s.get("prompt") and not s.get("transition"))
+
+    def decide(self, f, s, combat, motion, guarded=False, *, anticipate=True, expert=False):
         if self.last is not None and f != self.last + 1:
             self.__init__()
         self.last = f
@@ -93,15 +103,21 @@ class Fire:
         # The rider can already land in section 1. In the R solo field,
         # the fourth flame and the surrender prompt can occur in section 2.
         if s["section_signal"] in (1, 2) and not s.get("fire_sites"):
+            if p.get("character_id") in (0, 9):
+                if not hasattr(self, "blade"):
+                    self.blade = Chase()
+                blade = self.blade.decide(f, s, p, actor, rider, player["hp"], body["hp"], self.charge)
+                if blade is not None:
+                    return blade
             pickup = self._pickup(f, s, p, actor)
             if pickup is not None:
                 return pickup
             if not self.charge_done:
-                water = self._water(f, s, p, actor, rider)
+                water = self._water(f, s, p, actor, rider, expert=expert)
                 if water is not None:
                     return water
         if s["section_signal"] in (2, 3):
-            return self._powder(f, s, p, actor, rider, body)
+            return self._powder(f, s, p, actor, rider, body, anticipate=anticipate)
         return None
 
     def _pickup(self, f, s, p, actor):
@@ -129,7 +145,7 @@ class Fire:
         walk = items.go(p, bottle["center_x"], bottle["lane_y"], 10, 8)
         return walk or (A if (f - self.bottle_at) % 6 == 0 else 0), "靠近并拾取神龙古水"
 
-    def _water(self, f, s, p, actor, rider):
+    def _water(self, f, s, p, actor, rider, *, expert=False):
         mode = rider["mode"]
         if self.opening is None:
             if mode != 1:
@@ -140,10 +156,12 @@ class Fire:
         if actor["mode"] == 8:
             self.charge = None
             return None
-        # The entrance throw is a short, grounded opportunity with these
-        # two characters. A different attack or a defense cue cancels it.
+        # The entrance throw is a short, grounded opportunity. A different
+        # attack or a defense cue cancels the approach.
         char = p.get("character_id")
-        early = char in (5, 11) and rider.get("attack_group") == 6
+        # Expert Jin Ma Chao can begin during the grounded throw. Waiting
+        # for the rider to stand leaves only two frames before the spin.
+        early = (char in (5, 9, 11) or (char == 13 and expert)) and rider.get("attack_group") == 6
         visible = any(e.get("is_boss") and e.get("slot") == 1 for e in s.get("enemies", ()))
         if self.charge:
             start, side = self.charge
@@ -159,7 +177,13 @@ class Fire:
                 self.charge = None
                 return None
             return charge_keys(side)[age // 2], "冲撞夏侯惇取神龙古水"
-        runup = 184 if char == 11 else 132
+        # 逆关羽: approach the throwing animation from a longer runway.
+        # With only 133 units, the next charge met the rider's spin.
+        runup = 184 if char in (9, 11) else 132
+        # Expert Guan Yu can cross the rider on the third impact with the
+        # short approach. Leave space but still wait for the throw to end.
+        if char == 0 and expert:
+            runup = 161
         # After the entrance, yield to normal combat. Retry just once on
         # a visible low target while the player is free to run.
         if f - self.opening >= 485:
@@ -174,7 +198,8 @@ class Fire:
                 return self.charge[1], "追撞夏侯惇取神龙古水"
             return None
         if mode == 1:
-            return move(actor, bx - runup, by - 43), "避开夏侯惇入场落点"
+            clearance = 30 if char == 9 else 43
+            return move(actor, bx - runup, by - clearance), "避开夏侯惇入场落点"
         if mode != 2 and not (mode == 3 and rider.get("attack_group") == 6):
             return None
         if (actor["mode"] == 2 and 80 <= abs(dx) <= 193 and abs(dy) <= (7 if char == 5 else 5)
@@ -207,7 +232,7 @@ class Fire:
             return C, "为夏侯惇保留火焰弹，核对道具栏"
         return None
 
-    def _powder(self, f, s, p, actor, rider, body):
+    def _powder(self, f, s, p, actor, rider, body, *, anticipate=True):
         powder = self.powder
         previous = self.ground_step
         self.ground_step = ((f, rider["world_x"]) if rider["mode"] == 2
@@ -285,11 +310,13 @@ class Fire:
             x = rider["world_x"]
             if (not self.ground_step or not 10 <= x <= 324 or abs(rider["world_y"] - 200) > 30):
                 return 0, "等夏侯惇回到火药区再点第四处"
-            # The flame appears roughly 30 frames after D. Beyond the right
-            # marker, two more units per frame carried the rider out before
-            # ignition. Slow steps and inward turns have succeeded here.
-            if x > SITE_ANCHORS["right"][0] and (
-                    not previous or previous[0] != f - 1 or x - previous[1] >= 2):
+            # The last flame can appear 35 to 47 frames after release.
+            # At x264 and +3/frame the rider escaped before it caught;
+            # waiting until x236 and +2/frame yielded a confirmed seal.
+            moving = previous and previous[0] == f - 1
+            outward = moving and x - previous[1] >= 2
+            if ((x > SITE_ANCHORS["right"][0] and (not moving or outward))
+                    or (anticipate and x >= 240 and outward)):
                 return 0, "等夏侯惇停止向火药区外快走再投最后一枚"
         self.released = f
         return D, f"投火焰弹点第{len(powder.lit) + 1}处"

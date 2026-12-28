@@ -5,7 +5,7 @@ if __package__:
     from .live_jump import Evasion
     from .live_special import SPEARS
     from .live_offer import Offer, aligned
-    from .pgm import B, C
+    from .pgm import B, C, DOWN, UP
 else:
     import live_throw as throw
     import reactions
@@ -13,7 +13,7 @@ else:
     from live_jump import Evasion
     from live_special import SPEARS
     from live_offer import Offer, aligned
-    from pgm import B, C
+    from pgm import B, C, DOWN, UP
 
 
 def field(s, challenge):
@@ -36,6 +36,30 @@ def field(s, challenge):
     return not (s.get("fire_cave") or s.get("wei_ship") or s.get("wu_ship"))
 
 
+def final_crossfire(s, combat, motion, origin):
+    """Don't start a throw between the two attacking officers.
+
+    Either nameplate can blink out. Check both bodies, including the one
+    behind the thrower, before trusting a clear forward line to the target.
+    """
+    if (s.get("chapter_signal"), s.get("phase_byte")) != (6, 8):
+        return False
+    sides = {}
+    for slot in range(28, 36):
+        actor = combat.get(slot, {})
+        role = actor.get("role")
+        if role not in (9, 22) or not actor.get("hp"):
+            continue
+        feet = motion.get(slot, {})
+        if (not throw.positioned(feet) or feet["mode"] != 3
+                or abs(feet["world_y"] - origin["world_y"]) > 32):
+            continue
+        dx = feet["world_x"] - origin["world_x"]
+        if abs(dx) <= 165:
+            sides[role] = dx
+    return 9 in sides and 22 in sides and sides[9]*sides[22] < 0
+
+
 def actors(s, combat, managed, roster):
     result = {}
     for i, (character, role) in reactions.identified_players(s).items():
@@ -52,8 +76,11 @@ def actors(s, combat, managed, roster):
 class Tactics:
     """Use after Defense.poll and before new attacks. Finish with real pads."""
 
-    def __init__(self, *, challenge=False, mission=False):
+    def __init__(self, *, challenge=False, mission=False, recruit_zhang_he=False):
         self.challenge, self.mission = challenge, mission
+        # An intentional route choice. A compatible hero or a visible bottle
+        # alone is no reason to buy a second fight for 234 HP.
+        self.recruit_zhang_he = mission and recruit_zhang_he
         self.frame = self.room = None
         self.items = Items()
         self.jump = Evasion()
@@ -61,6 +88,7 @@ class Tactics:
         self.events = self.items.events
         self.moves = {}
         self.prior = {}
+        self.sidesteps = {}
 
     def report(self):
         return dict(inventory=dict(self.items.stats), evasion=dict(self.jump.stats))
@@ -80,10 +108,10 @@ class Tactics:
             if not throw.standing(p, origin):
                 continue
             inv = throw.bag(p)
-            if not inv:
+            if not inv or final_crossfire(s, combat, motion, origin):
                 continue
-            # A single bottle stays reserved through the first defeat of Zhang He.
-            # Only a confirmed rematch, later chapter or challenge releases it.
+            # Solo keeps the reserve for later fights. In a recruitment run
+            # another seat can drink after the verified handoff.
             if (boss and inv.get(throw.WATER) and p.get("gauge_full") == 0
                     and f >= self.items.wait.get((i, throw.WATER), 0)
                     and (self.challenge or self.offer.accepted or (s.get("chapter") or 0) >= 4)
@@ -148,20 +176,59 @@ class Tactics:
                                 continue
                 yield aim
 
+    def _sidestep(self, f, s, c, m, ids, available):
+        # Step off a threatened line, not into an automatic follow-up
+        # throw. Re-evaluate the original attack, body and item each tick.
+        for i, (until, owner, slot, role, key, start_y) in list(self.sidesteps.items()):
+            enemy, foe = c.get(slot, {}), m.get(slot, {})
+            p, me = s["players"].get(i, {}), m.get(35+i, {})
+            if (i not in available or ids.get(i) != owner
+                    or not throw.standing(p, me) or not p.get("panel_closed")
+                    or p.get("hud_item_id") != throw.LOTUS or not enemy.get("hp")
+                    or enemy.get("role") != role or not throw.positioned(foe)
+                    or foe["mode"] not in (2, 3)
+                    or not (-54 if role == 48 else -18) <= foe["vertical_offset"] <= 18
+                    or (foe["mode"] == 2 and abs(me["world_y"]-start_y) >= 28)
+                    or abs(foe["world_x"]-me["world_x"]) > 145
+                    or abs(foe["world_y"]-me["world_y"]) >= 42):
+                del self.sidesteps[i]
+                continue
+            if f >= until:
+                del self.sidesteps[i]
+                if foe["mode"] == 3 and abs(me["world_y"]-start_y) < 28:
+                    wait = self.items.wait
+                    wait[i, throw.LOTUS] = max(f+12, wait.get((i, throw.LOTUS), 0))
+                continue
+            self.moves[i] = key, "暂缓铁莲花，错开来攻脚线"
+
     def poll(self, f, s, combat, motion, guard, guarding, managed, *, busy=(), protected=False):
         managed = set(managed)
+        # A role-specific action can win the pad after the common guard
+        # has proposed a lane change. Never resume a discarded sidestep
+        # halfway through the overhead axe's swing.
+        self.axe_requests = []
+        close = getattr(guard, "close", None)
+        if close and guarding:
+            for seat, key in guarding.items():
+                held = close.plans.get(seat)
+                if seat in managed and held and held[1].role == 39:
+                    self.axe_requests.append((close, seat, key))
         room = s.get("chapter_signal"), s.get("phase_byte")
         if self.frame != f-1 or room != self.room:
             self.items.reset(f)
             self.offer = Offer()
             self.prior.clear()
+            self.sidesteps = {}
         self.frame, self.room = f, room
+        if not hasattr(self, "sidesteps"):
+            self.sidesteps = {}
         ids = actors(s, combat, managed, guard.roster)
         hurt = {i for i in ids if combat[i+35]["hp"] < self.prior.get(i, 0)}
         self.prior = {i: combat[35+i]["hp"] for i in ids}
         use = self.items
         use.observe(f, s, combat, motion, ids, managed)
-        if self.mission:
+        recruit = getattr(self, "recruit_zhang_he", False)
+        if recruit:
             self.offer.observe(f, s, combat, motion, use)
         safe = field(s, self.challenge) and not protected
         eligible = managed - hurt if safe and not use.active else set()
@@ -173,14 +240,15 @@ class Tactics:
             guard.reasons[i] = reason
         free = ids.keys() - hurt - guarding.keys() - moves.keys()
         if use.active:
+            self.sidesteps.clear()
             i = use.active.aim.seat
 
             def valid(aim):
                 if i not in free or protected or not throw.standing(s["players"][i], motion.get(35+i, {})):
                     return False
                 if aim.give:
-                    return self.offer.ready(f, s, combat, motion) and aligned(s, motion, i)
-                return safe and any(a.code == aim.code and set(aim.slots).issubset(a.slots)
+                    return recruit and self.offer.ready(f, s, combat, motion) and aligned(s, motion, i)
+                return safe and any(not a.evade_from and a.code == aim.code and set(aim.slots).issubset(a.slots)
                                     for a in self._options(f, s, combat, motion, {i}, allow_menu=False))
 
             if i not in free or protected or (not safe and not use.active.aim.give):
@@ -190,7 +258,12 @@ class Tactics:
                 if action is not None:
                     moves[i] = action
             return moves
-        if self.mission and not protected:
+        if self.sidesteps:
+            movable = free - set(busy) if safe and not s.get("pause_combat") else set()
+            self._sidestep(f, s, combat, motion, ids, movable)
+            if self.sidesteps:
+                return moves
+        if recruit and not protected:
             special = self.offer.poll(f, s, combat, motion, {i: ids[i] for i in free}, use)
             if special:
                 moves.update(special)
@@ -204,7 +277,20 @@ class Tactics:
         available = free - set(busy)
         candidates = self._options(f, s, combat, motion, available,
                                    allow_menu=not guarding and not busy and f >= use.next_menu)
-        aim = max(candidates, key=lambda a: a.score, default=None)
+        options = []
+        for aim in candidates:
+            slot, i = aim.evade_from, aim.seat
+            if not slot:
+                options.append(aim)
+                continue
+            y = motion[35+i]["world_y"]
+            dy = motion[slot]["world_y"]-y
+            key = UP if dy > 0 or (not dy and y >= 190) else DOWN
+            self.sidesteps[i] = f+28, ids[i], slot, combat[slot]["role"], key, y
+        if self.sidesteps:
+            self._sidestep(f, s, combat, motion, ids, available)
+            return moves
+        aim = max(options, key=lambda a: a.score, default=None)
         if aim:
             action = use.start(f, s, combat, ids, aim)
             if action is not None:
@@ -212,6 +298,13 @@ class Tactics:
         return moves
 
     def finish(self, f, pads):
+        for close, seat, expected in getattr(self, "axe_requests", ()):
+            if seat > len(pads) or pads[seat-1] != expected:
+                close.plans.pop(seat, None)
+        self.axe_requests = []
+        for i, (_, _, _, _, key, _) in list(getattr(self, "sidesteps", {}).items()):
+            if i > len(pads) or pads[i-1] != key:
+                del self.sidesteps[i]
         self.items.finish(f, pads)
         self.jump.finish(pads)
         self.offer.finish(f, pads, self.events)

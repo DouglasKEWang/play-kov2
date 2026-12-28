@@ -81,6 +81,7 @@ class Threat:
     leftward: bool
     width: int
     warning: int
+    cart_width: int = 0
 
     def distance(self, hero):
         if abs(self.lane - hero["lane_y"]) > self.width:
@@ -117,7 +118,7 @@ def incoming(s):
         elif ((shape, w, h) in ((0x781E31, 288, 73), (0x782357, 288, 76), (0x7828B3, 288, 74))
               and palette == 8 and left):
             # The 288px ram has a longer nose and a different foot anchor.
-            yield Threat("冲车", x+16, y+h-11, True, 17, 112)
+            yield Threat("冲车", x+16, y+h-11, True, 17, 112, cart_width=w)
         elif shape in CHARGES and 96 <= h <= 112:
             yield Threat("骑兵冲刺", x+36 if left else x+w-36, y+h, left, 20, 112)
 
@@ -128,6 +129,9 @@ class GuardStyle:
     recover = 8
     lead = 0
     melee_reach = 85
+
+    def recheck_cart(self, hero):
+        return False
 
     def grounded(self, hero):
         return hero.get("mode") == 2 and not hero.get("vertical_offset")
@@ -180,7 +184,13 @@ class PangTongGuard(GuardStyle):
     pass
 
 
-STYLES = {5: KongmingGuard(), 11: BloodZhaoYunGuard(), 6: DiaochanGuard(), 7: PangTongGuard()}
+class SunQuanGuard(GuardStyle):
+    def recheck_cart(self, hero):
+        return hero.get("weapon_id_hint") == "0x0254"
+
+
+STYLES = {5: KongmingGuard(), 11: BloodZhaoYunGuard(), 6: DiaochanGuard(), 7: PangTongGuard(),
+          8: SunQuanGuard(), 17: SunQuanGuard()}
 DEFAULT_STYLE = GuardStyle()
 
 
@@ -233,6 +243,7 @@ class Defense:
         self.group = 0
         self.held = {}
         self.pulses = {}
+        self.ram_traces = {}
         self.reasons = {}
         self.frame = None
         self.seats = {}
@@ -243,12 +254,39 @@ class Defense:
 
     def _forget(self, seat):
         self.pulses.pop(seat, None)
+        getattr(self, "ram_traces", {}).pop(seat, None)
         self.held.pop(seat, None)
         self.close.plans.pop(seat, None)
         if self.boss_guard:
             self.boss_guard.forget(seat)
 
+    def _through_cart(self, frame, seat, hero, hp, style, threats):
+        # A long ram can still hit as the guard animation ends. Identify
+        # the same advancing body, require a clean block, then tap once.
+        trace = getattr(self, "ram_traces", {}).pop(seat, None)
+        if not trace or not style.recheck_cart(hero):
+            return
+        last, start, before, source, blocked = trace
+        if last != frame-1 or frame-start > 24 or before != hp:
+            return
+        carts = [v for v in threats if v.kind == "冲车" and v.leftward and v.cart_width == 288
+                 and 0 < source.front-v.front <= 10 and abs(v.lane-source.lane) <= 3
+                 and v.distance(hero) is not None]
+        if len(carts) != 1:
+            return
+        cart, mode = carts[0], hero.get("mode")
+        if mode == 8 or (mode == 2 and not blocked and frame-start <= 4):
+            self.ram_traces[seat] = frame, start, hp, cart, blocked or mode == 8
+        elif (blocked and style.grounded(hero) and 15 <= frame-start <= 22
+              and -110 <= cart.distance(hero) <= -48 and not style.choose(hero, threats)):
+            self.pulses.pop(seat, None)
+            self.reasons[seat] = "长冲车仍贴身，松开后再挡"
+            return style.respond(hero, cart)
+
     def _intercept(self, frame, seat, hero, hp, style, threats):
+        again = self._through_cart(frame, seat, hero, hp, style, threats)
+        if again is not None:
+            return again
         if not style.grounded(hero):
             self.pulses.pop(seat, None)
             return None
@@ -275,6 +313,12 @@ class Defense:
         if not threat:
             return None
         key = style.respond(hero, threat)
+        if (style.recheck_cart(hero) and threat.kind == "冲车" and threat.leftward
+                and threat.cart_width == 288 and hero["center_x"] >= 390
+                and 0 <= threat.distance(hero) <= 54):
+            if not hasattr(self, "ram_traces"):
+                self.ram_traces = {}
+            self.ram_traces[seat] = frame, frame, hp, threat, False
         self.pulses[seat] = frame, threat, key, hp
         self.reasons[seat] = threat.kind
         return key
@@ -342,7 +386,7 @@ class Defense:
         self.close.observe(frame, state, combat, motion)
         landing = self.air.poll(frame, state, combat, motion)
         if not (self.boss_guard or cue or threats or self.pulses or landing
-                or self.close.bodies or self.close.plans or self.escape):
+                or self.close.bodies or self.close.axe_rise or self.close.plans or self.escape):
             return out
         for seat, (character, role) in seats.items():
             if managed is not None and seat not in managed:

@@ -111,7 +111,8 @@ class SwitchLab(unittest.TestCase):
         self.assertEqual(wd.blocked(3, 0x45), ())
         for k in (0x61, 0x62):
             self.assertEqual(wd.blocked(5, k), ())
-            self.assertIsNone(wd.blocked(14, k))
+        self.assertEqual(wd.blocked(14, 0x62), ())
+        self.assertIsNone(wd.blocked(14, 0x61))
         self.assertIsNone(wd.blocked(2, 0x5C))
         self.assertEqual(wd.blocked(11, 0x5C), ("236", "46", "28"))
         self.assertEqual(wd.blocked(11, 0x3F), wd.blocked(11, 0x5C))

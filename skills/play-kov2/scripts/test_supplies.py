@@ -224,6 +224,17 @@ class SuppliesTests(unittest.TestCase):
         p = run(team=("马超",), seats=(4,), offers=())
         self.assertNotIn("分人", description(p, FIRE))
 
+    def test_solo_spare_water_and_explicit_halberd_goal(self):
+        for hero in ("智孔明", "关羽", "张飞", "血赵云"):
+            plan = run("1:神龙古水:2", team=(hero,), seats=(1,), offers=())
+            self.assertFalse(reserve(plan, WATER))
+            self.assertIn("分次补气", description(plan, WATER))
+            source = next(x for x in plan["water_sources"] if x["source"] == "井下第二漂箱")
+            self.assertIn("再捡一瓶", source["condition"])
+        plan = run("1:神龙古水:1", team=("关羽",), seats=(1,), goals=(TRUE,), offers=(TRUE,))
+        self.assertEqual(reserve(plan, WATER)[0]["count"], 1)
+        self.assertIn("复起后先撞", description(plan, WATER))
+
     def test_only_distinct_reserves_marked_ready(self):
         for a, b in itertools.product(range(10), repeat=2):
             p = left(f"3:火焰弹:{a}", f"1:火焰弹:{b}")

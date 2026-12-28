@@ -31,6 +31,26 @@ def _coordinates(p):
     return all(type(p.get(k)) is int for k in ("world_x", "world_y", "vertical_offset"))
 
 
+def _offscreen_axe(f, state, combat, motion):
+    """Follow a live Xu Huang health bar even when the sprite is outside the right edge."""
+    panel = state.get("boss") or {}
+    if panel.get("name") != "徐晃":
+        return
+    hp = panel.get("hp_pixels")
+    camera = (state.get("camera") or {}).get("x")
+    if type(hp) is not int or hp <= 1 or type(camera) is not int:
+        return
+    matches = [i for i in range(28, 36)
+               if combat.get(i, {}).get("role") == 39 and combat[i].get("hp") == hp]
+    if len(matches) != 1:
+        return
+    body = motion.get(matches[0], {})
+    if (not _coordinates(body) or body.get("mode") not in (3, 8)
+            or panel.get("slot") not in (None, matches[0]-27)):
+        return
+    return f, matches[0]-27, hp, body["mode"], camera
+
+
 def _warning(slot, role, hero, body, shape, left, style):
     dx, dy = body["world_x"]-hero["world_x"], body["world_y"]-hero["world_y"]
     gap, z = abs(dx), body["vertical_offset"]
@@ -40,6 +60,15 @@ def _warning(slot, role, hero, body, shape, left, style):
     def cue(key, frames, label):
         return Strike(slot, role, key, frames, label, gap)
 
+    if role == 9 and shape == 0x1C0296 and body["mode"] == 3 and z == 0:
+        # Sun Quan starts the rising fire columns before his name is
+        # always available. At the right-hand stairs one step backwards
+        # and down put the sword holder below both initial strikes.
+        if (hero.get("weapon_id_hint") == "0x0262" and hero.get("character_id") in (5, 14)
+                and hero.get("mode") == 2 and -182 <= dx <= -155 and -17 <= dy <= -6
+                and 385 <= (hero.get("center_x") or 0) < 448):
+            return cue(RIGHT | DOWN, 68, "孙权俯身起火柱，向右下脱离")
+        return
     if role == 26:
         # A low hopping cut, separate from the marked overhead dive.
         # Its landing sends a second wave along the same ground line.
@@ -96,6 +125,8 @@ class CloseGuard:
     def __init__(self):
         self.plans = {}
         self.seen = {}
+        self.axe = None
+        self.axe_rise = False
 
     def observe(self, f, s, combat, motion):
         rows = s.get("sprites", ())
@@ -113,6 +144,16 @@ class CloseGuard:
             self.seen[slot] = f, role
             if body["mode"] == 3 or (role == 32 and body["mode"] == 8):
                 bodies.append((slot, role, body, e.get("shape"), bool(rows[index][5] & 1)))
+        prior = getattr(self, "axe", None)
+        self.axe = _offscreen_axe(f, s, combat, motion)
+        self.axe_rise = False
+        if self.axe:
+            _, slot, hp, mode, camera = self.axe
+            # A parked body or a late view of the swing is not a wind-up.
+            self.axe_rise = (mode == 3 and prior == (f-1, slot, hp, 8, camera)
+                             and (s.get("boss") or {}).get("slot") is None
+                             and 448 <= motion[slot+27]["world_x"]-camera <= 648
+                             and motion[slot+27]["vertical_offset"] == 0)
         self.bodies = bodies
 
     def single_direction(self, hero, style, attackers):
@@ -147,7 +188,29 @@ class CloseGuard:
             return
         warnings = [cue for slot, role, body, shape, left in self.bodies
                     if (cue := _warning(slot, role, hero, body, shape, left, style))]
+        if self.axe_rise and hero["mode"] == 2 and not warnings:
+            _, slot, _, _, camera = self.axe
+            body = motion[slot+27]
+            gap = body["world_x"] - hero["world_x"]
+            # The lower lane leaves room to cross above the landing spot.
+            if (380 <= hero["world_x"]-camera < 448 and 140 <= gap <= 205
+                    and hero["world_y"] >= 198 and abs(body["world_y"]-hero["world_y"]) <= 14):
+                plan = Strike(slot, 39, UP, 90, "徐晃在右侧画外起斧，向上避开落点", gap)
+                self.plans[seat] = f, plan, hp
+                return self._action(hero, plan)
         plan = self.plans.get(seat)
+        if plan and plan[1].role == 39:
+            start, previous, life = plan
+            if (self.axe and self.axe[1] == previous.slot and self.axe[3] == 3
+                    and hp == life and hero["mode"] == 2 and f-start < previous.hold
+                    and not warnings):
+                # Do not walk back onto the blade while it is still active.
+                # A separate, freshly confirmed counter can end the wait.
+                if f-start < 33 and hero["world_y"] > motion[27+previous.slot]["world_y"] - 32:
+                    return self._action(hero, previous)
+                return 0, "离开落点，等徐晃收斧"
+            self.plans.pop(seat)
+            plan = None
         if plan:
             start, previous, life = plan
             actor, body = combat.get(27+previous.slot, {}), motion.get(27+previous.slot, {})
@@ -155,7 +218,9 @@ class CloseGuard:
             if (hp == life and actor.get("hp") and role == actor.get("role") == previous.role
                     and _coordinates(body) and f-seen <= 5):
                 dx = body["world_x"]-hero["world_x"]
-                if (previous.key & C and dx and (dx < 0) != bool(previous.key & LEFT)):
+                if previous.role == 9 and (body.get("mode") != 3 or body["vertical_offset"] or dx >= 0):
+                    pass
+                elif (previous.key & C and dx and (dx < 0) != bool(previous.key & LEFT)):
                     pass
                 elif f - start < previous.hold:
                     return self._action(hero, previous)

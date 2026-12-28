@@ -221,12 +221,18 @@ class Evasion:
                     self._stop(i, "cancelled")
                     continue
                 jump.lives = lives
-            if (i not in eligible or i in guard.bursting or i in guard.air.reasons
-                    or type(x) is not int or type(m.get("world_y")) is not int or type(z) is not int
-                    or type(a.get("hp")) is not int or a["hp"] <= 0 or a.get("form") != role
-                    or type(role) is not int or not _player(p, role, s.get("pause_combat"), airborne)):
+            defending = i in guard.bursting or i in guard.air.reasons
+            valid = (type(x) is int and type(m.get("world_y")) is int and type(z) is int
+                     and type(a.get("hp")) is int and a["hp"] > 0 and a.get("form") == role
+                     and type(role) is int and _player(p, role, s.get("pause_combat"), airborne))
+            if i not in eligible or defending or not valid:
                 if jump:
-                    self._stop(i, "cancelled")
+                    # A guard may take over on the landing frame. Count
+                    # the observed touchdown without issuing another pad.
+                    landed = (defending and valid and p.get("position_valid") and m.get("mode") == 2
+                              and jump.role == role and f - jump.since <= 145 and jump.count
+                              and jump.z < 0 and z == 0 and jump.landed < 0)
+                    self._stop(i, "landed" if landed else "cancelled")
                 continue
             if m.get("mode") != 2 or (jump and (jump.role != role or f - jump.since > 145)):
                 if jump:

@@ -32,6 +32,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 多人同机、手柄、重复键、键盘漏键或卡键 | [四席位配置和还原](references/multiplayer.md) · [离线同按检测](assets/check-keys.html) |
 | 选血赵云、智孔明等变体 | [模式和十八将指令](references/hidden.md) · [双人选框实测](references/duo-204.md) |
 | 用本地 API 同时控制多席、看实时画面 | [构建与接口](scripts/fbarr/README.md) · [三四人开局](scripts/fbarr/PARTY.md) · [开局接敌与拾火焰弹](scripts/fbarr/COACH.md) · [观战](scripts/fbarr/SPECTATE.md) |
+| 单人一币两命，比较武器和分路 | [从选人到通关结算](references/one-credit.md) · [武器属性与封招](references/weapons.md) |
 | 让 1～4P 实时接敌、按命中选择连段 | [短战和单人挑战](references/spar.md) · [十八将方向 B 的用途](references/b-specials.md) · [九将录像与实战结果](references/nine-r.md) |
 | 被近身围住、看剩余实血决定是否换血 | [十八将 A+B 脱围](references/breakout.md) · 先查是否已变成降将。主将同按一次要花 8 点实血，最多只剩 8 点时保留走位和格挡 |
 | 识别红标、护送老人、下井与对付张郃 | [逐席错开落点](references/cao-ren.md) · [民兵策、阿斗与井下四箱](references/longban-rescue.md) · [首领战用气](references/b-specials.md) |
@@ -45,7 +46,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 走位、格挡、道具、援军和出招 | [战斗基础](references/combat.md) · [降将接力](references/combos-allies.md) |
 | 找神龙古水、气不够、给张郃交水、连战留气 | [神龙古水七处来源](references/water.md) · [自饮对照](scripts/fbarr/ZHANGHE.md) |
 | 分配军令状、借还灰令 | [同局五、六、七将对照](scripts/fbarr/SEVEN.md) · [八阵图接许褚泰山压顶、再补七将](scripts/fbarr/AXU.md) · [火焰洞取木牛，靠车回血补气](scripts/fbarr/WOOD.md) · [组队试算](references/allies.md) |
-| 八阵图起手后由队友或降将追击 | 先 A 弹飞并留在屏内。[孙权 14 连与撤离时机](scripts/fbarr/PHOENIX.md) · [许褚 9 连与漏 A 对照](scripts/fbarr/HAMMER.md) · [四套追击](references/combos-allies.md)。真吕布跳过八阵图 |
+| 八阵图起手后由队友或降将追击 | 先 A 弹飞并留在屏内。[孙权 14 连与撤离时机](scripts/fbarr/PHOENIX.md) · [许褚 9 连与漏 A 对照](scripts/fbarr/HAMMER.md) · [四套追击](references/combos-allies.md) · [龙炮、降将分身和得分实测](references/bagua.md)。真吕布跳过八阵图 |
 | 在刷分、速杀、保命和后续招降之间取舍 | [十四种降将和特殊令分档](references/allies.md) · [牛金招降和保灯对照](scripts/fbarr/NIUJIN.md) · [赤壁 43 连和 47 连](scripts/fbarr/CHIBI.md) · [左角 113 连收将](scripts/fbarr/RECRUIT.md) · [十轮 214 连及卡帧对照](scripts/fbarr/RELAY214.md) · [214 连后收徐晃、五组收尾对照](scripts/fbarr/WIN214.md) · [实收徐晃与子龙朱雀中途补伤害](scripts/fbarr/XUHUANG.md) |
 | 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) · [飞花满天 21 集分集笔记](references/feihua.md) · [庞统追分、速杀和吴钩](references/pangtong.md) |
 | C 武将对战、1～4P 防御、首领掉落与用气 | [离线武将档案](references/challenge.html) · [23 位首领的血量、属性和掉落](references/challenge-bosses.md) · [可玩十八将的手持与开场状态](references/challenge-players.md) · [选将与反击](references/challenge.md) · [牛金刷分与吕布加赛](references/challenge-extra.md) · [全队用气预案](scripts/challenge_plan.py) |
@@ -61,7 +62,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 用户问技能版本或要更新时，按[检查与更新](references/local-agents.md#更新技能)区分 Git 和独立安装。只问版本时不要更新。已有局先保留，更新后重新读取技能。
 
-**保存记录默认关闭。** 实时双打沿用当前用户的[本机记录开关](references/realtime.md#日志与验收)，预检看 `recording`。普通开局不要自行加 `--review` 或修改持久设置。关闭时只在对话中汇报本局能确认的结果，不要另存输出、复盘文件或读取旧局充当本局记录。无论开关状态，未经用户要求都不生成截图、快照、录像或回放文件。需要单局不留记录时使用 `--no-record`。
+**保存记录默认关闭。** 实时双打沿用当前用户的[本机记录开关](references/realtime.md#日志与验收)，预检看 `recording`。普通开局不要自行加 `--review` 或修改持久设置。关闭时只在对话中汇报本局能确认的结果，不要另存输出、复盘文件或读取旧局充当本局记录。无论开关状态，未经用户要求都不生成截图、快照、录像或回放文件。`live.py` 只想这局不留记录时使用 `--no-record`。`spar.py` 不读持久设置，不加 `--review` 即不保存，不接受 `--no-record`。
 
 **选人密令对全队生效。** 大陆 204 在绿色页先由 1P 调出十八将。蓝色页按[四模式选人策略](references/hidden.md)，N 一般任务、R 专家排名、C 武将对战都在确认角色前依次到普通庞统、莽张飞、普通马超处，各做六轮 B+C+D 同按和全松，对应令旗、虎符、真方天画戟。每条倒计时重置到 9 就成功。1～4 人通用，四人局从普通庞统到莽张飞先上再左。E 简单任务只有九人，跳过密令。真人负责 1P 时提前告知顺序。
 
@@ -73,7 +74,13 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 用户想从选人开始连续观看双打并听原声时，使用[实时双打](references/realtime.md)。默认 1P 普通孔明、2P 血赵云。从选人到新野出口的双打回归加 `--team 普通貂蝉 普通庞统`，按终端结算核对密码、招降、密室、手持和腾格。在带媒体依赖的环境运行 `python -B scripts/live.py --check`。用户只要求准备时停在预检。已明确要开新局且预检通过时，用相同配置运行 `python -B scripts/live.py --start`。不要另开同局练习，不需要模型密钥。
 
-用户要求自由阵容试招时，先用 `python -B scripts/spar.py --check --team 血赵云 普通庞统`，确认预检通过且用户要实玩才将 `--check` 改成 `--start`。支持一至四人首战，按席位选人，可指定 C 模式首领。要跑单人一币两命，用 `--team 普通孔明 --mode R --mission`。阵容、目标和限制见[短战说明](references/spar.md)。此入口的 `--review` 只对本次有效。
+用户要求自由阵容试招时，先用 `python -B scripts/spar.py --check --team 血赵云 普通庞统`，确认预检通过且用户要实玩才将 `--check` 改成 `--start`。支持一至四人首战，按席位选人，可指定 C 模式首领。阵容、目标和限制见[短战说明](references/spar.md)。此入口的 `--review` 只对本次有效。
+
+**单人一币两命。** 先读[分角色选路和结果核对](references/one-credit.md)，按用户指定的人物、模式及武器目标调整。默认用 `python -B scripts/spar.py --check --team 普通孔明 --mode N --mission`。R 专家排名把 `N` 换成 `R`。用户要开局时把 `--check` 换成 `--start`，要省略画面和声音才加 `--headless`。核对一币、两命、实际进入的分路和换手结果。报告 `completion` 中的终战首领、余命、体力和结算分数。没看到通关加分就报最后进度。区分整局与练习场景。
+
+**普通孔明、智孔明单人走吴船。** 想以赤峰剑打到终战，进左舱前先查取剑条件。点灯进[五箱房](references/routes.md)，按箱盖大小先开数量为三的那组，再开两只。确认铁箱掉剑、捡到、换到手里、旧扇回包，再考虑舍弃旧扇。若走右舱或改用天罡劈水扇，单独说明取舍。
+
+**普通庞统和智孔明用神将术。** 看上一招有没有收完，特写中继续读本人的动作和同一目标。普通庞统用雷震子后跟进，二郎神后可以在中距离起指地成钢。智孔明用二郎神后看脚线补普通攻击。参看[招式、录像与同一开局的实测](references/pangtong.md#神将定住敌人时怎样追打)。看到大图、气槽减少、敌人被定住、追击命中要分别核实。
 
 新野对话结束前先查全队还缺什么。[自动选路](references/realtime.md#新野开场)默认 `--xinye auto`。普通孔明与血赵云不点火，立即上行进第一间密室。普通貂蝉与普通庞统点火走屋顶，先取血匕首再取巫刀。强制走地面用 `--xinye armory`，只保留巫刀机会。`--xinye roof` 会尝试点火。只在已经看见火焰时对准屋顶入口，火势未知或城池未燃时沿街推进。白河选路另算。已开启记录时可用复盘区分计划、实际到达和入包。汇报时说明固定选人步骤和本地控制器的分工。
 
@@ -81,7 +88,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 
 **第三章进场先查专武。** 普通孔明与血赵云双打，2P 预留一格给[红缨梨花枪](references/realtime.md#长坂坡救人与取枪)。镜头停止且右边没有目标时先退回中场，见敌立刻接战。老人向左跑时，停止朝他点 A，迎风掸尘若会打中他就松开最后的 A。过骑兵后回草垛，1P 拦住拆箱兵，2P 开右下木箱。分别核对落地、入包、手持和初始长枪离包。出屋再看老人答谢、民兵策掉落和入包。仅在初始长枪已选中、其他库存未动且新枪不封招时丢旧件。
 
-**[实时投掷与避险](references/live-tactics.md)。** 1～4P 逐席看本体、库存、脚线和敌人。轮到的一席核对高亮后再用，其他席优先防守。火焰弹留足第一章四处火药。涉水或地形不明不用火焰弹、烟雾弹。张郃首败时由持一瓶神龙古水的队员面对他用 B+C 交出，核对扣件与 1→234 复战。自饮才按 D。交还控制权前先收盘。
+**[实时投掷与避险](references/live-tactics.md)。** 1～4P 逐席看本体、库存、脚线和敌人。轮到的一席核对高亮后再用，其他席优先防守。火焰弹留足第一章四处火药。涉水或地形不明不用火焰弹、烟雾弹。单人一币默认保留神龙古水，两瓶可叠一格，分次自饮。双打计划复战张郃时，由恰好持一瓶的队员面对他用 B+C 交出，核对扣件与 1→234 复战。自饮才按 D。交还控制权前先收盘。
 
 **[空甲三段跳](references/jumping.md)。** 普通貂蝉、伪貂蝉、普通马超、锦马超和血赵云各确认能在空中追加两跳。普通赵云只确认一段。先看能否换线，空中按需要追加，落地立即看下一击。跳跃不保证无伤。左右换向后马上按 B 有可能误耗气，先查[方向残留](references/jumping.md#防止起跳变成耗气招)。
 

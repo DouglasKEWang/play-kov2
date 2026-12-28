@@ -2,14 +2,14 @@ import unittest
 
 if __package__:
     from . import live_squad, live_tactics as tactics, live_throw as throw, live_well, reactions
-    from .pgm import A, B, C, D, LEFT, RIGHT, DOWN
+    from .pgm import A, B, C, D, LEFT, RIGHT, DOWN, UP
 else:
     import live_squad
     import live_tactics as tactics
     import live_throw as throw
     import live_well
     import reactions
-    from pgm import A, B, C, D, LEFT, RIGHT, DOWN
+    from pgm import A, B, C, D, LEFT, RIGHT, DOWN, UP
 
 
 def pack(player, *rows, selected=1):
@@ -49,6 +49,30 @@ def gang(s, c, m):
         m[slot+27] = body(x, y, mode, z)
 
 
+class AxeHandoff(unittest.TestCase):
+    def test_only_an_applied_dodge_may_continue_after_an_override(self):
+        # A real Pang Tong contact. The player is already slipping below
+        # the axe before the guard notices the off-screen wind-up.
+        for seat in range(1, 5):
+            for key in (RIGHT | DOWN, UP, 0, None):
+                with self.subTest(seat=seat, actual=key):
+                    s, c, m = scene(who=7, seat=seat)
+                    s.update(chapter=5, chapter_signal=5, enemies=[], camera=dict(x=577, y=0),
+                             boss=dict(name="徐晃", hp_pixels=438, slot=None))
+                    c[28] = dict(role=39, form=39, hp=438)
+                    m[28] = body(1151, 192, 8)
+                    m[35+seat] = body(991, 201)
+                    guard = reactions.Defense()
+                    pilot = tactics.Tactics(mission=True)
+                    self.assertEqual(guard.poll(1, s, c, m), {})
+                    m[28]["mode"] = 3
+                    requested = guard.poll(2, s, c, m)
+                    self.assertEqual(requested, {seat: UP})
+                    pilot.poll(2, s, c, m, guard, requested, {seat})
+                    pilot.finish(2, (0,)*(seat-1) + (() if key is None else (key,)))
+                    self.assertEqual(guard.poll(3, s, c, m), {seat: UP} if key == UP else {})
+
+
 class LiveItems(unittest.TestCase):
     def start(self, code=throw.GOLD, who=11, seat=1, challenge=True, mission=False):
         self.s, self.c, self.m = scene(code, who, seat)
@@ -72,6 +96,35 @@ class LiveItems(unittest.TestCase):
         self.pilot.finish(self.frame, (0,)*(self.seat-1)+(0 if veto else pad,))
         self.frame += 1
         return pad
+
+    def test_final_throw_waits_for_both_attacks_even_if_one_bar_disappears(self):
+        for seat in range(1, 5):
+            with self.subTest(seat=seat):
+                self.start(throw.GOLD, 9, seat=seat, challenge=False, mission=True)
+                self.s.update(chapter=6, chapter_signal=6, phase_byte=8,
+                              boss=dict(name="孙权", slot=1, hp_pixels=493))
+                self.c[28].update(role=9, form=9, hp=493)
+                self.c[29] = dict(role=22, form=22, hp=623)
+                self.m[35+seat] = body(179, 190)
+                self.m[28] = body(326, 188, 3)
+                self.m[29] = body(41, 162, 3)
+                self.s["enemies"][0].update(is_boss=True, center_x=326)
+
+                def proposals():
+                    return [v.code for v in self.pilot._options(100, self.s, self.c, self.m, {seat})]
+
+                self.assertEqual(proposals(), [])
+                self.m[29]["mode"] = 8
+                self.assertIn(throw.GOLD, proposals())
+                self.m[29] = body(41, 162, 3)
+                self.c[29]["hp"] = 0
+                self.assertIn(throw.GOLD, proposals())
+                self.c[29]["hp"] = 623
+                self.m[29] = body(317, 162, 3)
+                self.assertIn(throw.GOLD, proposals())
+                self.m[29] = body(41, 162, 3)
+                self.s["phase_byte"] = 2
+                self.assertIn(throw.GOLD, proposals())
 
     def test_full_squad_decision_keeps_all_unmanaged_pads(self):
         for i in range(1, 5):
@@ -277,6 +330,76 @@ class LiveItems(unittest.TestCase):
             expect = 0 if who % 9 in (5, 7) else D
             self.assertEqual(self.tick(), expect, who)
 
+    def test_lotus_waits_for_a_nearby_strike_on_every_seat(self):
+        for seat in range(1, 5):
+            for who in range(18):
+                with self.subTest(seat=seat, portrait=who):
+                    self.start(throw.LOTUS, who, seat, challenge=False, mission=True)
+                    self.s.update(chapter=6, chapter_signal=6)
+                    gang(self.s, self.c, self.m)
+                    self.s["enemies"].append(dict(slot=4, center_x=224, lane_y=174))
+                    self.c[31] = dict(role=48, form=48, hp=60)
+                    self.m[31] = body(224, 190, 3)
+                    self.assertEqual(self.tick(), UP)
+                    self.assertFalse(self.pilot.items.pending)
+                    # Movement by a different soldier does not clear the
+                    # attack. Once its lane is clear, keep the scatter option.
+                    self.m[31]["world_y"] += 44
+                    self.assertEqual(self.tick(), D)
+
+    def threat_before_throw(self):
+        self.start(throw.LOTUS, 7, challenge=False, mission=True)
+        self.s.update(chapter=6, chapter_signal=6)
+        gang(self.s, self.c, self.m)
+        self.s["enemies"].append(dict(slot=4, center_x=224, lane_y=174))
+        self.c[31] = dict(role=48, form=48, hp=5)
+        self.m[31] = body(224, 190, 3)
+        self.assertEqual(self.tick(), UP)
+
+    def test_lotus_checks_airborne_followup_before_the_throw(self):
+        for i in range(1, 5):
+            for role, height, dy, expected in ((48, -48, 29, UP), (48, -55, 29, D),
+                                               (48, -48, 33, D), (59, -48, 29, D)):
+                with self.subTest(seat=i, role=role, z=height, lane=dy):
+                    self.start(throw.LOTUS, 7, i, challenge=False, mission=True)
+                    self.s.update(chapter=6, chapter_signal=6)
+                    gang(self.s, self.c, self.m)
+                    self.s["enemies"].append(dict(slot=4, center_x=213, lane_y=174+dy))
+                    self.c[31] = dict(role=role, form=role, hp=75)
+                    self.m[31] = body(213, 190+dy, 3, height)
+                    self.assertEqual(self.tick(), expected)
+                    if expected == UP:
+                        self.assertFalse(self.pilot.items.pending)
+                        self.m[31] = body(153, 219, 3, -16)
+                        self.assertEqual(self.tick(), UP)
+
+    def test_lotus_follows_through_when_the_attacker_walks_again(self):
+        self.threat_before_throw()
+        self.m[31]["mode"] = 2
+        self.m[36]["world_y"] = 174
+        self.assertEqual(self.tick(), UP)
+        self.m[36]["world_y"] = 162
+        self.tick()
+        self.assertFalse(self.pilot.sidesteps)
+
+    def test_lotus_does_not_walk_forever_at_a_wall_or_override_a_guard(self):
+        self.threat_before_throw()
+        for _ in range(27):
+            self.assertEqual(self.tick(), UP)
+        for _ in range(12):
+            self.assertEqual(self.tick(), 0)
+        self.assertEqual(self.tick(), UP)
+        self.guarding[1] = LEFT | C
+        self.assertEqual(self.tick(), 0)
+        self.assertFalse(self.pilot.sidesteps)
+        self.threat_before_throw()
+        self.tick(veto=True)
+        self.assertFalse(self.pilot.sidesteps)
+        self.threat_before_throw()
+        self.busy.add(1)
+        self.assertEqual(self.tick(), 0)
+        self.assertFalse(self.pilot.sidesteps)
+
     def test_lotus_scatter_needs_the_third_target(self):
         for who in (3, 7, 12, 16):
             self.start(throw.LOTUS, who)
@@ -413,14 +536,31 @@ class LiveItems(unittest.TestCase):
                 self.assertNotIn(D, [self.tick() for _ in range(5)])
                 self.assertIsNone(self.pilot.items.pending)
 
-    def down(self, water=1, seat=1):
-        self.start(who=11, seat=seat, challenge=False, mission=True)
+    def down(self, water=1, seat=1, *, who=11, recruit=True):
+        self.start(who=who, seat=seat, challenge=False, mission=True)
+        if recruit:
+            self.pilot = tactics.Tactics(mission=True, recruit_zhang_he=True)
         self.s.update(chapter=3, chapter_signal=3, phase_byte=1, section_signal=4,
                       prompt="dialogue", pause_combat=True,
                       boss=dict(name="张郃", slot=1, hp_pixels=0, pose_hint="down"))
         self.c[28].update(role=32, form=32, hp=1)
         self.m[28].update(world_x=258, mode=1)
         pack(self.p, (throw.WATER, water), ("0x0225", 1))
+
+    def test_solo_keeps_water_for_survival(self):
+        for portrait in range(18):
+            for bottles in (1, 2):
+                with self.subTest(portrait=portrait, bottles=bottles):
+                    self.down(water=bottles, who=portrait, recruit=False)
+                    self.assertEqual(self.tick(), 0)
+                    self.s.update(prompt=None, pause_combat=False)
+                    for _ in range(6):
+                        pad = self.tick()
+                        self.assertNotEqual(pad & (B | C), B | C)
+                        self.assertFalse(pad & D)
+                    self.assertIsNone(self.pilot.offer.sent)
+                    self.assertIsNone(self.pilot.items.active)
+                    self.assertEqual(throw.bag(self.p)[throw.WATER], bottles)
 
     def test_offer_once_only_with_confirmed_single_bottle(self):
         for i in range(1, 5):

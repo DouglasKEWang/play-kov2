@@ -402,6 +402,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             code = "0x0225" if pal == 6 else None
         elif panel == "items" and chosen and shape == 0x563C46:
             code = "0x022E" if pal == 6 else None
+        elif panel == "items" and chosen and shape == 0x564326:
+            code = "0x0213" if pal == 8 else None
         elif panel == "armor" and chosen:
             code = ARMOR_HIGHLIGHTS.get((pal, shape))
         else:
@@ -431,18 +433,73 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
     if not (character in (7, 11) and seat in range(4)) and (character, seat) not in (
-            (5, 0), (4, 0), (13, 1), (3, 0), (12, 1), (6, 0)):
+            (0, 0), (9, 0), (5, 0), (4, 0), (13, 0), (13, 1), (3, 0), (12, 1), (6, 0), (2, 0),
+            (1, 0), (10, 0), (12, 0), (14, 0), (15, 0), (16, 0), (8, 0), (17, 0)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
     if (target, active, owner) != (0xA00000 + 64*seat, 2, 0x0200 + seat):
         return None
     if ram[0x11534 + 0x12E*seat] != len(items):
         return None
-    if character in (6, 7):
+    if character in (8, 17):
+        # Both Sun Quan portraits, 1P. A staff in reserve still leaves the
+        # spear equipped. Require the reverse pair before blocking B moves.
+        spear, staff = (0x387D00, 0x387D40) if character == 8 else (0x38B5C0, 0x38B600)
+        spares = [(it["id"], it.get("count")) for it in items
+                  if "0x023D" <= it["id"] <= "0x0255"
+                  or it["id"] in ("0x0259", "0x025C", "0x025D", "0x0261", "0x0262")]
+        if tag == spear and spares in ([], [("0x0255", 1)]):
+            return "0x0254"
+        if tag == staff and spares == [("0x0254", 1)]:
+            return "0x0255"
+        return None
+    if character in (0, 9):
+        # 1P, C challenge. Swapped each blade and then returned to the
+        # starter with both portraits. Do not infer a blade from a spare.
+        blades = ("0x023D", "0x023E", "0x0259")
+        tags = (0x386440, 0x386480, 0x386500) if character == 0 else (0x38AF00, 0x38AF40, 0x38AFC0)
+        if tag not in tags:
+            return None
+        held = blades[tags.index(tag)]
+        spare = [it["id"] for it in items if it["id"] in (*blades, "0x023F", "0x025C")]
+        if (held in spare or len(spare) != len(set(spare))
+                or any(it.get("count") != 1 for it in items if it["id"] in spare)):
+            return None
+        if held == blades[0] and not spare and ram[0x13AD1] not in (1, 8):
+            return None
+        return held
+    if character in (1, 10):
+        # Both 1P spear pairs were switched in C in both directions. The
+        # plain tag alone is not proof once other long weapons are possible.
+        plain, upgrade = (0x3867C0, 0x386800) if character == 1 else (0x38B000, 0x38B080)
+        spares = [(it["id"], it.get("count")) for it in items
+                  if it["id"] in ("0x023F", "0x0240", "0x0241", "0x025C")]
+        if tag == plain and spares == [("0x0241", 1)]:
+            return "0x0240"
+        if tag == upgrade and spares in ([], [("0x0240", 1)]):
+            return "0x0241"
+        return None
+    if character == 2:
+        # Ordinary Zhao Yun, 1P. Confirmed initial tag in N and both
+        # directions of the spear/slot exchange in C. No halberd inference.
+        spares = [(it["id"], it["count"]) for it in items
+                  if it["id"] in ("0x023F", "0x0242", "0x0243", "0x025C")]
+        chapter = ram[0x13AD1]
+        if tag == 0x386AC0 and spares in ([], [("0x0242", 1)]):
+            return "0x0243"
+        if (tag == 0x386A80 and spares in ([], [("0x0243", 1)])
+                and (chapter in (1, 2, 8) or chapter == 3 and struct.unpack_from(">H", ram, 0x13DC8)[0] < 6)):
+            return "0x0242"
+        return None
+    if character in (6, 7, 15, 16):
         # Match the owner, not an assumed duo position. Tested ordinary
         # Pang Tong on all four seats. A spare alone never identifies a swap.
-        old, new, plain, upgrade = (("0x024E", "0x024F", 0x387840, 0x387880) if character == 6
-                                    else ("0x0251", "0x0253", 0x387A40, 0x387A80))
+        old, new, plain, upgrade = {
+            6: ("0x024E", "0x024F", 0x387840, 0x387880),
+            7: ("0x0251", "0x0253", 0x387A40, 0x387A80),
+            15: ("0x024E", "0x024F", 0x38B480, 0x38B4C0),
+            16: ("0x0251", "0x0253", 0x38B500, 0x38B540),
+        }[character]
         spares = [v["id"] for v in items if "0x024E" <= v["id"] <= "0x0253"]
         if tag == plain and spares in ([], [new]):
             return old
@@ -453,35 +510,112 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
         # 正门续关。只认本机核过的机位和两弓组合。
         spares = [v["id"] for v in items if "0x0244" <= v["id"] <= "0x0247" or v["id"] == "0x025D"]
         plain, poison = (0x386C80, 0x386D40) if character == 3 else (0x38B140, 0x38B180)
+        # 1P C 模式两位黄忠均实测过长弓、祝融神火弓正反两次换手。
+        if seat == 0:
+            fire = 0x386D00 if character == 3 else 0x38B1C0
+            if tag == plain and spares == ["0x0246"]:
+                return "0x0244"
+            # After the archer discards his starter bow in the bandit
+            # room the same owner and model record survives a scene change.
+            onward = ram[0x13AD1] in range(3, 8) and _solo_first_seat(ram)
+            # On the Wu route ordinary Huang Zhong can exchange the two
+            # upgrades after dropping his starter. A highlighted bag slot
+            # alone never tells us which bow he is holding.
+            if (character == 3 and onward and ram[0x13AD1] == 7
+                    and ram[0x13DD4:0x13DD7] == bytes((2, 0, 3))
+                    and spares in (["0x0245"], ["0x0246"])):
+                reserve = [(it["id"], it.get("count")) for it in items
+                           if "0x023D" <= it["id"] <= "0x0255"
+                           or it["id"] in ("0x0259", "0x025C", "0x025D", "0x0261", "0x0262")]
+                if tag == fire and reserve == [("0x0245", 1)]:
+                    return "0x0246"
+                if tag == poison and reserve == [("0x0246", 1)]:
+                    return "0x0245"
+            # The solo hidden archer can leave the upper river without
+            # breaking the iron chest. A missing spare is not a weapon ID.
+            if (character == 12 and tag == plain and not spares and onward
+                    and ram[0x13AD1] <= 6 and ram[0x13DD4:0x13DD7] == b"\x02\x00\x0c"):
+                return "0x0244"
+            if tag == fire and (spares == ["0x0244"] or
+                    (character == 3 and not spares and (ram[0x13AD1] in (2, 8) or onward))):
+                return "0x0246"
+            if character == 12:
+                return None
         if tag == plain and spares == ["0x0245"]:
             return "0x0244"
         if tag == poison and spares == ["0x0244"]:
             return "0x0245"
         return None
     if character in (4, 13):
-        # N 正门续关。只核过长剑和玄铁鸳鸯简互换，不能外推至其他剑。
         spares = [v["id"] for v in items if "0x0248" <= v["id"] <= "0x024B"]
         sword, twin = (0x3870C0, 0x387180) if character == 4 else (0x38B280, 0x38B300)
+        # C, 1P, both portraits. A swap in each direction established
+        # distinct 青釭剑 records. Keep the spare, as two B moves are lost.
+        if seat == 0:
+            blade = 0x387140 if character == 4 else 0x38B340
+            if len(spares) == 1 and all(v.get("count") == 1 for v in items if v["id"] in spares):
+                if tag == sword and spares == ["0x024A"]:
+                    return "0x0248"
+                if tag == blade and spares == ["0x0248"]:
+                    return "0x024A"
+            if character == 13:
+                return None
+        # N 正门续关，玄铁鸳鸯简只核过 1P 普通马超与 2P 锦马超。
         if tag == sword and spares == ["0x024B"]:
             return "0x0248"
         if tag == twin and spares == ["0x0248"]:
             return "0x024B"
+        return None
+    if character == 14:
+        # The strategist's sword has its own 1P tag. A fan in the bag
+        # is not proof that the fan is already held.
+        spares = [(it["id"], it["count"]) for it in items
+                  if it["id"] in ("0x0248", "0x024C", "0x024D", "0x0261", "0x0262")]
+        if ram[0x13AD1] in (4, 5, 6, 7):
+            if tag == 0x38B440 and spares in ([], [("0x024C", 1)]):
+                return "0x0262"
+            if tag == 0x38B3C0 and spares == [("0x0262", 1)]:
+                return "0x024C"
+        if tag == 0x38B380 and spares == [("0x024C", 1)] and ram[0x13AD1] == 3:
+            return "0x0248"
+        if (tag == 0x38B3C0 and ram[0x13AD1] in (3, 4, 5, 6, 7)
+                and (spares in ([], [("0x0248", 1)]) or (
+                    ram[0x13AD1] in (6, 7) and spares == [("0x024D", 1)]))):
+            return "0x024C"
+        # The sword and the ice fan share the same appearance tag. Require
+        # the 1P render observation recorded on the ice -> fire -> ice swap.
+        # These transient words can disappear in combat. Never use them alone.
+        if (tag == 0x38B380 and ram[0x13AD1] in (6, 7)
+                and spares == [("0x024C", 1)]
+                and ram[0x1FF10:0x1FF18] == bytes.fromhex("00000011 00d090f4")):
+            return "0x024D"
         return None
     if character == 5:
         spares = sorted(it["id"] for it in items
                         if it["id"] in ("0x0248", "0x024C", "0x024D", "0x0261", "0x0262"))
         # Starting sword, fire fan, ice fan, Wu Yu, red sword. The tag belongs to
         # the equipped item, while the panel displays a spare to switch to.
+        # The two fans are interchangeable after the well and turtle room.
+        # Require the *other* fan in the bag and an exact one-item stack.
+        if ram[0x13AD1] in (6, 7) and len(spares) == 1:
+            other = {0x387480: ("0x024C", "0x024D"), 0x3874C0: ("0x024D", "0x024C")}.get(tag)
+            if (other and spares == [other[0]]
+                    and any(it["id"] == other[0] and it.get("count") == 1 for it in items)):
+                return other[1]
         if tag == 0x3874C0 and spares in ([], ["0x0248"], ["0x0261"], ["0x0262"], ["0x024D", "0x0262"]):
             return "0x024C"
+        if (tag == 0x387500 and not spares and ram[0x13AD1] in (4, 5, 6, 7)):
+            return "0x0262"
         if tag == 0x387500 and spares in (["0x024C"], ["0x024C", "0x024D"]):
             return "0x0262"
-        if tag == 0x387480 and spares == ["0x024C", "0x0262"]:
+        if tag == 0x387480 and (spares == ["0x024C", "0x0262"]
+                                or ram[0x13AD1] in (6, 7) and spares in ([], ["0x0248"])):
             return "0x024D"
         # On the northern route the fire fan may already have been dropped.
         if tag == 0x387540 and spares in ([], ["0x024C"]):
             return "0x0261"
-        if tag == 0x387440 and spares == ["0x024C"]:
+        if tag == 0x387440 and (spares == ["0x024C"]
+                                or ram[0x13AD1] in (6, 7) and spares == ["0x024D"]):
             return "0x0248"
         return None
     weapons = {it["id"] for it in items if it["id"] in ("0x023F", "0x0242", "0x0243", "0x025C")}
@@ -665,14 +799,172 @@ def _vitals(ram, seat):
             "gauge_pixels": gauge if gauge <= 64 else None}
 
 
-def _boss(ram, chapter):
+def _solo_first_seat(ram):
+    return bool(ram[0x13DDA]) and not any(ram[0x13DDA + 0x406*i] for i in (1, 2, 3))
+
+
+def observe_late_mount(data, state, combat, motion):
+    """Read the late mounted panel for review only. Never add a combat target.
+
+    Section 4 also contains the dismount. Require a fresh match between the
+    body, ground lane, enemy slot, numeric HUD and drawn bar on this frame.
+    """
+    timer = state.get("timer_hint")
+    if ((state.get("chapter_signal"), state.get("phase_byte"), state.get("section_signal")) != (6, 0, 4)
+            or set(state.get("players") or ()) != {1} or state.get("boss")
+            or type(timer) is not int or not 0 < timer <= 99
+            or any(state.get(k) for k in ("pause_combat", "transition", "prompt", "position_suspended"))):
+        return None
+    actor, foe, body = combat.get(36) or {}, combat.get(28) or {}, motion.get(28) or {}
+    hp = foe.get("hp")
+    if (actor.get("role") in (None, 42, 45) or actor.get("role") != actor.get("form")
+            or (foe.get("role"), foe.get("form")) != (42, 42) or type(hp) is not int or not 200 <= hp <= 352
+            or body.get("vertical_offset") != 0 or body.get("mode") not in (2, 3, 8)):
+        return None
+    ram = _buffer(data, 0x20000, "M204 68000 work RAM")
+    if (not _solo_first_seat(ram)
+            or (ram[0x11082], ram[0x17100], ram[0x11250], ram[0x1141A]) != (2, 1, 0, 0)
+            or struct.unpack_from(">BBH", ram, 0x1124C) != (2, 1, hp)
+            or _bar(ram, 0x11088, 0x11084, 0x90592C, 352) != hp):
+        return None
+    pos = 0x16E1C
+    pose = ram[pos+5] & 127, ram[0x17121] & 127
+    if pose not in ((62, 66), (63, 66), (64, 67), (65, 67), (64, 66), (66, 67), (62, 67), (63, 67)):
+        return None
+    descriptor = ram[pos:pos+10]
+    rows = [row for i, row in enumerate(state.get("sprites") or ()) if ram[i*10:i*10+10] == descriptor]
+    if len(rows) != 1:
+        return None
+    x, y, w, h, palette, _, shape = rows[0]
+    wx, wy = body.get("world_x"), body.get("world_y")
+    camera = state.get("camera") or {}
+    cx, cy, lane = camera.get("x"), camera.get("y"), _draw_lanes(ram).get(pos)
+    if (not all(type(v) is int for v in (wx, wy, cx, cy, lane)) or not w or not h
+            or not 0 <= x+w//2 < 448 or not -h < y < 224 or palette not in (9, 12) or shape >> 16 != pose[0]
+            or not 0 <= wx-cx < 448 or not 0 <= wy-cy < 224 or abs(wy-lane) > 3 or abs(wx-cx-(x+w//2)) > 80):
+        return None
+    return dict(name="孟优", form="骑象", panel="lower", slot=1, hp_pixels=hp, hp_width=704)
+
+
+def _meng_you_pose(ram, active):
+    """The same lower panel spans Meng You leaving the elephant."""
+    section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+    if section not in (1, 2, 3):
+        return False
+    pose = ram[0x16E21] & 0x7F, ram[0x17121] & 0x7F
+    if pose in ((0x3E, 0x42), (0x3F, 0x42), (0x40, 0x43), (0x41, 0x43)):
+        return True
+    if ram[0x11250] or not _solo_first_seat(ram):
+        return False
+    if pose == (0x41, 0x42):
+        return active == 1 and section == 2
+    return pose in ((0x40, 0x42), (0x42, 0x43), (0x3E, 0x43), (0x3F, 0x43))
+
+
+def _solo_final_pair(ram, section):
+    if section in (11, 12, 13):
+        # The crane in the first slot can still hold 704 after leaving.
+        # Only slots 2 and 3 draw the corresponding lower and upper bars.
+        if (not _solo_first_seat(ram) or ram[0x17100] != 2
+                or ram[0x11082] != 2 or ram[0x11250] != 2
+                or ram[0x13B17] != 100 or not 1 < ram[0x13B16] <= 100
+                or (ram[0x16E85] & 127, ram[0x1712B] & 127) not in (
+                    (0x19, 0x1E), (0x1A, 0x1E), (0x1B, 0x1E), (0x1C, 0x1F))
+                or ram[0x16EE9] & 127 not in (0x1F, 0x20, 0x21)
+                or ram[0x17135] & 127 != 0x21):
+            return False
+        # In section 11 the late low-health pair and single-survivor
+        # layouts have separate evidence. Leave those paths alone.
+        if section == 11 and ram[0x1124D] != 2 and ram[0x1141B] != 2:
+            return False
+        # Only a simultaneous pair on their last layers was seen this late.
+        if section == 13 and (ram[0x1124D], ram[0x1141B]) != (1, 1):
+            return False
+        for base, start in ((0x11082, 0x90592C), (0x11250, 0x90572C)):
+            total, layer, hp = struct.unpack_from(">BBH", ram, base + 0x1CA)
+            width = hp - 352 * (layer - 1)
+            if (total != 2 or layer not in (1, 2) or not 1 <= width <= 352
+                    or _bar(ram, base + 6, base + 2, start + (layer-1)*0x100, 352) != width):
+                return False
+        return True
+    return (section == 7 and _solo_first_seat(ram) and ram[0x17100] == 2
+            and ram[0x11082] == ram[0x11250] == 2 and ram[0x1124C] == ram[0x1141A] == 2)
+
+
+def _early_final_pair(ram):
+    """Read both opening HUD bars before the regular fight sector starts.
+
+    The actors and the pose shadows exist before either bar is painted.
+    This evidence is for observation only. It never promotes a target.
+    """
+    if (not _solo_first_seat(ram) or ram[0x17100] != 2
+            or ram[0x11082] != 2 or ram[0x11250] != 2
+            or (ram[0x16E85] & 0x7F) not in range(0x19, 0x1D)
+            or (ram[0x1712B] & 0x7F) not in (0x1E, 0x1F)
+            or (ram[0x16EE9] & 0x7F) not in (0x1F, 0x20, 0x21)
+            or ram[0x17135] & 0x7F != 0x21):
+        return None
+    pair = {}
+    for panel, name, base, origin in (("lower", "孙权", 0x11082, 0x905A2C),
+                                      ("upper", "曹操", 0x11250, 0x90582C)):
+        total, active, hp = struct.unpack_from(">BBH", ram, base + 0x1CA)
+        if ((total, active) != (2, 2) or not 352 < hp <= 704
+                or _bar(ram, base + 6, base + 2, origin, 352) != hp - 352):
+            return None
+        pair[panel] = {"name": name, "hp_pixels": hp, "hp_width": 704, "slot": None}
+    return pair
+
+
+def _final_sun(ram):
+    section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+    layout = section, ram[0x17100], ram[0x11250]
+    if (layout not in ((8, 2, 2), (9, 2, 2), (10, 2, 2), (11, 1, 0),
+                       (15, 2, 2), (16, 2, 2), (17, 2, 2))
+            and not _solo_final_pair(ram, section)):
+        return False
+    pose = ram[0x16E85] & 0x7F, ram[0x1712B] & 0x7F
+    if pose in ((0x19, 0x1E), (0x1A, 0x1E), (0x1B, 0x1E), (0x1C, 0x1F)):
+        return True
+    # While changing poses the shadow can lag one frame behind Sun Quan.
+    return (_solo_first_seat(ram) and section in (7, 8)
+            and pose in ((0x19, 0x1F), (0x1A, 0x1F), (0x1B, 0x1F), (0x1C, 0x1E)))
+
+
+def _boss(ram, chapter, *, solo_live=False):
     # The result register lingers after the HUD disappears. Require two flags,
     # an observed stage/layout pair and independent bar geometry.
     allowed_counts = (1, 2) if chapter == 3 or (chapter, ram[0x13AD0]) in ((5, 4), (6, 8)) else (1,)
+    # On the solo Wu ship the count can rise to two on Gan Ning's last
+    # row without a second bar. Require the original one-player layout,
+    # then independently verify Gan Ning's body, shadow and bar below.
+    solo_gan = ((chapter, ram[0x13AD0]) == (4, 10) and ram[0x17100] == 2
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5)
+                and ram[0x1124D] == 1 and not ram[0x11250] and not ram[0x1141A]
+                and _solo_first_seat(ram))
+    # On the left deck the fire can advance before the last hit.
+    # A life bar can linger after a timeout. Never identify that as
+    # an active encounter from the remaining boss bar alone.
+    left_gan = False
+    if ((chapter, ram[0x13AD0]) == (4, 9) and solo_live and _solo_first_seat(ram)
+            and not ram[0x11250] and not ram[0x1141A] and ram[0x13B17] == 100
+            and 1 < ram[0x13B16] <= 100):
+        segment = struct.unpack_from(">H", ram, 0x13DC8)[0]
+        left_gan = segment in (4, 7) and ram[0x17100] == 1
+        if segment in (5, 6, 7, 8) and ram[0x17100] == 2 and ram[0x1124D] == 1:
+            # The crane in the distance has not opened an upper bar.
+            solo_gan = True
+    if solo_gan:
+        allowed_counts = (1, 2)
     if ram[0x11082] != 2 or ram[0x17100] not in allowed_counts:
         return None
     total, active, hp = struct.unpack_from(">BBH", ram, 0x1124C)
     capacity = total * 352
+    # A fresh wave can start before Xiahou Yuan or Cheng Yu has left.
+    # Only their final lower row survived in these single-player rooms.
+    late_wei = (chapter == 5 and total == 2 and active == 1 and 0 < hp <= 352
+                and (ram[0x13AD0], struct.unpack_from(">H", ram, 0x13DC8)[0])
+                in ((8, 10), (4, 13)) and _solo_first_seat(ram)
+                and ram[0x17100] == 1 and not ram[0x11250] and not ram[0x1141A])
     if chapter == 1 and (active, total) == (1, 1):
         name = "夏侯惇"
         # The lower player row moves the boss panel in the 1P + 3P sample.
@@ -687,21 +979,32 @@ def _boss(ram, chapter):
     elif (chapter, ram[0x13AD0]) == (2, 2) and total == 2 and active in (1, 2):
         name = "曹仁"
         origins = (0x90592C if active == 1 else 0x905A2C,)
+    elif ((chapter, ram[0x13AD0]) == (2, 3) and total == 2 and active in (1, 2)
+          and _solo_first_seat(ram) and not ram[0x11250]
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5, 6)
+          and (ram[0x16E21] & 0x7F) in (0x24, 0x25) and (ram[0x17121] & 0x7F) == 0x26):
+        # Upstream Cao Ren replaces a leopard. Wait for both the officer
+        # and his shadow rather than trusting the previous occupant.
+        name = "曹仁"
+        origins = (0x90592C if active == 1 else 0x905A2C,)
     elif ((chapter, ram[0x13AD0]) == (3, 1) and total == 2 and active in (1, 2)
           and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5, 6, 7)
           and (ram[0x16E21] & 0x7F) in (0x2E, 0x2F) and (ram[0x17121] & 0x7F) == 0x30):
         # After the well, match the first enemy's body and shadow graphics groups.
         name = "张郃"
         origins = (0x90592C if active == 1 else 0x905A2C,)
-    elif ((chapter, ram[0x13AD0]) == (4, 9) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 6)
+    elif (chapter == 4 and total == 2 and active in (1, 2)
+          and (left_gan or solo_gan or (ram[0x13AD0], struct.unpack_from(">H", ram, 0x13DC8)[0])
+               in ((9, 5), (9, 6), (10, 3), (10, 4)))
           and (ram[0x16E21] & 0x7F) in (0x32, 0x33, 0x34) and (ram[0x17121] & 0x7F) == 0x34):
         name = "甘宁"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (4, 15) and total == 3 and active in (1, 2, 3)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 6)
+          and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 6)
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (3, 4) and _solo_first_seat(ram)))
           and (ram[0x16E85] & 0x7F) in (0x29, 0x2A, 0x2B) and (ram[0x1712B] & 0x7F) == 0x2B):
-        # At Niu Jin the upper row is painted twice. His body occupies the second slot.
+        # A solo 1P who bypasses the cabin can reach Niu Jin in section
+        # 3 or 4. His body remains in slot two and the top row wraps.
         name = "牛金"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (7, 0) and total == 3 and active in (1, 2, 3)
@@ -715,26 +1018,36 @@ def _boss(ram, chapter):
         name = "吕蒙"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (7, 6) and total == 3 and active in (1, 2, 3)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9, 10)
+          and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9, 10)
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] == 6 and _solo_first_seat(ram)
+                   and not ram[0x11250] and not ram[0x1141A]))
           and (ram[0x16E21] & 0x7F) in (0x36, 0x37) and (ram[0x17121] & 0x7F) == 0x37):
         name = "黄盖"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (7, 3) and total == 4 and active in (1, 2, 3, 4)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9, 12, 13, 14, 15)
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7, 8, 9, 12, 13, 14, 15)
           and (ram[0x16E21] & 0x7F) in (0x19, 0x1A, 0x1B, 0x1C)
           and (ram[0x17121] & 0x7F) in (0x1E, 0x1F)):
         name = "孙权"
         origins = (0x905A2C if active in (2, 4) else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (5, 0) and total == 3 and active in (1, 2, 3)
           and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (0, 1)
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (2, 3)
+                   and active in (1, 2) and _solo_first_seat(ram))
                or (struct.unpack_from(">H", ram, 0x13DC8)[0] == 2 and active == 1
                    and (ram[0x16E21] & 0x7F) == 0x39 and ram[0x13B16] == 59))
           and (ram[0x16E21] & 0x7F) in (0x38, 0x39, 0x3A) and (ram[0x17121] & 0x7F) == 0x3B):
-        # First encounter in Chibi. Do not reuse this layout for the pursuit.
+        # The solo pursuit reuses the body, shadow and three-row bar. The
+        # displayed count varies throughout the fight; it is not a cue.
         name = "徐晃"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (5, 4) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9)
+          and (late_wei or struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9)
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (10, 11, 12)
+                   and _solo_first_seat(ram)
+                   and ((ram[0x17100] == 1 and not ram[0x11250])
+                        or (ram[0x17100] == 2 and not hp and ram[0x11250] == 2
+                            and ram[0x1141A] == 3))))
           and (ram[0x16E21] & 0x7F) in (0x23, 0x24) and (ram[0x17121] & 0x7F) == 0x24):
         name = "程昱"
         origins = (0x905A2C if active == 2 else 0x90592C,)
@@ -749,15 +1062,14 @@ def _boss(ram, chapter):
         name = "许褚"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (5, 8) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9)
+          and (late_wei or struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9)
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 6) and _solo_first_seat(ram)))
           and (ram[0x16E21] & 0x7F) in (0x26, 0x27, 0x28) and (ram[0x17121] & 0x7F) == 0x28):
         name = "夏侯渊"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 0) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (1, 2, 3)
-          and ((ram[0x16E21] & 0x7F), (ram[0x17121] & 0x7F)) in
-          ((0x3E, 0x42), (0x3F, 0x42), (0x40, 0x43), (0x41, 0x43))):
-        # Single boss on the branch that already defeated Meng Huo.
+          and _meng_you_pose(ram, active)):
+        # The combat role distinguishes mounted (42) from dismounted (45).
         name = "孟优"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 1) and total == 3 and active in (1, 2, 3)
@@ -766,7 +1078,20 @@ def _boss(ram, chapter):
         name = "沙摩柯"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 2) and total == 2 and active in (1, 2)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7)
+          and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7)
+               or ((struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 8)
+                    # A slow approach can leave the first 352-pixel strip
+                    # visible in section 9. Require the live countdown as
+                    # well as the same solo body, shadow and bar geometry.
+                    or (struct.unpack_from(">H", ram, 0x13DC8)[0] == 9
+                        and active == 2 and not ram[0x1141A] and ram[0x13B17] == 100
+                        and 1 < ram[0x13B16] <= 100)
+                    # Solo, late in the fight. The same crane, shadow and
+                    # last strip can persist into both following sections.
+                    or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (9, 10)
+                        and active == 1 and not ram[0x1141A])
+                    or (struct.unpack_from(">H", ram, 0x13DC8)[0] == 4 and not ram[0x1141A]))
+                   and not ram[0x11250] and _solo_first_seat(ram)))
           and (ram[0x16E85] & 0x7F) in (0x44, 0x45) and (ram[0x1712B] & 0x7F) == 0x45):
         # The bucket soldier can still occupy the first actor slot.
         name = "左慈"
@@ -786,10 +1111,7 @@ def _boss(ram, chapter):
             return None
         origins = (0x905A2C if active in (2, 4) else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (6, 8) and total == 2 and active in (1, 2)
-          and (struct.unpack_from(">H", ram, 0x13DC8)[0], ram[0x17100], ram[0x11250])
-          in ((8, 2, 2), (9, 2, 2), (10, 2, 2), (11, 1, 0), (15, 2, 2), (16, 2, 2), (17, 2, 2))
-          and (ram[0x16E85] & 0x7F, ram[0x1712B] & 0x7F)
-          in ((0x19, 0x1E), (0x1A, 0x1E), (0x1B, 0x1E), (0x1C, 0x1F))):
+          and _final_sun(ram)):
         # The normal ending puts Sun Quan below Cao Cao. Only the lower
         # panel remains after Cao Cao exits in section 11.
         name = "孙权"
@@ -802,6 +1124,90 @@ def _boss(ram, chapter):
     return {"name": name, "hp_pixels": hp, "hp_width": capacity, "slot": None}
 
 
+# These Huarong poses share their high byte with the shadow. Do not use the
+# whole sprite family as proof of Cao Cao, especially when the woodman exits.
+_HUARONG_CAO_POSES = frozenset((0x21087A, 0x210E4F, 0x211124, 0x2112A2, 0x2112F6))
+
+
+def _observed_boss_panel(ram, chapter, phase):
+    """Extra solo HUD evidence. Do not promote it to an attack target."""
+    if ((chapter, phase) not in ((3, 1), (3, 2), (4, 10), (5, 0), (5, 4))
+            or not _solo_first_seat(ram)):
+        return None
+    section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+    lower = struct.unpack_from(">BBH", ram, 0x1124C)
+    if chapter == 4:
+        # The ship's later waves can begin before Gan Ning is defeated.
+        # Only the visibly measured row is reported. It can lag the fight.
+        _, active, hp = lower
+        width = hp - (active - 1) * 352
+        origin = 0x905A2C if active == 2 else 0x90592C
+        if ((section, active, ram[0x17100]) in ((5, 2, 1), (6, 1, 2))
+                and lower[0] == 2 and 0 < width <= 352 and ram[0x11082] == 2
+                and not ram[0x11250] and not ram[0x1141A]
+                and not struct.unpack_from(">H", ram, 0x1141C)[0]
+                and (ram[0x16E21] & 0x7F) in (0x32, 0x33, 0x34)
+                and (ram[0x17121] & 0x7F) == 0x34
+                and _bar(ram, 0x11088, 0x11084, origin, 352) == width):
+            return dict(name="甘宁", panel="lower", hp_pixels=hp, hp_width=704, slot=None)
+        return None
+    if ram[0x17100] != 1:
+        return None
+    if (chapter, phase) == (3, 1):
+        # The bridge can still show Zhang He on his last row after the
+        # next wave. The retired upper row can retain its layer counters.
+        hp = lower[2]
+        if (section == 8 and lower[:2] == (2, 1) and 0 < hp <= 352
+                and ram[0x11082] == 2 and not ram[0x11250]
+                and not struct.unpack_from(">H", ram, 0x1141C)[0]
+                and (ram[0x16E21] & 0x7F) in (0x2E, 0x2F) and (ram[0x17121] & 0x7F) == 0x30
+                and _bar(ram, 0x11088, 0x11084, 0x90592C, 352) == hp):
+            return dict(name="张郃", panel="lower", hp_pixels=hp, hp_width=704, slot=None)
+        return None
+    if chapter == 3:
+        # Jiangxia. Sima Yi can throw from off screen while a soldier is
+        # still visible. Only the first bar was observed, and it can lag.
+        hp = lower[2]
+        if (section in (2, 3) and lower[:2] == (2, 2) and 352 < hp <= 704
+                and ram[0x11082] == 2 and not ram[0x11250] and not ram[0x1141A]
+                and ram[0x16E21] & 0x7F in (0x21, 0x22) and ram[0x17121] & 0x7F == 0x23
+                and _bar(ram, 0x11088, 0x11084, 0x905A2C, 352) == hp - 352):
+            return dict(name="司马懿", panel="lower", hp_pixels=hp, hp_width=704, slot=None)
+        return None
+    if phase == 0:
+        # After pursuit Xu Huang can regain the third row. Its displayed
+        # value trails the body during hit stop. Never infer real HP here.
+        hp = lower[2]
+        if (section == 2 and lower[:2] == (3, 3) and 704 < hp <= 1056
+                and ram[0x11082] == 2 and not ram[0x11250] and not ram[0x1141A]
+                and (ram[0x16E21] & 0x7F) in (0x38, 0x39, 0x3A)
+                and (ram[0x17121] & 0x7F) == 0x3B
+                and _bar(ram, 0x11088, 0x11084, 0x90592C, 352) == hp - 704):
+            return dict(name="徐晃", panel="lower", hp_pixels=hp, hp_width=1056, slot=None)
+        return None
+    if section == 14:
+        # Cheng Yu can still be alive when the next wave arrives.
+        hp = lower[2]
+        if (lower[:2] == (2, 1) and 0 < hp <= 352 and ram[0x11082] == 2
+                and not ram[0x11250] and not ram[0x1141A]
+                and (ram[0x16E21] & 0x7F) in (0x23, 0x24) and ram[0x17121] & 0x7F == 0x24
+                and _bar(ram, 0x11088, 0x11084, 0x90592C, 352) == hp):
+            return dict(name="程昱", panel="lower", hp_pixels=hp, hp_width=704, slot=None)
+        return None
+    if section not in (15, 16) or lower != (2, 1, 0) or ram[0x11082] or ram[0x11250] != 2:
+        return None
+    # Section 15, row 1 already has an independently tested combat route.
+    total, active, hp = struct.unpack_from(">BBH", ram, 0x1141A)
+    pose = int.from_bytes(ram[0x16E85:0x16E88], "big") & 0x7FFFFF
+    width = hp - (active - 1) * 352
+    origin = 0x90582C if active == 2 else 0x90572C
+    if (total == 3 and (section, active) in ((15, 3), (15, 2), (16, 2), (16, 1))
+            and 0 < width <= 352 and (pose >> 16 in (0x1F, 0x20) or pose in _HUARONG_CAO_POSES)
+            and ram[0x1712B] & 0x7F == 0x21 and _bar(ram, 0x11256, 0x11252, origin, 352) == width):
+        return dict(name="曹操", panel="upper", hp_pixels=hp, hp_width=1056, slot=None)
+    return None
+
+
 def _second_boss(ram, chapter, phase):
     """Recognize upper panels at the well, Huarong, and the normal final battle."""
     section = struct.unpack_from(">H", ram, 0x13DC8)[0]
@@ -809,8 +1215,14 @@ def _second_boss(ram, chapter, phase):
         total, active, hp = struct.unpack_from(">BBH", ram, 0x1141A)
         # The two paths can leave different survivors. The upper panel stays
         # live after the lower one disappears on the rear-gate Wu route.
-        dual = section in (8, 9, 10, 15, 16, 17) and ram[0x17100] == 2 and ram[0x11082] == 2
-        solo = section in (10, 17) and ram[0x17100] == 1 and not ram[0x11082] and active == 1
+        dual = (_solo_final_pair(ram, section)
+                or (section in (8, 9, 10, 15, 16, 17) and ram[0x17100] == 2 and ram[0x11082] == 2))
+        # A solo Wei run can retire Sun Quan earlier. Require his spent
+        # two-row panel as well as the single remaining upper bar.
+        retired = (section in (8, 9) and _solo_first_seat(ram)
+                   and struct.unpack_from(">BBH", ram, 0x1124C) == (2, 1, 0))
+        solo = ((section in (10, 17) or retired) and ram[0x17100] == 1
+                and not ram[0x11082] and active == 1)
         if (not (dual or solo) or ram[0x11250] != 2
                 or total != 2 or active not in (1, 2)
                 or (ram[0x16EE9] & 0x7F) not in (0x1F, 0x20, 0x21)
@@ -822,11 +1234,18 @@ def _second_boss(ram, chapter, phase):
         return {"name": "曹操", "hp_pixels": hp, "hp_width": 704, "slot": None}
     if (chapter, phase) == (5, 4):
         total, active, hp = struct.unpack_from(">BBH", ram, 0x1141A)
-        # Cao Cao takes the second slot while the first bar is empty or retired.
-        if (section not in (9, 10, 11, 12) or ram[0x11250] != 2
+        # The next reinforcement wave can arrive with Cao Cao still on his
+        # last row. Require the retired two-row bar of Cheng Yu as well.
+        last_wave = (section == 15 and active == 1 and 0 < hp <= 352
+                     and struct.unpack_from(">BBH", ram, 0x1124C) == (2, 1, 0))
+        late = ((section in (13, 14) or last_wave) and _solo_first_seat(ram) and not ram[0x11082]
+                and ram[0x17100] == 1)
+        pose = int.from_bytes(ram[0x16E85:0x16E88], "big") & 0x7FFFFF
+        if ((section not in (9, 10, 11, 12) and not late) or ram[0x11250] != 2
                 or ram[0x17100] != (2 if ram[0x11082] == 2 else 1)
                 or total != 3 or active not in (1, 2, 3)
-                or (ram[0x16E85] & 0x7F) not in (0x1F, 0x20)
+                or (pose >> 16 not in (0x1F, 0x20)
+                    and not (pose in _HUARONG_CAO_POSES and _solo_first_seat(ram)))
                 or (ram[0x1712B] & 0x7F) != 0x21):
             return None
         origin = 0x90582C if active == 2 else 0x90572C
@@ -904,6 +1323,7 @@ def _fan_chests(ram, rows, lanes, queue, cx, cy):
         if (shape, w, h) == (0x77A066, 64, 29) and y + cy + 20 == depth:
             source = {(0x17C6C, 150, 178): "first", (0x17C6C, 390, 186): "upper_right",
                       (0x17CC6, 104, 231): "lower_left", (0x17C6C, 143, 205): "third",
+                      (0x17CC6, 390, 186): "upper_right", (0x17CE4, 104, 231): "lower_left",
                       (0x17C6C, 257, 201): "center"}.get((pos, wx, depth))
             if not source:
                 continue
@@ -976,8 +1396,21 @@ def cave_flashes(samples):
 
 def _chests(ram, rows, lanes, queue, cx, cy, room):
     """Closed chests. In the well, separate fixed and drifting chests."""
-    if room == (7, 8) and struct.unpack_from(">H", ram, 0x13DC8)[0] == 5:
-        return _fan_chests(ram, rows, lanes, queue, cx, cy)
+    if room == (2, 7) and _solo_first_seat(ram):
+        # Upper Baihe bandit room. A hit can move the lid a pixel before
+        # it opens. The open lid (0x77A0DE) is not a second target.
+        pos = 0x17C76
+        i = queue.get(ram[pos:pos+10])
+        if i is not None and lanes.get(pos) == 204:
+            x, _, w, h, pal, _, shape = rows[i]
+            wx = x + cx + w//2
+            if (w, h, pal, shape) == (64, 29, 8, 0x77A066) and 438 <= wx <= 439:
+                return [dict(_marker(i, wx, 204, cx, cy), style="iron", source="baihe_bow")]
+        return []
+    if room == (7, 8):
+        wave = struct.unpack_from(">H", ram, 0x13DC8)[0]
+        if wave == 5 or (wave == 4 and _solo_first_seat(ram)):
+            return _fan_chests(ram, rows, lanes, queue, cx, cy)
     layout = CHEST_LAYOUTS.get(room)
     if not layout:
         return []
@@ -997,9 +1430,15 @@ def _chests(ram, rows, lanes, queue, cx, cy, room):
         floating = origin is not None and 120 < depth < 256
         if room == (3, 5) and (not origin or (not floating and origin != "gate")):
             continue
-        if not floating and layout.get((wx, depth)) != kind:
+        # In solo Changban a kick can push the still-closed spear chest
+        # past x=720. Only follow its original queue slot and depth.
+        displaced = (room == (3, 6) and pos == 0x17C62 and kind == "wood"
+                     and depth == 220 and 720 < wx <= 800 and _solo_first_seat(ram))
+        if not floating and not displaced and layout.get((wx, depth)) != kind:
             continue
         entry = dict(_marker(idx, wx, depth, cx, cy), style=kind)
+        if displaced:
+            entry["source"] = "refuge_spear"
         if room == (3, 5):
             entry.update(floating=floating, source=origin)
         result.append(entry)
@@ -1114,7 +1553,7 @@ def _wu_ship(ram, rows, queue, lanes, phase, section, cx, cy):
     """Wu numbers the covered lamp first. Only lamps 2–5 have these active bits."""
     if (phase, section) == (3, 2):
         return _deck(ram, rows, queue, lanes, cx, cy)
-    if phase != 5 or section not in (2, 3):
+    if phase != 5 or not (section in (2, 3) or (section in (1, 4) and _solo_first_seat(ram))):
         return None
     bits = {}
     for index in range(4):
@@ -1127,7 +1566,11 @@ def _wu_ship(ram, rows, queue, lanes, phase, section, cx, cy):
     seen, blast = {}, False
     numbers = {31: 1, 255: 2, 511: 3, 767: 4, 1023: 5, 1279: 6}
     for pos, depth in lanes.items():
-        if not (0x17C58 <= pos < 0x17CB2 or 0x17560 <= pos < 0x175C4):
+        # The solo blast uses another descriptor. Keep the same world
+        # coordinates, depth and sprite checks. This slot is not a lamp.
+        solo_blast = ((pos == 0x1761E and section == 3) or
+                      (pos == 0x175D8 and section == 4 and _solo_first_seat(ram)))
+        if not (0x17C58 <= pos < 0x17CB2 or 0x17560 <= pos < 0x175C4 or solo_blast):
             continue
         idx = queue.get(ram[pos:pos+10])
         if idx is None:
@@ -1137,6 +1580,8 @@ def _wu_ship(ram, rows, queue, lanes, phase, section, cx, cy):
             continue
         if (x+cx, y+cy, w, h, shape, depth) == (1335, 110, 192, 50, 0x79E39E, -20000):
             blast = True
+        if solo_blast:
+            continue
         number = numbers.get(x+cx)
         if (not number or (y+cy, w, h, depth) != (56, 128, 86, 142)
                 or shape not in (0x79BB53, 0x79BE07, 0x79C0BB, 0x79C36F)):
@@ -1260,7 +1705,20 @@ def _timer_hint(ram, players, transition):
     ticks, limit = ram[0x13B16:0x13B18]
     # Oil River uses a 50-unit counter, distinct from the bridge and tomb.
     raft = limit == 51 and ram[0x13AD0:0x13AD2] == b"\x04\x06"
-    if transition or (limit not in (31, 100) and not raft) or ticks > limit:
+    # Snakes and bears share a countdown. The cave hides TIME until 10.
+    # The same limit can linger on either side of the entrance and exit.
+    cave = limit == 71 and ram[0x13AD0:0x13AD2] == b"\x06\x05"
+    # The Wu ship's tiger room also starts at 50. The same bytes can
+    # survive leaving through the upper-left opening, back to phase 5.
+    hold = False
+    if limit == 51 and ram[0x13AD0:0x13AD2] == b"\x12\x04":
+        section = struct.unpack_from(">H", ram, 0x13DC8)[0]
+        # Single-player Zhuge Liang sees both waves in section 2.
+        # The clock shortens abruptly once the last lids are broken.
+        solo = set(players) == {1} and _solo_first_seat(ram)
+        early = section == 2 and ram[0x13DD4:0x13DD7] in (bytes((2, 0, 5)), bytes((2, 0, 14)))
+        hold = section in (3, 4) or (solo and (section == 5 or early))
+    if transition or (limit not in (31, 100) and not (raft or cave or hold)) or ticks > limit:
         return None
     if not any(p["position_valid"] for p in players.values()):
         return None
@@ -1352,6 +1810,13 @@ def _overlapping_weapons(ram, rows, players, queue, lanes, cy):
 def xinye_exit(rows, camera, chapter, phase, section):
     """Recognise the blinking up marker in the street, not the HURRY UP text."""
     if not camera or (chapter, phase) != (2, 0) or section not in (1, 0xFFFF):
+        return None
+    return xinye_up_arrow(rows, camera)
+
+
+def xinye_up_arrow(rows, camera):
+    """Only accept the street marker at its known map position."""
+    if not camera or type(camera.get("x")) is not int or type(camera.get("y")) is not int:
         return None
     for x, y, w, h, pal, flip, shape in rows:
         if ((w, h, pal, flip, shape) == (48, 49, 7, 2, 0x56819A)
@@ -1446,21 +1911,35 @@ def _scene(ram, rows, players, queue, labels):
         player["pose_hint"] = pose
 
     phase, chapter = ram[0x13AD0:0x13AD2]
-    boss = _boss(ram, chapter)
+    live_crew = (chapter == 4 and phase == 9 and len(players) == 1 and 1 in players
+                 and bool(players[1].get("hp_pixels")) and players[1].get("position_valid") is True
+                 and not suspended)
+    boss = _boss(ram, chapter, solo_live=live_crew)
     second = _second_boss(ram, chapter, phase)
+    observed = (_observed_boss_panel(ram, chapter, phase)
+                if (chapter, phase) in ((3, 1), (3, 2), (4, 10), (5, 0), (5, 4)) and not boss and not second
+                and not suspended and set(players) == {1} else None)
     enemies, drops = [], []
     boss_shapes = {1: (0x28, 0x29), 2: (0x24, 0x25, 0x26), 3: (0x2E, 0x2F),
-                   4: (0x32, 0x33, 0x34) if phase == 9 else (),
-                   6: {0: (0x3E, 0x3F, 0x40, 0x41), 1: (0x43, 0x44)}.get(phase, ()),
+                   4: (0x32, 0x33, 0x34) if phase in (9, 10) else (),
+                   6: {0: (0x3E, 0x3F, 0x40, 0x41, 0x42), 1: (0x43, 0x44)}.get(phase, ()),
                    7: {0: (0x34, 0x35), 3: (0x19, 0x1A, 0x1B, 0x1C), 5: (0x37, 0x38),
                        6: (0x36, 0x37)}.get(phase, ()),
                    5: {0: (0x38, 0x39, 0x3A), 4: (0x23, 0x24), 5: (0x30, 0x31),
                        7: (0x2B, 0x2C, 0x2D), 8: (0x26, 0x27, 0x28)}.get(phase, ())}.get(chapter, ())
-    # A six-soldier wave is possible in Xinye and Changban. Keep
-    # cropped attack sprites separate: they are cues, never aim points.
+    # Xinye, Changban and the mountain village can keep a live sixth
+    # soldier after the first five vanish. Cropped attacks remain cues only.
     edge_attacks = []
-    for n in range(6 if chapter in (2, 3) else 5):
+    # On the upper deck one more soldier can charge from behind after
+    # the first five disappear. The lower path and a stale seventh slot
+    # have no such evidence. Use ground depth, not the sprite's top.
+    upper_deck = ((chapter, phase) == (4, 12) and struct.unpack_from(">H", ram, 0x13DC8)[0] == 2
+                  and set(players) == {1} and _solo_first_seat(ram)
+                  and players[1].get("position_valid") and players[1]["lane_y"] + cy < 192)
+    for n in range(6 if upper_deck or chapter in (2, 3, 6) else 5):
         pos = 0x16E1C + 100*n
+        if upper_deck and n == 5 and (enemies or lanes.get(pos) is None or lanes[pos] >= 192):
+            break
         actor = locate(pos)
         if not actor and not suspended:
             idx = queue.get(ram[pos:pos + 10])
@@ -1489,8 +1968,16 @@ def _scene(ram, rows, players, queue, labels):
                 matched = boss
             elif n == 2 and group in (0x1F, 0x20, 0x21):
                 matched = second
-        if n == 1 and (chapter, phase) == (5, 4) and group in (0x1F, 0x20):
+        if (n == 1 and (chapter, phase) == (5, 4)
+                and (group in (0x1F, 0x20) or actor["shape"] in _HUARONG_CAO_POSES)):
             matched = second
+        # Link only the independent HUD hint. Changing matched would affect
+        # is_boss, enemy selection and the existing controller's inputs.
+        if (observed and chapter == 5 and actor["palette"] in (9, 10, 12 + n)
+                and ((n == 0 and observed["panel"] == "lower" and group in boss_shapes)
+                     or (n == 1 and observed["panel"] == "upper"
+                         and (group in (0x1F, 0x20) or actor["shape"] in _HUARONG_CAO_POSES)))):
+            observed["slot"] = n + 1
         if chapter == 3 and n == 1 and group in (0x3E, 0x3F, 0x40, 0x41) and (ram[0x1712B] & 0x7F) in (0x42, 0x43):
             matched = second
         early_zhang = (chapter == 3 and phase == 1 and n == 0 and actor["palette"] == 9
@@ -1502,6 +1989,15 @@ def _scene(ram, rows, players, queue, labels):
                         and actor["shape"] == 0x2EE80B and actor["xywh"][2:] == [144, 58]):
                     matched["pose_hint"] = "down"
             enemies.append(dict(actor, slot=n + 1, is_boss=matched is not None))
+    if observed and (chapter, phase) in ((3, 1), (4, 10)):
+        # Both extensions require a visible matching body, never just a
+        # retained shadow. Keep the existing combat classification intact.
+        body = int.from_bytes(ram[0x16E21:0x16E24], "big") & 0x7FFFFF
+        shadow = int.from_bytes(ram[0x17121:0x17124], "big") & 0x7FFFFF
+        if body != shadow and any(e["slot"] == 1 and e["shape"] == body for e in enemies):
+            observed["slot"] = 1
+        else:
+            observed = None
     # The C arena reuses four early armor descriptors for the victory drops.
     # A water bottle can be fully visible in the queue without a separate shadow.
     arena = ram[0x13AD0:0x13AD4] == b"\x00\x08\x00\xff"
@@ -1598,7 +2094,10 @@ def _scene(ram, rows, players, queue, labels):
             "exit_hint": xinye_exit(rows, camera, chapter, phase, section) if not pause else None,
             "overlapping_weapons": (_overlapping_weapons(ram, rows, players, queue, lanes, cy)
                                     if (chapter, phase, section) == (8, 0, 0) else []),
-            "boss": boss, "second_boss": second}
+            "boss": boss, "second_boss": second,
+            "observed_final_pair": (_early_final_pair(ram) if (chapter, phase, section) == (6, 8, 6)
+                                    and not pause and set(players) == {1} and not boss and not second else None),
+            "observed_boss_panel": observed if not transition and not prompt else None}
 
 
 def _buffer(data, size, description):

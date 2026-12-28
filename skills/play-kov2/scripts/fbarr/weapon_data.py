@@ -69,6 +69,8 @@ def blocked(hero, key):
         return MOVES[:3]  # N 一般任务，血赵云。不同武将另测。
     if hero == 5 and key in (0x61, 0x62):  # 巫羽在魏线，赤峰剑在吴线
         return ()
+    if hero == 14 and key == 0x62:  # 智孔明只验证了赤峰剑，巫羽仍待核对
+        return ()
     if hero in (3, 12) and key == 0x45:  # 续关进入黄忠或猛黄忠，正门取得毒龙铁胎弓
         return ("236",) if hero == 12 else ()
     if hero in (4, 13) and key == 0x4B:  # 吴线正门，持玄铁鸳鸯简。236 先跳

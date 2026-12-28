@@ -37,6 +37,12 @@ class Puzzle(unittest.TestCase):
         self.assertEqual(self.boxes((5, 8)), [])
         struct.pack_into(">H", self.ram, 0x13DC8, 4)
         self.assertFalse(self.boxes())
+        # 1P alone encounters the same formation with section 4. A second
+        # seat at that section is still before the puzzle.
+        self.ram[0x13DDA] = 1
+        self.assertEqual(self.boxes(), boxes)
+        self.ram[0x13DDA + 0x406] = 1
+        self.assertFalse(self.boxes())
 
     def test_no_targets_while_descending_or_when_open(self):
         self.add(0x17C6C, 47, 118, 64, 29, 0x77A066, 205)

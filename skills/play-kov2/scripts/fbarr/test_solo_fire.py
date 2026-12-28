@@ -26,6 +26,17 @@ class FireTests(unittest.TestCase):
         self.s["fire_sites"] = [dict(point=point, world_x=x, world_y=y, burning=False, position_valid=True)
                                 for (x, y), point in solo_fire.FIRE_POINTS.items()]
 
+    def test_only_protect_active_fire_window(self):
+        self.assertFalse(self.fire.waiting(10, self.s))
+        self.fire.powder.all_lit = 100
+        self.assertTrue(self.fire.waiting(100, self.s))
+        self.assertTrue(self.fire.waiting(879, self.s))
+        self.assertFalse(self.fire.waiting(880, self.s))
+        self.assertFalse(self.fire.waiting(108, dict(self.s, chapter=2)))
+        self.assertFalse(self.fire.waiting(108, dict(self.s, prompt="surrender")))
+        self.fire.done = True
+        self.assertFalse(self.fire.waiting(110, self.s))
+
     def poll(self, f=10, **kwargs):
         return self.fire.decide(f, self.s, self.c, self.m, **kwargs)
 
@@ -95,9 +106,19 @@ class FireTests(unittest.TestCase):
         self.assertEqual(self.poll(17)[0], D)
         self.assertEqual(self.poll(18)[0], 0)
 
+    def test_inner_rider_can_leave_during_the_last_throw(self):
+        self.aim_last()
+        self.m[28].update(world_x=261, world_y=232)
+        self.assertEqual(self.poll()[0], 0)
+        self.m[28].update(world_x=264, world_y=230)
+        self.assertEqual(self.poll(11)[0], 0)
+        self.assertLess(self.fire.released, 0)
+        self.m[28].update(world_x=263)
+        self.assertEqual(self.poll(12)[0], D)
+
     def test_last_throw_still_accepts_slow_steps_turns_and_the_inner_field(self):
         self.aim_last()
-        for x0, x1 in ((323, 324), (327, 324), (285, 288), (267, 270)):
+        for x0, x1 in ((323, 324), (327, 324), (234, 236), (207, 210)):
             with self.subTest(previous=x0, current=x1):
                 self.fire = solo_fire.Fire()
                 self.m[28].update(world_x=x0, world_y=169)
@@ -121,6 +142,49 @@ class FireTests(unittest.TestCase):
     def test_early_throw_does_not_depend_on_rider_motion(self):
         self.m[28].update(world_x=322)
         self.assertEqual(self.poll()[0], D)
+
+    def test_hidden_guan_uses_the_throw_window_only_on_the_ground(self):
+        self.p.update(character_id=9)
+        self.c[36].update(role=11, form=11, hp=88)
+        self.s.update(section_signal=1, fire_sites=[])
+        self.m[28].update(mode=1, world_x=1963, world_y=200)
+        self.m[36].update(world_x=1782, world_y=170)
+        self.assertEqual(self.poll(10)[0], 0)
+        self.m[28].update(mode=3, attack_group=6, vertical_offset=-6)
+        self.m[36].update(world_y=200)
+        self.poll(11)
+        self.assertIsNone(self.fire.charge)
+        self.m[28].update(vertical_offset=0)
+        self.assertEqual(self.poll(12)[0], RIGHT)
+        self.assertEqual(self.fire.charge, (12, RIGHT))
+        self.m[28].update(attack_group=1, vertical_offset=-6)
+        self.poll(13)
+        self.assertIsNone(self.fire.charge)
+
+    def test_expert_jin_starts_during_the_grounded_entrance_throw(self):
+        self.p.update(character_id=13, hp_pixels=80)
+        self.c[36].update(role=15, form=15, hp=80)
+        self.s.update(section_signal=1, fire_sites=[])
+        self.m[36].update(world_x=1833, world_y=195)
+        for case in ("normal", "expert", "air", "guard", "hidden", "spin", "off_lane"):
+            with self.subTest(case=case):
+                fire = solo_fire.Fire()
+                expert = case != "normal"
+                self.m[28].update(mode=1, world_x=1963, world_y=200, vertical_offset=0)
+                fire.decide(10, self.s, self.c, self.m, expert=expert)
+                self.m[28].update(mode=3, attack_group=1 if case == "spin" else 6,
+                                  vertical_offset=-6 if case == "air" else 0,
+                                  world_y=201 if case == "off_lane" else 200)
+                state = dict(self.s, enemies=[]) if case == "hidden" else self.s
+                step = fire.decide(11, state, self.c, self.m, expert=expert, guarded=case == "guard")
+                if case != "expert":
+                    self.assertIsNone(fire.charge)
+                    continue
+                self.assertEqual(step[0], RIGHT)
+                self.assertEqual(fire.charge, (11, RIGHT))
+                self.m[28].update(attack_group=1, vertical_offset=-6)
+                self.assertIsNone(fire.decide(12, self.s, self.c, self.m, expert=True))
+                self.assertIsNone(fire.charge)
 
     def test_live_opening_guard_and_visible_bottle(self):
         self.s.update(section_signal=1, fire_sites=[])
@@ -167,6 +231,24 @@ class FireTests(unittest.TestCase):
             self.poll(f)
         self.assertIsNone(self.poll(273))
         self.assertFalse(self.fire.picked_water)
+
+    def test_guan_yu_spaces_out_the_expert_runup_without_charging_the_throw(self):
+        self.s.update(section_signal=1, fire_sites=[])
+        self.p["character_id"] = 0
+        self.c[36].update(role=0, form=0)
+        self.m[28].update(world_x=252, world_y=203, mode=1)
+        self.m[36].update(world_x=91, world_y=160)
+        for expert, key in ((False, RIGHT), (True, 0)):
+            policy = solo_fire.Fire()
+            self.assertEqual(policy.decide(1, self.s, self.c, self.m, expert=expert)[0], key)
+            self.assertIsNone(policy.charge)
+        self.m[28].update(mode=3, attack_group=6)
+        self.m[36]["world_y"] = 203
+        self.assertEqual(policy.decide(2, self.s, self.c, self.m, expert=True)[0], 0)
+        self.assertIsNone(policy.charge)
+        self.m[28].update(mode=2, attack_group=0)
+        self.assertEqual(policy.decide(3, self.s, self.c, self.m, expert=True)[0], RIGHT)
+        self.assertEqual(policy.charge, (3, RIGHT))
 
     def test_short_stock_only_spent_once_on_nearby_staggered_rider(self):
         self.p["item_candidates"][0]["count"] = self.p["hud_item_count"] = 1

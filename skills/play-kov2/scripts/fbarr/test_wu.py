@@ -49,6 +49,39 @@ class Room(unittest.TestCase):
         self.ram[0x15532] = 1
         self.assertIsNone(self.decode())
 
+    def test_solo_lamps_after_the_fire_advances(self):
+        self.add(0x17C76, [63, 40, 128, 86, 19, 0, 0x79C36F])
+        self.ram[0x13DDA] = 4
+        self.assertEqual(self.decode(section=4)["hit"], [3, 5])
+        self.assertIsNone(self.decode(section=5))
+        self.ram[0x13DDA + 0x406] = 2
+        self.assertIsNone(self.decode(section=4))
+
+    def test_late_blast_requires_its_own_depth_and_room(self):
+        self.add(0x175D8, [375, 94, 192, 50, 19, 0, 0x79E39E], -20000)
+        self.ram[0x13DDA] = 4
+        self.assertTrue(self.decode(section=4)["blast"])
+        self.assertIsNone(self.decode(section=3))
+        self.assertIsNone(self.decode(phase=18, section=4))
+        self.assertIsNone(self.decode(section=4, camera=959))
+        self.lanes[0x175D8] = 142
+        self.assertIsNone(self.decode(section=4))
+
+    def test_solo_blast_is_anchored_after_the_final_wave(self):
+        self.add(0x1761E, [309, 85, 192, 50, 19, 0, 0x79E39E], -20000)
+
+        def check(phase=5, section=3, cx=1026):
+            return st._wu_ship(bytes(self.ram), self.rows, self.queue, self.lanes, phase, section, cx, 25)
+
+        self.assertEqual(check(), dict(area="cabin", hit=[3, 5], visible=[], blast=True))
+        self.assertIsNone(check(phase=18))
+        self.assertIsNone(check(section=2))
+        self.assertIsNone(check(cx=1027))
+        self.lanes[0x1761E] = 142
+        self.assertIsNone(check())
+        self.rows[0] = [253, 31, 128, 86, 19, 0, 0x79BE07]
+        self.assertIsNone(check())
+
     def test_covered_lamp_counts_first(self):
         self.add(0x17560, [31, 40, 128, 86, 19, 0, 0x79BB53])
         self.add(0x17C58, [255, 40, 128, 86, 19, 0, 0x79C0BB])

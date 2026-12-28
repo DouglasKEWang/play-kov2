@@ -1,22 +1,25 @@
-"""大陆 204 一至四席实时短战。默认只检查环境。"""
+"""大陆 204 一至四席实时短战或单人剧情。默认只检查环境。"""
 import argparse
 from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
 if __package__:
     from . import challenge, live, play, selection_check, update
-    from .fbarr import defense, duo, kov2_state, live_chain, live_solo, live_squad, live_view, pgm, reactions, selection
+    from .fbarr.solo_finish import Finale, Journey
+    from .fbarr import defense, duo, kov2_state, live_chain, live_solo, live_squad, live_view, pgm, reactions, selection, solo_mount
 else:
+    from fbarr.solo_finish import Finale, Journey
     import challenge
     import live
     import play
     import selection_check
     import update
-    from fbarr import defense, duo, kov2_state, live_chain, live_solo, live_squad, live_view, pgm, reactions, selection
+    from fbarr import defense, duo, kov2_state, live_chain, live_solo, live_squad, live_view, pgm, reactions, selection, solo_mount
 
 
 # HUD ids, combat roles and the physical arrangement are three different orders.
@@ -117,10 +120,12 @@ class Closed(Exception):
 
 
 class Screen:
-    """Send the ordinary cold menu presses through the same live AV queue."""
+    """One opening for both the window and the no-presentation audit."""
 
-    def __init__(self, game, view):
+    def __init__(self, game, view, *, mission=False):
         self.g, self.view = game, view
+        self.credits = self.last_key = 0
+        self.buttons = sha256() if mission else None
         self.region, self.fps = game.region, game.fps
         self.ram, self.combat, self.screen = game.ram, game.combat, game.screen
         self.diagnostics = game.diagnostics  # multi-player cabinet setting, before joining
@@ -129,13 +134,34 @@ class Screen:
     def frame(self):
         return self.g.frame
 
+    def _record(self, keys, duration):
+        # Compare independent starts, including their selection inputs. The
+        # digest is output only. No recorded buttons can enter the controller.
+        if self.buttons is not None:
+            key = pgm.keymask(keys[0]) if keys else 0
+            self.buttons.update(key.to_bytes(2, "little") * duration)
+
     def tick(self, keys, label):
+        if self.view is None:
+            self.g.step(1, *keys)
+            self._record(keys, 1)
+            return
         if not self.view.pump(label):
             raise Closed
         picture, pcm = self.g.step_av(*keys)
+        self._record(keys, 1)
         self.view.present(picture, pcm, label)
 
     def step(self, duration, *keys):
+        key = pgm.keymask(keys[0]) if keys else 0
+        if duration and key & pgm.COIN and not self.last_key & pgm.COIN:
+            self.credits += 1
+        if duration:
+            self.last_key = key
+        if self.view is None:
+            result = self.g.step(duration, *keys)
+            self._record(keys, duration)
+            return result
         for _ in range(duration):
             self.tick(keys, "投币与选人" if self.frame < 4100 else "进入战斗")
 
@@ -161,20 +187,61 @@ class Results:
             if type(score) is int:
                 rec["score"] = max(score, rec["score"])
             lives, hp = p.get("lives_with_current"), actor.get("hp")
-            if (state.get("transition") or type(hp) is not int
-                    or actor.get("role") != reactions.PLAYER_ROLES[hud] or actor.get("form") != actor["role"]):
+            # A verified recruit borrows this player's health. Preserve the
+            # comparison across that change, never across a transient slot.
+            original = actor.get("form") == reactions.PLAYER_ROLES[hud]
+            playing = original and actor.get("role") == actor.get("form")
+            previous, prior_identity = self.last.get(i, (None, None))
+            identity = None
+            valid = playing
+            if not playing and original and len(self.expected) == 1:
+                role = solo_mount.recruit_in_slot(state, actor)
+                if role is not None:
+                    identity = (role, lives, state.get("chapter_signal"), state.get("phase_byte"))
+                    # The finishing blow can leave the recruit in the seat at zero HP.
+                    # Require the same observed recruit and life on consecutive samples.
+                    valid = hp != 0 or (type(lives) is int and lives > 0 and identity == prior_identity)
+            if state.get("transition") or type(hp) is not int or hp < 0 or not valid:
                 self.last.pop(i, None)
                 continue
             if type(lives) is int and lives > 0:
                 rec.setdefault("starting_lives", lives)
                 rec["lives"] = lives
-            previous = self.last.get(i)
             if previous and hp < previous:
                 rec["hp_lost"] += previous - hp
                 rec["hp_drops"] += 1
-            self.last[i] = hp
+                if not playing:
+                    rec["ally_hp_lost"] = rec.get("ally_hp_lost", 0) + previous - hp
+                    rec["ally_hp_drops"] = rec.get("ally_hp_drops", 0) + 1
+            self.last[i] = hp, identity
         for hit in state.get("hit_labels", ()):
             self.peak = max(self.peak, hit["value"])
+
+
+class StalledAttack:
+    """Stop a solo trial only when both combat and its running clock have frozen."""
+
+    def __init__(self):
+        self.first = self.last = self.scene = None
+
+    def observe(self, frame, s, combat, motion):
+        if (s.get("timer_hint") not in range(1, 100) or not s.get("chapter_signal")
+                or set(s.get("players") or {}) != {1}
+                or s.get("prompt") or s.get("pause_combat") or s.get("transition")
+                or s.get("position_suspended") or s.get("horse_race")
+                or not combat.get(36, {}).get("hp") or motion.get(36, {}).get("mode") not in (3, 6)):
+            self.first = self.last = self.scene = None
+            return False
+        # The host frame counter can keep advancing after a midair hit has
+        # stopped the game. No extra screen capture or emulator call is needed.
+        player = s["players"][1]
+        scene = (s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal"),
+                 s["timer_hint"], player.get("lives_with_current"), player.get("score"),
+                 player.get("gauge_full"), combat, motion)
+        if self.last != frame - 1 or self.scene != scene:
+            self.first = frame
+        self.last, self.scene = frame, scene
+        return frame - self.first >= 900
 
 
 def drive(g, view, session, limit):
@@ -182,16 +249,27 @@ def drive(g, view, session, limit):
     team, boss = stats["team"], stats["boss"]
     n = len(team)
     solo = stats.get("mission", False)
-    policy = (live_solo.Pilot(stats["goal"]) if solo
+    policy = (live_solo.Pilot(stats["goal"], mode=stats.get("mode", "N")) if solo
               else live_squad.Squad(stats["goal"], challenge=bool(boss)))
-    screen = Screen(g, view)
+    screen = Screen(g, view, mission=solo)
     result = Results(team)
+    ending = Finale() if solo else None
+    stalled = StalledAttack() if solo else None
+    if solo:
+        portrait = PORTRAITS[team[0]][2]
+        journey = Journey(portrait, reactions.PLAYER_ROLES[portrait])
     try:
         # enter() keeps its historical convention: boss selects C, while
         # mode only selects the N/R story page when no boss is specified.
         mode = stats.get("mode", "N")
         enter(screen, team, boss, mode="N" if boss and mode == "C" else mode)
         opening = g.combat()
+        if solo:
+            state = kov2_state.read_ram(g.ram())
+            lives = (state["players"].get(1) or {}).get("lives_with_current")
+            if screen.credits != 1 or lives != 2:
+                raise RuntimeError("一币两命开局未确认，停止本局")
+            stats.update(credits=screen.credits, starting_lives=lives)
         # On three and four seats the game chooses the other boss. Preserve
         # both observed identities, never infer the partner from the menu.
         roster = {slot: opening[slot]["role"] for slot in range(28, 36)
@@ -204,12 +282,21 @@ def drive(g, view, session, limit):
         clear = missing = 0
         for _ in range(limit):
             f = g.frame
-            s = kov2_state.read_ram(g.ram(), sprites=True)
+            ram = g.ram()
+            s = kov2_state.read_ram(ram, sprites=True)
             combat, motion = g.combat(), g.party_motion()
             if g.frame != f:
                 raise RuntimeError("观察时帧号漂移")
             result.observe(s, combat)
             if solo:
+                journey.observe(f, s, combat)
+                evidence = ending.observe(f, s, combat)
+                if evidence is not None:
+                    stats["completion"] = evidence
+                    return "第六章首领归零，已到通关结算"
+                if ending.at is None and stalled.observe(f, s, combat, motion):
+                    stats["stalled_attack"] = dict(first=stalled.first, last=f, timer=s["timer_hint"])
+                    return "出招中战况和倒计时连续 15 秒未变，停止本局"
                 keys = policy.decide(f, s, combat, motion)
                 missing = missing + 1 if not s.get("players") and not s.get("horse_race") else 0
                 if s.get("chapter"):
@@ -231,6 +318,10 @@ def drive(g, view, session, limit):
                            defense=policy.guard.reasons, hp=challenge._hp(combat, n),
                            opponents={j-27: (actor["role"], actor["hp"]) for j, actor in combat.items()
                                       if j < 36 and actor.get("hp")})
+                if solo:
+                    panel = kov2_state.observe_late_mount(ram, s, combat, motion)
+                    if panel:
+                        row["observed_boss_panel"] = panel
                 print(json.dumps(row, ensure_ascii=False), file=out)
             # A charging boss can disappear from the sprite list for more
             # than 90 frames. Count it only for battle lifetime, never aiming.
@@ -246,10 +337,31 @@ def drive(g, view, session, limit):
     except Closed:
         return "窗口关闭"
     finally:
+        if solo:
+            stats["route"] = journey.report()
+            stats["buttons_sha256"] = screen.buttons.hexdigest()
+        if solo and getattr(policy, "counsel", None):
+            stats["situational_choices"] = policy.counsel.uses
+            if getattr(policy.counsel, "cast_choices", None):
+                stats["special_choices"] = dict(policy.counsel.cast_choices)
         if getattr(policy, "tactics", None):
             stats["tactics"] = policy.tactics.report()
         stats.update(end=g.frame, hp_after=challenge._hp(g.combat(), n),
                      players=result.seats, peak_hit=result.peak)
+
+
+def compare_mission(stats, book):
+    """Compare only after play. Never feed published scores back to the pilot."""
+    matching = [r for r in book.get("runs", ())
+                if r.get("mode") == stats.get("mode") and r.get("name") == stats["team"][0]]
+    if len(matching) != 1:
+        return
+    record = matching[0]
+    finished = bool(stats.get("completion"))
+    return dict(finished=finished,
+                same_inputs=stats.get("buttons_sha256") == record["audit"]["buttons_sha256"],
+                same_route=stats.get("route") == record["route"],
+                same_result=finished and stats["completion"] == record["completion"])
 
 
 def main(argv=None):
@@ -261,9 +373,10 @@ def main(argv=None):
     p.add_argument("--boss", choices=tuple(challenge.ROLES), help="指定 C 模式首领，省略即 N 模式首战")
     p.add_argument("--mode", choices=("N", "R"), default="N", help="N 一般任务、R 专家排名")
     p.add_argument("--mission", action="store_true", help="仅限单人，从选人连续尝试剧情，不续关")
+    p.add_argument("--headless", action="store_true", help="仅限单人剧情，省略窗口和声音，逐帧实测")
     p.add_argument("--seats", help="逗号分隔托管席，其他席松手")
     p.add_argument("--goal", choices=live_chain.GOALS, default="auto")
-    p.add_argument("--frames", type=int, help="战斗帧数，另计选人时间。短战默认 1200，单人剧情默认 180000")
+    p.add_argument("--frames", type=int, help="战斗帧数，另计选人时间。短战默认 1200，单人剧情默认 240000")
     p.add_argument("--roms", type=Path)
     p.add_argument("--exe", type=Path)
     p.add_argument("--mute", action="store_true")
@@ -271,11 +384,13 @@ def main(argv=None):
     args = p.parse_args(argv)
     maximum = 240000 if args.mission else 18000
     if args.frames is None:
-        args.frames = 180000 if args.mission else 1200
+        args.frames = 240000 if args.mission else 1200
     if not 1 <= args.frames <= maximum:
         p.error(f"战斗帧数必须在 1 至 {maximum} 之间")
     if args.boss and (args.mission or args.mode != "N"):
         p.error("武将对战不能同时指定专家排名或单人剧情")
+    if args.headless and not args.mission:
+        p.error("无窗口复测需要使用 --mission")
     if args.mission and len(args.team) != 1:
         p.error("单人剧情需要用 --team 指定一名武将")
     try:
@@ -283,10 +398,18 @@ def main(argv=None):
         seats = challenge.seats_for(len(team), args.seats)
         roms, exe = challenge.paths(args.roms, args.exe)
         exe = pgm.realtime_binary(exe)
-        live_view.media_modules()
+        if not args.headless:
+            live_view.media_modules()
         stats = dict(team=team, boss=args.boss, seats=seats, goal=args.goal, started=args.start,
-                     mode="C" if args.boss else args.mode, mission=args.mission,
+                     mode="C" if args.boss else args.mode, mission=args.mission, headless=args.headless,
                      skill_version=update.verified_version(), actions=Counter())
+        if args.mission:
+            role = reactions.PLAYER_ROLES[PORTRAITS[team[0]][2]]
+            status, count = "disabled", None
+            if args.goal == "auto":
+                count = live_solo.Counsel(args.mode).read(role)
+                status = "missing" if count is None else "ready" if count else "empty"
+            stats["solo_profile"] = dict(role=role, status=status, choices=count or 0)
         if args.start:
             with ExitStack() as stack:
                 log = None
@@ -294,14 +417,25 @@ def main(argv=None):
                     dest = play.config_path().parent / "runs" / datetime.now().strftime("spar-%Y%m%d-%H%M%S-%f")
                     dest.mkdir(parents=True, exist_ok=False)
                     log = stack.enter_context((dest / "events.jsonl").open("x", encoding="utf8"))
-                    stats["output"] = str(dest)
-                with live_view.View("auto", sound=not args.mute, lineup=" × ".join(team), smooth=True) as view, \
-                        pgm.PGM(roms, exe=exe) as game:
-                    stats["reason"] = live.run(game, view, (log, stats), args.frames, drive=drive)
-                    stats.update(view.stats())
+                if args.headless:
+                    with pgm.PGM(roms, exe=exe) as game:
+                        stats["reason"] = drive(game, None, (log, stats), args.frames)
+                else:
+                    with live_view.View("auto", sound=not args.mute, lineup=" × ".join(team), smooth=True) as view, \
+                            pgm.PGM(roms, exe=exe) as game:
+                        stats["reason"] = live.run(game, view, (log, stats), args.frames, drive=drive)
+                        stats.update(view.stats())
+                reference = Path(__file__).resolve().parents[1]/"assets"/"solo-results.json"
+                if args.mission and args.goal == "auto" and reference.is_file():
+                    try:
+                        book = json.loads(reference.read_text("utf-8"))
+                        stats["verification"] = compare_mission(stats, book)
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                        stats["verification"] = None
                 if args.review:
                     with (dest / "summary.json").open("x", encoding="utf8") as out:
                         json.dump(stats, out, ensure_ascii=False, indent=2)
+                    stats["output"] = str(dest)  # Console only. Keep local paths out of shared reports.
         print(json.dumps(stats, ensure_ascii=False))
         return 0
     except play.ERRORS as exc:

@@ -4,6 +4,7 @@ if __package__:
     from .live_armory import Armory, walk
     from .live_chain import Chains, HERO
     from .live_special import BossSpecial
+    from .live_deity import Summons
     from .live_tactics import Tactics
     from .live_field import Field
     from .live_longban import Changban
@@ -16,6 +17,7 @@ else:
     from live_armory import Armory, walk
     from live_chain import Chains, HERO
     from live_special import BossSpecial
+    from live_deity import Summons
     from live_tactics import Tactics
     from live_field import Field
     from live_longban import Changban
@@ -92,7 +94,7 @@ class Controller(Armory):
         self.street_frames = {"敌兵": 0, "上方": 0, "下方": 0}
         self.street_progress = {}
         self.guard, self.exit = Defense(self.roster, breakout=True), StreetExit()
-        self.tactics = Tactics(mission=True)
+        self.tactics = Tactics(mission=True, recruit_zhang_he=True)
         self.powder, self.relay = items.Powder(), Relay()
         self.water = FirstBottle()
         self.chains = Chains()
@@ -100,6 +102,7 @@ class Controller(Armory):
         self.enemy_hp = {}
         self.field = Field()
         self.special = BossSpecial()
+        self.summons = Summons()
         self.plans = {}
         self.guarded = {}
         self.previous_hp = {}
@@ -166,6 +169,11 @@ class Controller(Armory):
                 self.route_note = f"新野街道敌人密集，{self.names[1]}靠拢{self.names[0]}"
                 return toward(p, friend), "靠拢" + self.names[0]
         role = self.roster[i][1]
+        if (role in (8, 16) and combat and motion and not self.special.active
+                and i not in self.chains.active):
+            cast = self.summons.start(f, s, combat, motion, i, e)
+            if cast:
+                return cast
         if role in HERO and combat and motion:
             special = self.special.engage(s, combat, motion, i, e)
             if special is not None:
@@ -572,7 +580,17 @@ class Controller(Armory):
         self.field.observe(f, s, combat, motion)
         self.chains.begin(f, s, combat, motion)
         self.special.begin(f, s, combat, motion)
+        if not hasattr(self, "summons"):
+            self.summons = Summons()
+        self.summon_follow = self.summons.tick(f, s, combat, motion, SEATS)
         keys = self._decide(f, s, combat, motion)
+        if self.summon_follow:
+            i, (key, label) = self.summon_follow
+            if self.reaction.get(i, key) == key:
+                keys = tuple(key if j == i else pad for j, pad in enumerate(keys, 1))
+                self.label = label
+            else:
+                self.summons.active = None
         self.tactics.finish(f, keys)
         self.chains.finish(keys)
         self.special.finish(keys)
@@ -629,11 +647,16 @@ class Controller(Armory):
         route = self.exit.poll(s)
         self.route_note = None
         busy = self.chains.active.keys() | self.special.active.keys() | self.plans.keys()
+        if self.summon_follow:
+            busy.add(self.summon_follow[0])
         moves = self.tactics.poll(
             f, s, combat, motion, self.guard, self.reaction, SEATS, busy=busy,
             protected=bool(route or self.relay.stage or self.changban.switching()
                            or self.changban.supplies.item or self.powder.owner is not None))
         self.reaction.update({i: move[0] for i, move in moves.items()})
+        if self.summon_follow:
+            i, (key, _) = self.summon_follow
+            self.reaction.setdefault(i, key)
         if moves and (s.get("pause_combat") or s.get("prompt")):
             return self._act(" / ".join(v[1] for v in moves.values()),
                              *(self.reaction.get(i, 0) for i in SEATS))

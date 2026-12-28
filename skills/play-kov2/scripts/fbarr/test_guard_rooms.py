@@ -23,6 +23,30 @@ class GuardRoomChange(unittest.TestCase):
             m[28] = foot(233, 160, 3)
         return s, c, m
 
+    def test_sun_quan_cast_before_the_name_bar_and_release(self):
+        for seat in range(1, 5):
+            for who in (5, 16):
+                s, c, m, p, e = scene(role=who, seat=seat, gap=-171, target=9)
+                g = Defense()
+                m[28] = foot(-1, 149, 3)
+                e.update(shape=0x1C0296, center_x=244)
+                s["sprites"][1] = [172, 108, 144, 79, 12, 0, 0x1C0296]
+                p.update(weapon_id_hint="0x0262", center_x=407)
+                self.assertEqual(g.poll(1, s, c, m).get(seat), RIGHT | DOWN)
+                e["shape"] = 0x1B3C90
+                self.assertEqual(g.poll(2, s, c, m).get(seat), RIGHT | DOWN)
+                m[28]["mode"] = 2
+                self.assertNotIn(seat, g.poll(3, s, c, m))
+                for dx, dy, x, hand, tag in ((-171, -11, 401, "0x024D", 0x1C0296),
+                                              (-130, -11, 401, "0x0262", 0x1C0296),
+                                              (-171, 4, 401, "0x0262", 0x1C0296),
+                                              (-171, -11, 350, "0x0262", 0x1C0296),
+                                              (-171, -11, 401, "0x0262", 0x1B3C90)):
+                    m[28] = foot(170+dx, 160+dy, 3)
+                    p.update(center_x=x, weapon_id_hint=hand)
+                    e["shape"] = tag
+                    self.assertNotIn(seat, Defense().poll(0, s, c, m))
+
     def test_same_room_blink_and_cross_room_slot_reuse(self):
         for seat in range(1, 5):
             for marked, key in ((False, RIGHT | C), (True, DOWN)):

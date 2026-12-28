@@ -34,6 +34,89 @@ def encounter():
     return board, actors, motion
 
 
+class AxeTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = encounter()
+        self.s.update(boss=dict(name="徐晃", hp_pixels=550, slot=None), enemies=[], sprites=[],
+                      camera=dict(x=577, y=21))
+        self.c[28].update(role=39, hp=550)
+        self.m[28].update(world_x=1163, world_y=200, vertical_offset=0, mode=8)
+        self.m[36].update(world_x=991, world_y=210, vertical_offset=0)
+        self.guard = reactions.Defense()
+
+    def poll(self, f=1, **kw):
+        return self.guard.poll(f, self.s, self.c, self.m, **kw)
+
+    def start(self, f=2):
+        self.assertEqual(self.poll(), {})
+        self.m[28]["mode"] = 3
+        return self.poll(f)
+
+    def test_all_rosters_require_their_own_untransformed_body(self):
+        for char, role in enumerate(reactions.PLAYER_ROLES):
+            with self.subTest(character=char):
+                self.setUp()
+                self.s["players"][1]["character_id"] = char
+                self.c[36].update(role=role, form=role)
+                self.assertEqual(self.start(), {1: pgm.UP})
+                self.c[36]["role"] = 39
+                self.assertEqual(self.poll(3), {})
+
+    def test_independent_seats_and_room_to_escape(self):
+        for seat in (2, 3, 4):
+            self.s["players"][seat] = dict(self.s["players"][1])
+            self.c[35+seat] = dict(self.c[36])
+            self.m[35+seat] = dict(self.m[36])
+        self.m[37]["world_y"] = 178
+        self.m[38]["world_x"] = 752
+        self.assertEqual(self.start(), {1: pgm.UP, 4: pgm.UP})
+        self.m[36]["world_y"] = 168
+        self.assertEqual(self.poll(3), {1: 0, 4: pgm.UP})
+        self.m[28]["mode"] = 2
+        self.assertEqual(self.poll(4, managed={1}), {})
+        self.assertEqual(self.poll(5), {})
+
+    def test_no_health_match_no_motion_change_no_escape(self):
+        for reason in ("stale", "wrong", "twin", "timing", "visible", "air", "narrow"):
+            with self.subTest(reason):
+                self.setUp()
+                if reason == "stale":
+                    self.m[28]["mode"] = 3
+                elif reason == "wrong":
+                    self.c[28]["hp"] = 551
+                elif reason == "twin":
+                    self.c[29] = dict(self.c[28])
+                elif reason == "visible":
+                    self.s["boss"]["slot"] = 1
+                elif reason == "air":
+                    self.m[28]["vertical_offset"] = -80
+                elif reason == "narrow":
+                    self.m[36]["world_y"] = 180
+                self.assertEqual(self.start(4 if reason == "timing" else 2), {})
+
+    def test_stop_on_damage_on_retreat_or_at_limit(self):
+        for reason in ("hurt", "retire", "hold", "airborne"):
+            with self.subTest(reason):
+                self.setUp()
+                self.assertEqual(self.start(), {1: pgm.UP})
+                if reason == "hurt":
+                    self.c[36]["hp"] -= 1
+                elif reason == "retire":
+                    self.s["boss"] = None
+                elif reason == "airborne":
+                    self.m[36]["vertical_offset"] = -12
+                else:
+                    for f in range(3, 35):
+                        self.assertEqual(self.poll(f), {1: pgm.UP})
+                    self.s["boss"]["slot"] = 1
+                    self.m[28]["world_x"] = 1013
+                    for f in range(35, 92):
+                        self.assertEqual(self.poll(f), {1: 0})
+                    self.assertEqual(self.poll(92), {})
+                    continue
+                self.assertEqual(self.poll(3), {})
+
+
 class DefenseTests(unittest.TestCase):
     def setUp(self):
         self.s, self.c, self.m = encounter()
@@ -217,6 +300,85 @@ class SharedDefense(unittest.TestCase):
         e["lane_y"] = 162
         self.assertEqual(self.poll(5), {1: pgm.LEFT | pgm.C})
         self.assertEqual(self.ai.reasons, {1: "弓兵横扫"})
+
+    def cart_contact(self, seat=1, hero=8, *, weapon="0x0254"):
+        self.setUp()
+        role = reactions.PLAYER_ROLES[hero]
+        self.s["players"] = {seat: dict(fighter(414, 162), character_id=hero, weapon_id_hint=weapon)}
+        self.c = {35+seat: dict(role=role, form=role, hp=76)}
+        self.m = {35+seat: dict(world_x=481, world_y=183, vertical_offset=0, mode=2)}
+        return self.m[35+seat]
+
+    def roll(self, tick, seat=1):
+        self.s["sprites"] = [(430 - 6*tick, 100, 288, 73, 8, 1, 0x781E31)]
+        return self.poll(500+tick).get(seat)
+
+    def test_long_spear_blocks_the_tail_once_on_recovering_control(self):
+        for seat in range(1, 5):
+            for hero in (8, 17):
+                m = self.cart_contact(seat, hero)
+                self.s.update(chapter=seat, chapter_signal=seat)
+                self.assertEqual(self.roll(0, seat), pgm.RIGHT | pgm.C)
+                m["mode"] = 8
+                for t in range(1, 18):
+                    self.assertIsNone(self.roll(t, seat))
+                m["mode"] = 2
+                self.assertEqual(self.roll(18, seat), pgm.RIGHT | pgm.C)
+                self.assertIn("再挡", self.ai.reasons[seat])
+                for t in range(19, 30):
+                    self.assertIsNone(self.roll(t, seat))
+
+    def test_guard_tail_needs_the_same_ram_and_an_unhurt_landing(self):
+        for reason in ("unknown", "changed", "lost", "lane", "two", "damage", "gap",
+                       "air", "retreat", "late", "early", "small", "hero", "open", "held"):
+            with self.subTest(reason=reason):
+                m = self.cart_contact(hero=5 if reason == "hero" else 17,
+                                      weapon=None if reason == "unknown" else "0x0254")
+                self.assertEqual(self.roll(0), pgm.RIGHT | pgm.C)
+                m["mode"] = 2 if reason == "held" else 8
+                last = 14 if reason == "early" else 24 if reason == "late" else 18
+                for t in range(1, last):
+                    if reason == "gap" and t == 17:
+                        continue
+                    if t == 8 and reason == "lost":
+                        self.s["sprites"] = []
+                        self.poll(500+t)
+                    elif t == 8 and reason == "open":
+                        self.s["players"][1]["open_panel"] = "items"
+                        self.roll(t)
+                        self.s["players"][1]["open_panel"] = None
+                    else:
+                        self.roll(t)
+                m["mode"] = 2
+                if reason == "damage":
+                    self.c[36]["hp"] = 75
+                if reason == "changed":
+                    self.s["players"][1]["weapon_id_hint"] = "0x0255"
+                if reason == "air":
+                    m["vertical_offset"] = -1
+                body = (430-6*last, 100, 288, 73, 8, 1, 0x781E31)
+                self.s["sprites"] = [body]
+                if reason == "two":
+                    self.s["sprites"].append(body)
+                if reason == "lane":
+                    self.s["sprites"] = [(322, 109, *body[2:])]
+                if reason == "retreat":
+                    self.s["sprites"] = [(332, *body[1:])]
+                if reason == "small":
+                    self.s["sprites"] = [(322, 97, 192, 73, 8, 1, 0x780330)]
+                self.assertFalse(self.poll(500+last))
+
+    def test_cart_tail_gives_way_to_new_incoming_arrow(self):
+        m = self.cart_contact()
+        self.roll(0)
+        m["mode"] = 8
+        for t in range(1, 18):
+            self.roll(t)
+        m["mode"] = 2
+        self.s["sprites"] = [(322, 100, 288, 73, 8, 1, 0x781E31),
+                             (340, 122, 48, 7, 1, 0, 0x4EC72A)]
+        self.assertEqual(self.poll(518), {1: pgm.LEFT | pgm.C})
+        self.assertEqual(self.ai.reasons[1], "飞箭")
 
     def test_long_cart_uses_its_own_wheel_line(self):
         self.assertEqual(reactions.inward(dict(clipped_edge="bottom")), pgm.UP)

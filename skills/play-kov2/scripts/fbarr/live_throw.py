@@ -41,6 +41,7 @@ class Aim:
     score: int
     slots: tuple = ()
     give: bool = False
+    evade_from: int = 0
 
 
 def bag(player):
@@ -162,8 +163,17 @@ def choices(i, s, combat, motion, enemies, terrain, *, challenge=False, allow_me
             slots = _lotus(local, civil)
             if (slots and not edge and not any(abs(dx) < 58 and abs(dy) <= 18
                     and m["mode"] != 1 for _, dx, dy, m, _, _ in local)):
+                # The soldier winding up a hit is outside the three passive
+                # targets. A preselected lotus still locks the thrower in place.
+                # A leaping soldier can land several lanes beyond the
+                # standing range before the throw has left the hand.
+                attacker = min(((abs(dx)+3*abs(dy), k) for k, dx, dy, m, _, actor in local
+                                if abs(dx) < 93 and m["mode"] == 3 and (
+                                    abs(dy) <= 22 and abs(m["vertical_offset"]) <= 18
+                                    or actor.get("role") == 48 and abs(dy) <= 32
+                                    and -54 <= m["vertical_offset"] < -18)), default=(0, 0))[1]
                 yield Aim(i, code, "前方兵群合拢，六向散射" if civil else "覆盖兵群，八向散射",
-                          200 + len(slots)*5 - delay - penalty, slots)
+                          200 + len(slots)*5 - delay - penalty, slots, evade_from=attacker)
             continue
         if code in (FIRE, SMOKE) and (not arena or edge):
             continue

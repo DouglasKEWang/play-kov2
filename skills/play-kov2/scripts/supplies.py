@@ -141,15 +141,19 @@ class _Plan:
         holder = self.water_holder = min(single or full or empty or maybe, key=short)
         second = next((s for s in empty + maybe if s != holder), None)
         if full:
-            self.warnings.append("、".join(f"{s}P" for s in full) +
-                                 " 已叠神龙古水。204 实测 B+C 整叠丢出，换人捡仍是一叠。优先交单瓶，缺气且有两瓶时可先 D 一次，复查余一瓶。")
+            note = " 已叠神龙古水。B+C 会整叠丢出，D 一次只喝一瓶。"
+            if need:
+                note += "缺气且有两瓶时可先 D 一次，复查余一瓶再决定是否交水。"
+            self.warnings.append("、".join(f"{s}P" for s in full) + note)
         early = "夏侯惇" not in self.lost
         intro = "天亮前撞夏侯惇一次取首瓶。" if early and not (single or full) else ""
         if len(self.seats) > 1:
             intro += "前两瓶分人拿，"
             intro += f"{second}P 空手才接第二瓶。" if second else "已有水的人别再叠。"
         else:
-            intro += "单人注意别把备用水整叠丢掉。"
+            intro += "单人优先保命。两瓶可以占一格，按 D 分次补气。"
+            if not need:
+                intro += "张郃首败后保留水，普通方天画戟另走古墓。"
         intro += "留一瓶救张郃，别按 D 喝。" if need else "若不收张郃也不取真方天画戟，缺气可 D 补到五格。"
         self.add(1 if early else 3, holder, WATER, intro)
         if need:
@@ -186,7 +190,8 @@ class _Plan:
             elif count is None:
                 decision, text = "check", "先开盘查本席神龙古水数量，别直接按 D。"
             elif count <= keep:
-                decision, text = "reserve", "此瓶留给张郃，先换人接招。"
+                decision = "reserve"
+                text = "此瓶留给张郃，" + ("先换人接招。" if len(self.seats) > 1 else "先错线防守，保命时可放弃复战。")
             else:
                 decision = "drink"
                 text = "找空隙选神龙古水，确认收盘后点一次 D，核对五格气和余量。"
@@ -206,7 +211,11 @@ class _Plan:
         if not self.water_given:
             add(1, "夏侯惇", "天亮前首次跑撞命中后捡。", True)
             if self.route["fork"] == "rescue":
-                add(3, "井下第二漂箱", "先让已有神龙古水的人离开。", True)
+                condition = ("已在井下且有一瓶，顺路再捡一瓶，确认数量增加。"
+                             if len(self.seats) == 1 and not self.keep_water
+                             else "复战只交单瓶，别把两瓶叠一起。" if len(self.seats) == 1
+                             else "先让已有神龙古水的人离开。")
+                add(3, "井下第二漂箱", condition, True)
             elif len(self.seats) >= 3:
                 add(3, "江夏司马懿", "三人实测第二波末尾才见水，双人未见。四人按攻略，另看背包。", len(self.seats) == 3)
         fifth = self.route["fifth"]

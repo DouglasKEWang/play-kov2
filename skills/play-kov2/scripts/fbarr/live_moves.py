@@ -52,6 +52,12 @@ def motion_key(command, side, age):
         return DOWN if age < 3 else DOWN | side if age < 6 else side | attack if age < 9 else None
     if command == "6A":
         return (side | A) if age < 3 else None
+    if command == "41236B":
+        back = LEFT if side == RIGHT else RIGHT
+        steps = back, back | DOWN, DOWN, DOWN | side, side | B
+        return steps[age//3] if age < 15 else None
+    if command == "82B":
+        return UP if age < 3 else DOWN | B if age < 6 else None
     if command == "46B":
         return (LEFT if side == RIGHT else RIGHT) if age < 4 else side | B if age < 8 else None
     raise ValueError("未知的短招输入")

@@ -4,8 +4,10 @@ from types import SimpleNamespace
 
 if __package__:
     from . import live_jump as jump
+    from .pgm import A
 else:
     import live_jump as jump
+    from pgm import A
 
 
 CART = (284, 118, 288, 73, 8, 1, 0x781E31)
@@ -97,6 +99,72 @@ class EvasionTests(unittest.TestCase):
         self.assertFalse(self.ev.active)
         for field in ("started", "takeoff", "second", "third", "landed"):
             self.assertEqual(self.ev.stats[field], 1)
+
+    def test_breakout_on_touchdown_only_changes_the_outcome_counter(self):
+        self.warm()
+        self.assertEqual(self.step(), {1: jump.B})
+        for age in range(1, 105):
+            z = -82 if age <= 24 else -163 if age <= 48 else -169 if age <= 103 else -9
+            self.assertEqual(self.step(z), {1: jump.B if age in (24, 48) else 0})
+        self.assertEqual(self.ev.stats["third"], 1)
+        self.guard.bursting.add(1)
+        cooldown = self.f + 60
+        self.assertEqual(self.step(0, execute=(jump.B | A,)), {})
+        self.assertEqual(self.ev.stats["landed"], 1)
+        self.assertEqual(self.ev.stats["cancelled"], 0)
+        self.assertEqual(self.ev._until[1], cooldown)
+        self.assertFalse(self.ev.active)
+        self.guard.bursting.clear()
+        self.assertEqual(self.step(), {})
+        self.assertEqual(self.ev.stats["landed"], 1)
+
+    def test_landing_intercept_on_the_fourth_seat_does_not_take_the_first_pad(self):
+        self.seat(4, 6)
+        both = (1, 4)
+        self.warm(both)
+        self.assertEqual(self.step(managed=both, eligible=both), {1: jump.B, 4: jump.B})
+        self.motion[39]["vertical_offset"] = -9
+        self.step(-9, managed=both, eligible=both)
+        self.guard.air.reasons[4] = "落点"
+        self.motion[39]["vertical_offset"] = 0
+        actual = self.step(-4, managed=both, eligible=both, execute=(0, 0, 0, jump.C))
+        self.assertEqual(actual, {1: 0})
+        self.assertEqual(self.ev.active, {1})
+        self.assertEqual(self.ev.stats["landed"], 1)
+        self.assertEqual(self.ev.stats["cancelled"], 0)
+
+    def test_do_not_turn_a_guard_interruption_or_a_stale_position_into_a_landing(self):
+        for failure in ("airborne", "queued", "no_hud", "knocked_down", "swapped", "changed_life",
+                        "damage", "unmanaged", "menu", "no_height", "pause", "no_role"):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.s["players"][1]["lives_with_current"] = 2
+                self.warm()
+                self.step()
+                self.step(0 if failure == "queued" else -8)
+                self.guard.bursting.add(1)
+                if failure == "no_hud":
+                    self.s["players"].clear()
+                if failure == "knocked_down":
+                    self.motion[36]["mode"] = 8
+                if failure == "swapped":
+                    self.seat(1, 6)
+                if failure == "changed_life":
+                    self.s["players"][1]["lives_with_current"] = 1
+                if failure == "damage":
+                    self.combat[36]["hp"] -= 2
+                if failure == "menu":
+                    self.s["players"][1]["open_panel"] = "items"
+                if failure == "pause":
+                    self.s["pause_combat"] = True
+                if failure == "no_role":
+                    self.combat[36].pop("form")
+                z = -2 if failure == "airborne" else None if failure == "no_height" else 0
+                self.assertEqual(self.step(z, managed=() if failure == "unmanaged" else (1,)), {})
+                self.assertEqual(self.ev.stats["landed"], 0)
+                self.assertFalse(self.ev.active)
+                if failure == "damage":
+                    self.assertEqual(self.ev.stats["hit"], 1)
 
     def test_passing_threat_needs_only_one_jump(self):
         self.warm()

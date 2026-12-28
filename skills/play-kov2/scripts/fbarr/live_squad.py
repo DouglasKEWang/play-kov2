@@ -3,6 +3,7 @@ if __package__:
     from . import kov2_state, reactions
     from .live_chain import Chains, HERO, _body
     from .live_special import BossSpecial
+    from .live_deity import Summons
     from .live_tactics import Tactics
     from .pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 else:
@@ -10,6 +11,7 @@ else:
     import reactions
     from live_chain import Chains, HERO, _body
     from live_special import BossSpecial
+    from live_deity import Summons
     from live_tactics import Tactics
     from pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 
@@ -52,6 +54,7 @@ class Squad:
     def __init__(self, goal="auto", *, challenge=False):
         self.chains = Chains(goal)
         self.special = BossSpecial()
+        self.summons = Summons()
         self.challenge = challenge
         self.tactics = Tactics(challenge=challenge)
         self.guard = reactions.Defense(challenge=challenge, breakout=True)
@@ -75,6 +78,7 @@ class Squad:
                                   busy=self.chains.active.keys() | self.special.active.keys())
         playing = ((self.challenge or s.get("chapter")) and not s.get("horse_race")
                    and not any(s.get(k) for k in ("pause_combat", "transition", "position_suspended", "prompt")))
+        follow = self.summons.tick(f, s, combat, motion, managed - guard.keys() - moves.keys())
         roster = reactions.identified_players(s)
         targets = [e for e in s.get("enemies", ()) if _target(e, combat, motion)] if playing else []
         free = []
@@ -85,6 +89,9 @@ class Squad:
             out[i-1], self.labels[i] = 0, "松手"
             if i in moves:
                 out[i-1], self.labels[i] = moves[i]
+                continue
+            if follow and i == follow[0]:
+                out[i-1], self.labels[i] = follow[1]
                 continue
             if not playing or i not in roster:
                 continue
@@ -104,7 +111,7 @@ class Squad:
                 out[i-1], self.labels[i] = reactions.inward(p), "回到屏内"
         # Reserve ongoing contacts first. Give a new target to the closest
         # available fighter. With one opponent, others stay ready to defend.
-        taken = set()
+        taken = {self.summons.active.slot-27} if follow else set()
         previous, self.assigned = self.assigned, {}
         for i in tuple(free):
             if i in self.chains.active and self.chains.target(i, targets) is None:
@@ -139,6 +146,8 @@ class Squad:
                         abs(body["world_y"]-dest["world_y"]) <= 22):
                     taken.add(other["slot"])
             action = self.special.engage(s, combat, motion, i, e)
+            if action is None and i not in self.chains.active and not self.special.active:
+                action = self.summons.start(f, s, combat, motion, i, e)
             if action is None:
                 action = self.chains.engage(s, combat, motion, i, e, crowded=len(targets) >= 3)
             else:

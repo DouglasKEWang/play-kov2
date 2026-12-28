@@ -472,7 +472,7 @@ class Well:
                         and self.count(p, code) > self.before.get((seat, code), 0)):
                     self.receipts[code] = dict(seat=seat, frame=f)
 
-    def _locate(self, f, s, motion, seat, code):
+    def _locate(self, f, s, motion, seat, code, *, stack_water=False):
         actor = motion[35+seat]
         player = s["players"].get(seat)
         if not ready(player) or actor["mode"] != 2 or actor["vertical_offset"]:
@@ -481,8 +481,11 @@ class Well:
         target = next((v for v in s.get("drops", ()) if v.get("item_id") == code
                        and v.get("center_x") is not None and v.get("lane_y") is not None), None)
         if target:
+            # B+C hands over the entire stack in a team. A solo player can
+            # drink one at a time with D. Never change sides on a missing HUD.
+            limit = 2 if stack_water and seat == 1 and set(s["players"]) == {1} else 1
             if code != BLADE and (not items.capacity(player, code)
-                                  or code == items.WATER and items.quantity(player, code)):
+                                  or code == items.WATER and items.quantity(player, code) >= limit):
                 return 0
             if code == FAN and any(v.get("item_id") == BLADE
                                    and v.get("center_x") is not None and v.get("lane_y") is not None
