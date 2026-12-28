@@ -49,6 +49,7 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 | 八阵图起手后由队友或降将追击 | 先 A 弹飞并留在屏内。[孙权 14 连与撤离时机](scripts/fbarr/PHOENIX.md) · [许褚 9 连与漏 A 对照](scripts/fbarr/HAMMER.md) · [四套追击](references/combos-allies.md) · [龙炮、降将分身和得分实测](references/bagua.md)。真吕布跳过八阵图 |
 | 在刷分、速杀、保命和后续招降之间取舍 | [十四种降将和特殊令分档](references/allies.md) · [牛金招降和保灯对照](scripts/fbarr/NIUJIN.md) · [赤壁 43 连和 47 连](scripts/fbarr/CHIBI.md) · [左角 113 连收将](scripts/fbarr/RECRUIT.md) · [十轮 214 连及卡帧对照](scripts/fbarr/RELAY214.md) · [214 连后收徐晃、五组收尾对照](scripts/fbarr/WIN214.md) · [实收徐晃与子龙朱雀中途补伤害](scripts/fbarr/XUHUANG.md) |
 | 练角色、判断断连、抢分或限时击杀 | [十八将](references/master.md) · [猛龙出闸末段、落点 A 与八阵图接子龙朱雀](references/scoring.md) · [高手录像笔记](references/video-study.md) · [飞花满天 21 集分集笔记](references/feihua.md) · [庞统追分、速杀和吴钩](references/pangtong.md) |
+| C 武将对战单人全程、单首领与双首领 | [挑战入口](references/arena.md) · [角色逐组明细](references/arena/index.md) · [按首领查](references/arena/opponents.md) · [实收和耗气](references/arena/supplies.md) |
 | C 武将对战、1～4P 防御、首领掉落与用气 | [离线武将档案](references/challenge.html) · [23 位首领的血量、属性和掉落](references/challenge-bosses.md) · [可玩十八将的手持与开场状态](references/challenge-players.md) · [选将与反击](references/challenge.md) · [牛金刷分与吕布加赛](references/challenge-extra.md) · [全队用气预案](scripts/challenge_plan.py) |
 | 查出招、看降将和特殊令牌 | [十八将按键](references/hero-moves.md) · [首领起手与应对](references/boss-moves.md) · [十二名降将](references/combos-allies.md) · [虎符与令旗（战旗）](references/tokens.md) |
 | 临战投掷、交水、三段跳与下跪 | [按托管席位选择道具和避险](references/live-tactics.md) · [真吕布横戟蓄力](references/challenge-extra.md#真吕布) |
@@ -75,6 +76,8 @@ Computer Use、Skydive 或 Gemini 可以直接读本文件和下列相对路径�
 用户想从选人开始连续观看双打并听原声时，使用[实时双打](references/realtime.md)。默认 1P 普通孔明、2P 血赵云。从选人到新野出口的双打回归加 `--team 普通貂蝉 普通庞统`，按终端结算核对密码、招降、密室、手持和腾格。在带媒体依赖的环境运行 `python -B scripts/live.py --check`。用户只要求准备时停在预检。已明确要开新局且预检通过时，用相同配置运行 `python -B scripts/live.py --start`。不要另开同局练习，不需要模型密钥。
 
 用户要求自由阵容试招时，先用 `python -B scripts/spar.py --check --team 血赵云 普通庞统`，确认预检通过且用户要实玩才将 `--check` 改成 `--start`。支持一至四人首战，按席位选人，可指定 C 模式首领。阵容、目标和限制见[短战说明](references/spar.md)。此入口的 `--review` 只对本次有效。
+
+**C 武将对战完整挑战。** 用户说单首领或双首领时，先确认是场上对手数，还是要多人参战。一人打满八组用 `python -B scripts/arena.py --check --hero 普通孔明`，双首领加 `--double`。指定开局才将 `--check` 改为 `--start`。默认有画面和声音，只有明确要复盘才加 `--review`。从标题投一币，核对三条密令倒数重置，128 血、五格气、一命开战。看[对手顺序和结束判定](references/arena.md)、[分角色的实装](references/arena/kit.md)、[按首领查打法](references/arena/opponents.md)。插入加赛时不占八组手选名额。报 `verified`、个人榜、余血和实收。提前结束就报最后一组与原因，未进包的掉落不抵耗气。
 
 **单人一币两命。** 先读[分角色选路和结果核对](references/one-credit.md)，按用户指定的人物、模式及武器目标调整。默认用 `python -B scripts/spar.py --check --team 普通孔明 --mode N --mission`。R 专家排名把 `N` 换成 `R`。用户要开局时把 `--check` 换成 `--start`，要省略画面和声音才加 `--headless`。核对一币、两命、实际进入的分路和换手结果。报告 `completion` 中的终战首领、余命、体力和结算分数。没看到通关加分就报最后进度。区分整局与练习场景。
 

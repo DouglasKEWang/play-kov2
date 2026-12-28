@@ -6,6 +6,8 @@
 
 **单人一币进度**　N 一般任务 18/18，R 专家排名 18/18。每名武将在两种模式下都从选人开始、一币两命，另开一局复验。36 组对照的按键摘要和结算相同。普通孙权、霸孙权都保留长槊，专家结算分别剩 4 血和 68 血。查看[逐人路线、最后手持与分数](skills/play-kov2/references/one-credit.md#两次独立开局核对)。
 
+**C 武将对战**　18 名角色各完成单首领和双首领两套固定顺序，均为单人一币一命。36 局打完 288 组手选战，覆盖全部 20 位手选首领，另打 11 场加赛。每局在另一系统从标题重新投币，Windows 和 Linux 的按键摘要、实血、补给和个人榜均相符。看[逐人战绩](skills/play-kov2/references/arena/index.md)、[按对手查打法](skills/play-kov2/references/arena/opponents.md)或[直接开局](#c-武将对战)。
+
 **补给实收**　一般任务共捡 42 瓶神龙古水，喝掉 40 瓶。专家排名捡 37 瓶，喝掉 33 瓶。单人路线都把水留给自己。每局只统计一次，详见[入包、补气与余量记录](skills/play-kov2/assets/solo-results.json)。这些成绩只代表实测的机台、选人和路线。
 
 **取剑和追击**　[普通孔明与智孔明进左舱取赤峰剑](skills/play-kov2/references/routes.md)要按箱盖大小分组。普通庞统持巫刀对牛金的[雷震子、二郎神追击对照](skills/play-kov2/references/pangtong.md#普通庞统持巫刀对牛金)记录了每组扣血和得分。
@@ -16,6 +18,7 @@
 
 | 想查什么 | 直接进入 |
 |---|---|
+| 一人打八组，单首领或双首领 | [启动步骤和验收](skills/play-kov2/references/arena.md) · [角色成绩](skills/play-kov2/references/arena/index.md) · [按首领查](skills/play-kov2/references/arena/opponents.md) |
 | C 武将对战，查血量、冰火雷爆、掉落、招式与实收 | [20 位手选首领和 3 位加赛首领](skills/play-kov2/references/challenge-bosses.md) · [可玩十八将初始装备与属性](skills/play-kov2/references/challenge-players.md) |
 | 看招名、按键、首领起手和应对 | [离线武将档案](skills/play-kov2/references/challenge.html) · [十八将招式](skills/play-kov2/references/hero-moves.md) · [首领动作](skills/play-kov2/references/boss-moves.md) |
 | 招降后怎么操作，令旗（战旗）在哪捡 | [十二名降将按键表](skills/play-kov2/references/combos-allies.md#十二名降将出招速查) · [虎符与令旗（战旗）](skills/play-kov2/references/tokens.md) |
@@ -171,6 +174,27 @@ python -B scripts/api_test.py --show-prompt 独立答题，
 **追加两局独立复查，不改上表。** 普通关羽补上第四处火药后拿到夏侯惇令，进入第二章，得 1,177,200 分。普通马超只用一次 A+B 脱围，得 1,437,000 分，与第二轮相同，最后一条命却早 198 帧用尽。
 
 ### C 武将对战
+
+**一人打完整挑战。** 先看[单人操作和两套出场顺序](skills/play-kov2/references/arena.md)。单首领每组选一人，双首领每组选两人。两种赛制各有八组，加赛另计。这批完整挑战遇到的加赛都是普通吕布和骑象孟优。真吕布另见[加赛实测](skills/play-kov2/references/challenge-extra.md)。下列命令在仓库根目录执行。第一条只检查配置，第二条启动血赵云的双首领挑战。去掉 `--double` 就是单首领。
+
+```powershell
+python -B skills/play-kov2/scripts/arena.py --check --hero 血赵云 --double
+python -B skills/play-kov2/scripts/arena.py --start --hero 血赵云 --double
+```
+
+以下统计每种组合的一次完整胜局。复验不重复计入。双首领的同一场只算一次，无伤按整场没有掉血计算。
+
+| 赛制 | 手选战 | 加赛 | 无伤场数 | 神龙古水实收 / 使用 | 实际耗气 | 最高个人榜分数 |
+|---|---:|---:|---:|---:|---:|---|
+| 单首领 | 144 | 0 | 47 | 207 / 57 瓶 | 374 格 | 伪貂蝉 46,935,600 |
+| 双首领 | 144 | 11 | 25 | 246 / 118 瓶 | 672 格 | 普通张飞 99,135,600 |
+
+有 7 组手选战按新捡到的神龙古水每瓶五格算仍不够抵扣本组消耗。先核对[这几组的库存和气量](skills/play-kov2/references/arena/supplies.md#哪些手选战动用了已有的气或库存)。例如血赵云打夏侯渊和张辽，入场和收尾都持有九瓶，途中只用了两格气。没有新水入包也能靠之前留的气打完。
+
+- **查掉血和得分**　[十八人逐局对照](skills/play-kov2/references/arena/index.md)列出每人两种成绩。点角色看每组的入场体力、对手、招式与结算。
+- **选装备和接招**　对照[开场实装](skills/play-kov2/references/arena/kit.md)和[夹击时怎样脱身](skills/play-kov2/references/arena/pairs.md)。普通孔明按对手换扇。看[霸孙权格挡后误开物品盘](skills/play-kov2/references/arena.md#霸孙权格挡后误开物品盘怎么办)时怎样确认选中物，避免误用神龙古水。
+- **算消耗**　[按对手查神龙古水和军令状](skills/play-kov2/references/arena/supplies.md)。神龙古水进包才记收入，喝下后另记实补。军令状只补拾取者持有的降将令，按每枚的实际增量分别记账。想保存本局核对结果时加 `--review`。
+- **看成绩范围**　成绩取自固定开局和顺序。练习时可在同一局面比较不同操作，计成绩的两次开局都从标题开始，途中不读档。控制器按手持、位置、招式状态、气和实血精确查找短动作。脚点偏移一个单位也可能转回常规战斗逻辑。另选四名角色换序复测，普通孔明和普通赵云止于第三场，血赵云和伪貂蝉止于第一场。详见[换序对照](skills/play-kov2/references/arena.md#换顺序的实测边界)。其他版本和多人局仍须另测。
 
 打开本地的[离线武将档案](skills/play-kov2/references/challenge.html)，能按角色、招名或按键检索。在首领页点“可招降”可看换身后的操作，另有虎符和令旗入口。页面自带数据，复制这一个文件即可离线用。GitHub 网页可直接读[招式说明](skills/play-kov2/references/hero-moves.md)与[降将按键](skills/play-kov2/references/combos-allies.md)。
 
