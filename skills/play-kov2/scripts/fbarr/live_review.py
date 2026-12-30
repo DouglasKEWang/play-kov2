@@ -1,5 +1,7 @@
 """Optional receipts for actual resource changes, planned inputs and observed loot."""
 if __package__:
+    from .live_casts import CastReview
+    from . import live_duo_armor as armor
     from .live_armory import BOOK, LORE
     from .live_roof import WEAPONS
     from .live_pack import NAMES
@@ -7,12 +9,20 @@ if __package__:
     from .live_items import CAO_REN_SEAL, FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
+    from live_casts import CastReview
+    import live_duo_armor as armor
     from live_armory import BOOK, LORE
     from live_roof import WEAPONS
     from live_pack import NAMES
     from live_combo import LAST_BAR_FIGHTS
     from live_items import CAO_REN_SEAL, FIRE, HERB, WATER, XIAHOU_SEAL, quantity
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
+
+
+# Ordinary supplies are compared on complete bags only. The gauge/water/fire
+# triplet has its own receipt. A weapon change is tracked separately below.
+_INVENTORY = frozenset(code for code in NAMES if "0x0212" <= code <= "0x023B"
+                       and code not in (WATER, FIRE))
 
 
 def buttons(mask):
@@ -40,8 +50,10 @@ class Review:
     def __init__(self, stream, names=("普通孔明", "血赵云"), plan=None):
         self.stream = stream
         self.last = [[None] * 3 for _ in range(2)]
-        self.thrown = [{}, {}]
+        self.stock = [None, None]
         self.hp = [None, None]
+        self.armor = [None, None]
+        self.weapon = [None, None]
         self.previous = (0, 0)
         self.ground = False
         self.area = None
@@ -108,8 +120,16 @@ class Review:
                 notes.append(f"已见劝降选项，B 得 {votes} 票")
             self.votes = votes
 
-    def observe(self, f, s, controller, keys):
+    def observe(self, f, s, controller, keys, casts=()):
         notes = []
+        for cast in casts:
+            detail = cast["event"]
+            if detail == "同槽减血":
+                detail = (f"敌位{cast['slot']}实血 {cast['before']} → {cast['after']}，"
+                          "同一时间段内减血，伤害归属待核")
+            elif detail == "确认扣气":
+                detail += f" {cast['before']} → {cast['after']}"
+            notes.append(f"{cast['seat']}P {cast['move']}（起手帧 {cast['start']}）{detail}")
         tactics = getattr(controller, "tactics", None)
         for event in tactics.events if tactics else ():
             action = event["event"]
@@ -177,7 +197,7 @@ class Review:
             self.route_seen[controller.route_note] = f
         for i, values in enumerate(state):
             # The animated HUD may count down by one pixel for many frames after one hit.
-            hp = controller.previous_hp.get(i + 1)
+            hp = s.get("observed_hero_hp", controller.previous_hp).get(i + 1)
             if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
                 notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
             self.hp[i] = hp
@@ -197,15 +217,36 @@ class Review:
                     notes.append(f"{i+1}P 背包确认夏侯惇令 ×{count}")
                 self.seal[i] = count
             player = s["players"].get(i+1) or {}
+            # A flashing portrait, a summon or an incomplete row cannot prove a swap.
+            if (area[0] and not s.get("transition") and not player.get("form_hint")
+                    and player.get("character_id") is not None):
+                coat = armor.worn(player)
+                if coat is not None:
+                    before = self.armor[i]
+                    if before != coat and (before is not None or coat):
+                        old = armor.ROWS[before]["name"] if before else ("空位" if before == "" else "未确认")
+                        new = armor.ROWS[coat]["name"] if coat else "空位"
+                        notes.append(f"{i+1}P 护甲确认 {old} → {new}")
+                    self.armor[i] = coat
+                weapon = player.get("weapon_id_hint")
+                if weapon and weapon in NAMES and self.weapon[i] != weapon:
+                    notes.append(f"{i+1}P 手持确认{NAMES[weapon]}")
+                    self.weapon[i] = weapon
             if values[1] is not None:
                 # Only compare complete bags. D, a discard and a pickup
                 # are distinct events, even with the same item highlighted.
-                for code in ("0x022A", "0x022C", "0x022D"):
-                    count = quantity(player, code)
-                    before = self.thrown[i].get(code)
-                    if before is not None and count != before:
-                        notes.append(f"{i+1}P {NAMES[code]} {before} → {count}")
-                    self.thrown[i][code] = count
+                stock = {}
+                for item in player["item_candidates"]:
+                    code = item["id"]
+                    if code in _INVENTORY:
+                        stock[code] = stock.get(code, 0) + item["count"]
+                previous = self.stock[i]
+                if previous is not None and previous != stock:
+                    for code in sorted(previous.keys() | stock.keys()):
+                        before, count = previous.get(code, 0), stock.get(code, 0)
+                        if count != before:
+                            notes.append(f"{i+1}P {NAMES[code]} {before} → {count}")
+                self.stock[i] = stock
             for col, (name, value) in enumerate(zip(("气", "神龙古水", "火焰弹"), values)):
                 if value is None:
                     continue

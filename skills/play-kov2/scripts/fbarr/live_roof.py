@@ -194,7 +194,7 @@ class WeaponPair(live_duo.Controller):
     moves = ("普通貂蝉下前 A", "普通庞统指地成钢")
 
     def __init__(self, route="roof"):
-        super().__init__(route)
+        super().__init__(route, side="wei", recruit_zhang_he=True)
         self.eagle = self.hole = self.clear = self.cart = None
         self.upper_cart = None
         self.cart_delay = None

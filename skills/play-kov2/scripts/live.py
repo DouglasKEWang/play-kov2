@@ -14,11 +14,13 @@ from zlib import crc32
 
 if __package__:
     from . import play, update
-    from .fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, xinye as city
+    from .fbarr.live_stall import StalledAttack
+    from .fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, solo_finish, xinye as city
 else:
+    from fbarr.live_stall import StalledAttack
     import play
     import update
-    from fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, xinye as city
+    from fbarr import coach, duo, kov2_state, live_duo, live_review, live_roof, live_view, pgm, solo_finish, xinye as city
 
 
 def recording_path():
@@ -56,6 +58,27 @@ def selection(team, mode):
     raise ValueError("实时双打仅支持按席位选择普通孔明 血赵云，或普通貂蝉 普通庞统")
 
 
+def mission(names, side=None, recruit_zhang_he=False):
+    if names != live_duo.Controller.names:
+        if side is not None or recruit_zhang_he:
+            raise ValueError("赤壁分路和张郃交水选项仅用于普通孔明与血赵云")
+        return {}
+    if side not in (None, "wu", "wei"):
+        raise ValueError("赤壁分路请选择 wu 或 wei")
+    return dict(side=side or "wu", recruit_zhang_he=recruit_zhang_he)
+
+
+PAIR_DELAYS = (0, 1, 2, 10)
+
+
+def start_delay(names, frames):
+    if type(frames) is not int or frames not in PAIR_DELAYS:
+        raise ValueError("投币前只支持额外等待 0、1、2 或 10 帧")
+    if frames and names != live_duo.Controller.names:
+        raise ValueError("额外等待仅核验了普通孔明与血赵云")
+    return frames
+
+
 def opening(program=duo):
     """Yield only the verified cold opening. Never read scripted battle inputs."""
     for count, *seats in program.STEPS:
@@ -76,7 +99,8 @@ def label(frame):
 
 def sample(f, s, controller, keys):
     fields = ("character_id", "score", "hp_pixels", "lives_with_current", "gauge_full", "center_x",
-              "lane_y", "weapon_id_hint", "open_panel", "hud_item_id", "hud_item_count", "item_candidates")
+              "lane_y", "weapon_id_hint", "open_panel", "hud_item_id", "hud_item_count", "item_candidates",
+              "hp_width", "equipment_candidates", "equipment_slot_count", "form_hint")
     return dict(frame=f, chapter=s.get("chapter"), phase=s.get("phase_byte"), section=s.get("section_signal"),
                 timer=s.get("timer_hint"), transition=s.get("transition"), prompt=s.get("prompt"),
                 choice_marks=s.get("choice_marks"), xiahou_hp=controller.xiahou_hp,
@@ -91,17 +115,24 @@ def sample(f, s, controller, keys):
 class Record:
     """Keep checks and counters in memory. A path explicitly enables file output."""
 
-    def __init__(self, path=None, *, review=False, xinye="auto", team=live_duo.Controller.names):
+    def __init__(self, path=None, *, review=False, xinye="auto", team=live_duo.Controller.names,
+                 side=None, recruit_zhang_he=False, coin_delay=0):
         self.team, self.plan = selection(team, xinye)
+        self.mission = mission(self.team, side, recruit_zhang_he)
+        self.coin_delay = start_delay(self.team, coin_delay)
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
         self.unlocks = {}
         self.changban = self.tactics = None
         self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
+        self.finale = {i: solo_finish.Finale(i) for i in (1, 2)} if self.program is duo else {}
+        self.completion = {}
+        self.peak_scores = [0, 0]
         self.path = Path(path).resolve() if path is not None else None
         self.stack = ExitStack()
         self.with_review = review and self.path is not None
+        self.cast_review = live_review.CastReview() if self.path is not None else None
         self.review = None
         self.keys = self.last_event = None
         self.count = self.frame = self.decisions = self.slow = 0
@@ -131,9 +162,10 @@ class Record:
             self.count = 0
 
     def check_unlocks(self, f, ram):
-        duo.check_unlocks(f, ram)
-        if f in duo.UNLOCKS:
-            item = duo.UNLOCKS[f]
+        relative = f - self.coin_delay
+        duo.check_unlocks(relative, ram)
+        if relative in duo.UNLOCKS:
+            item = duo.UNLOCKS[relative]
             self.unlocks[item] = f
             if self.review:
                 self.review.stream.write(f"| {f} | 选人确认{item}开启标记 | — | — | — | — |\n")
@@ -146,7 +178,7 @@ class Record:
                 self.drain()
             self.keys, self.count = keys, self.count + 1
         self.frame = f
-        check = self.program.CHECKS.get(f)
+        check = self.program.CHECKS.get(f - self.coin_delay)
         if check or (self.path is not None and f % 600 == 0):
             actual = crc32(pixels)
             name = check[1] if check else "sample"
@@ -173,25 +205,34 @@ class Record:
         self.slow += int(elapsed > 1/60)
         if self.path is None:
             return
-        notes = self.review.observe(f, s, controller, keys) if self.review else None
+        casts = self.cast_review.observe(f, s, controller, keys)
+        notes = self.review.observe(f, s, controller, keys, casts) if self.review else None
         event = (s["chapter_signal"], s["phase_byte"], s["section_signal"], s["prompt"],
                  s["transition"], (s["boss"] or {}).get("name"), tuple(controller.reaction.items()),
                  controller.xiahou_hp, tuple((s.get("choice_marks") or {}).items()),
                  controller.exit.world_x, controller.relay.stage, controller.guard.group, controller.route_note,
+                 tuple((s.get("observed_hero_hp") or {}).items()),
                  tuple((i, p.get("hp_pixels"), p.get("lives_with_current"), p.get("gauge_full"), p.get("open_panel"),
+                        live_review.armor.worn(p), p.get("weapon_id_hint"),
                         tuple((x["id"], x["count"]) for x in p["item_candidates"]))
                        for i, p in s["players"].items()),
                  tuple((d["point"], d["burning"]) for d in s.get("fire_sites", ())),
                  (s.get("dam") or {}).get("stage"), controller.xinye_fire)
         chain = controller.chains.events + controller.special.events
         actions = self.tactics.events if self.tactics else ()
-        if notes or chain or actions or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
+        if notes or casts or chain or actions or event != self.last_event or f % 30 == 0 or any(k & (pgm.B | pgm.D) for k in keys):
             self.last_event = event
             row = sample(f, s, controller, keys)
+            if s.get("observed_boss_panels"):
+                row["observed_boss_panels"] = s["observed_boss_panels"]
             row["defense_reason"] = dict(controller.guard.reasons)
             row["enemy_hp"] = controller.enemy_hp
+            if "observed_hero_hp" in s:
+                row["hero_hp"] = s["observed_hero_hp"]
             if actions:
                 row["tactics"] = actions
+            if casts:
+                row["casts"] = casts
             if chain:
                 row["chains"] = chain
             if s.get("chapter") == 3 and self.changban:
@@ -206,20 +247,41 @@ class Record:
                     row["weapons_in_bag_at"] = self.receipts
             if self.review:
                 row["review"] = notes
-                row["drops"] = [{name: d.get(name) for name in ("kind", "item_id", "center_x", "lane_y")}
+                row["drops"] = [{name: d.get(name) for name in ("kind", "item_id", "center_x", "lane_y",
+                                                                  "observed_heal_pixels", "observed_score")}
                                 for d in s.get("drops", ())]
             self.events.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
             self.events.flush()
 
+    def observe_end(self, f, s, combat):
+        """Retain scores for departed partners, but certify each seat independently."""
+        if not self.finale:
+            return
+        final = (s.get("chapter_signal"), s.get("phase_byte")) == (6, 8)
+        players = s.get("players") or {}
+        for seat, judge in self.finale.items():
+            player = players.get(seat) or {}
+            score = player.get("score")
+            if player.get("character_id") == (5, 11)[seat - 1] and type(score) is int:
+                self.peak_scores[seat - 1] = max(self.peak_scores[seat - 1], score)
+            if (final or judge.at is not None) and seat not in self.completion:
+                proof = judge.observe(f, s, combat)
+                if proof:
+                    self.completion[seat] = proof
+
     def finish(self, view, why, release):
         self.drain()
         stats = dict(skill_version=release, reason=why, frame=self.frame, decisions=self.decisions,
-                     controller="local_rules", opening_frames=min(self.frame, max(self.program.CHECKS)),
+                     controller="local_rules", coin_delay=self.coin_delay,
+                     opening_frames=min(self.frame, max(self.program.CHECKS) + self.coin_delay),
                      seats=self.team, review=self.with_review, xinye=self.xinye, xinye_plan=self.plan,
+                     mission=self.mission,
                      weapons_in_bag_at=self.receipts, unlocked_at=self.unlocks,
                      state_and_decision_max_ms=round(self.longest * 1000, 3),
                      state_and_decision_over_budget=self.slow, **view.stats())
         stats["recording"] = self.path is not None
+        if self.completion:
+            stats.update(completion=self.completion, peak_scores=self.peak_scores)
         if self.tactics:
             stats["tactics"] = self.tactics.report()
         if self.changban:
@@ -313,28 +375,33 @@ def _drive(g, view, record, limit=None):
     if g.frame != 0 or g.region != 0 or g.fps != 60:
         raise ValueError("需要全新大陆 204 实例，帧率 60")
     practice = record.program is live_roof
-    pilot = live_roof.WeaponPair(record.xinye) if practice else live_duo.Controller(record.xinye)
+    pilot = (live_roof.WeaponPair(record.xinye) if practice
+             else live_duo.Controller(record.xinye, **record.mission))
     frames = opening(record.program)
     absent = 0
-    opening_end = max(record.program.CHECKS)
+    stalled = StalledAttack()
+    opening_end = max(record.program.CHECKS) + record.coin_delay
     while limit is None or g.frame < limit:
         f = g.frame
-        if not view.pump(label(f) if f < opening_end else pilot.label):
+        relative = f - record.coin_delay
+        if not view.pump(label(relative) if f < opening_end else pilot.label):
             return "窗口关闭"
         if f < opening_end:
-            if f in duo.UNLOCKS or f == 2558:
+            if relative in duo.UNLOCKS or relative == 2558:
                 record.check_unlocks(f, g.ram())
-            keys = next(frames)
-            task = label(f)
+            keys = (0, 0) if relative < 0 else next(frames)
+            task = label(relative)
         else:
             begin = perf_counter()
-            s = kov2_state.read_ram(g.ram(), sprites=True)
+            ram = g.ram()
+            s = kov2_state.read_ram(ram, sprites=True)
             if f == opening_end:
                 lineup = tuple((pilot.roster[i][0], name) for i, name in enumerate(record.team, 1))
                 issue = coach.stop_reason(s, 2, lineup=lineup)
                 if issue:
                     raise RuntimeError("选人后核验失败，" + issue)
             combat = g.combat()
+            record.observe_end(f, s, combat)
             # Grounded/airborne status is needed for defense in every chapter.
             motion = g.party_motion() if getattr(g, "party_motion_available", False) else g.motion()
             if g.frame != f:
@@ -343,11 +410,24 @@ def _drive(g, view, record, limit=None):
                           for i, p in s["players"].items() if i in (1, 2))
             absent = 0 if present or s.get("horse_race") else absent + 1
             if absent > 2700:
+                if record.completion:
+                    return "第六章终战已核对首领归零和个人结算"
                 return "两席连续 45 秒未识别，停止本局"
+            if not record.completion and stalled.observe(f, s, combat, motion):
+                return stalled.reason
             keys = pilot.decide(f, s, combat, motion)
             if len(keys) != 2 or any(pgm.keymask(k) & (pgm.COIN | pgm.START) for k in keys):
                 raise RuntimeError("战斗控制器输入越界")
-            record.decision(f, s, pilot, keys, perf_counter() - begin)
+            elapsed = perf_counter() - begin
+            if record.path:
+                s = dict(s, observed_hero_hp={i: combat[35+i]["hp"] for i in (1, 2)
+                                             if "hp" in combat.get(35+i, {})})
+            if record.path and s.get("chapter_signal") == 6:
+                panels = kov2_state.observe_mountain_pair(ram, s, combat, motion)
+                if panels:
+                    # Keep review-only observations out of the policy input.
+                    s = dict(s, observed_boss_panels=panels)
+            record.decision(f, s, pilot, keys, elapsed)
             if practice and pilot.finished:
                 return pilot.finished
             task = f"第{s['chapter']}章 · {pilot.label}" if s["chapter"] else pilot.label
@@ -359,6 +439,8 @@ def _drive(g, view, record, limit=None):
 
 def prepare(args):
     names, plan = selection(args.team, args.xinye)
+    route = mission(names, args.side, args.recruit_zhang_he)
+    delay = start_delay(names, args.coin_delay)
     roms, exe = play.paths(args.roms, play.party_host(args.exe))
     host = pgm.realtime_binary(exe)
     pg, _ = live_view.media_modules()
@@ -369,7 +451,7 @@ def prepare(args):
                    media="pygame-ce " + pg.version.ver, seats=names, fps=60,
                    source_size=list(pgm.SIZE), requested_scale=args.scale,
                    requested_filter="scale2x" if args.smooth else "pixel",
-                   xinye=plan["route"], xinye_plan=plan)
+                   xinye=plan["route"], xinye_plan=plan, mission=route, coin_delay=delay)
     return roms, host, details
 
 
@@ -391,6 +473,11 @@ def main(argv=None):
                         help="默认普通孔明 血赵云，普通貂蝉 普通庞统回归至新野密室出口木箱")
     parser.add_argument("--xinye", choices=city.OPTIONS, default="auto",
                         help="按武器目标决定新野路线，armory 强制不点火进武器库，roof 强制放火走屋顶")
+    parser.add_argument("--side", choices=("wu", "wei"), help="普通孔明与血赵云在赤壁默认投 B 走吴线，wei 投 A")
+    parser.add_argument("--coin-delay", type=int, choices=PAIR_DELAYS, default=0,
+                        help="普通孔明和血赵云投币前额外等待的帧数，默认 0，可用 1、2 或 10 对照")
+    parser.add_argument("--recruit-zhang-he", action="store_true",
+                        help="普通孔明与血赵云主动尝试交一瓶神龙古水招降张郃。默认保留自用")
     saving = parser.add_mutually_exclusive_group()
     saving.add_argument("--review", action="store_true", default=None, help="仅本局开启记录和中文复盘")
     saving.add_argument("--no-record", action="store_false", dest="review", help="仅本局关闭所有实战记录")
@@ -417,7 +504,8 @@ def main(argv=None):
             output = args.output or play.config_path().parent / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
                 raise ValueError("实测目录请放在技能包之外")
-        with Record(output, review=recording, xinye=args.xinye, team=args.team) as log, \
+        with Record(output, review=recording, xinye=args.xinye, team=args.team, side=args.side,
+                    recruit_zhang_he=args.recruit_zhang_he, coin_delay=args.coin_delay) as log, \
                 live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team),
                                smooth=args.smooth) as view:
             if view.audio_error:

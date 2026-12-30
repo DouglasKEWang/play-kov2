@@ -36,6 +36,33 @@ class Offer:
         self.approach = self.run = None
         self.counter = self.last = self.request = None
 
+    def avoid_charge(self, s, combat, motion, ids):
+        """After declining the rematch, sidestep a distant Meng Huo. Keep
+        the regular spear counter at close range and never aim at Zhang He."""
+        if (self.dialogue is None or self.sent is not None or s.get("prompt")
+                or s.get("pause_combat") or not waiting(s, combat, motion)):
+            return {}
+        foe = next((motion[k] for k in range(29, 36)
+                    if combat.get(k, {}).get("role") == 41 and combat[k].get("hp")
+                    and throw.positioned(motion.get(k, {}))), None)
+        if not foe:
+            return {}
+        out = {}
+        for i, actor in ids.items():
+            if actor != (11, 13, 1) or any(combat.get(k, {}).get("hp")
+                                           for k in range(36, 40) if k != 35+i):
+                continue
+            p, me = s["players"][i], motion.get(35+i, {})
+            if not reactions.ready(p) or not throw.standing(p, me):
+                continue
+            dx = abs(me["world_x"]-foe["world_x"])
+            dy = abs(me["world_y"]-foe["world_y"])
+            if i not in self.dodge and 170 <= dx <= 350 and dy <= 20:
+                self.dodge[i] = UP if p["lane_y"] >= 155 else DOWN
+            if i in self.dodge:
+                out[i] = (0 if dy >= 45 else self.dodge[i]), "保留神龙古水，错开孟获冲锋"
+        return out
+
     def observe(self, f, s, combat, motion, items):
         if self.sent is None:
             if waiting(s, combat, motion) and s.get("prompt") == "dialogue":

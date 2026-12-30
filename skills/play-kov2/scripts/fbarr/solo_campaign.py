@@ -113,14 +113,14 @@ def approach(chapter_signal, role, p):
         return A, "正面攻城，先过周泰再看桥头与龟房"
 
 
-def _hold_exit(s, c, m, cx):
+def _hold_exit(s, c, m, cx, seat=1):
     """Leave the tiger room and its empty cabin before the short clock expires."""
     phase, section = s["phase_byte"], s.get("section_signal")
     if not (phase in (18, 5) and section in (3, 4, 5) or (phase, section) == (9, 3)):
         return
     players = s.get("players") or {}
-    me, body = c.get(36, {}), m.get(36, {})
-    if (set(players) != {1} or players[1].get("open_panel") or not me.get("hp")
+    me, body = c.get(35+seat, {}), m.get(35+seat, {})
+    if (set(players) != {seat} or players[seat].get("open_panel") or not me.get("hp")
             or me.get("role") != me.get("form") or body.get("mode") != 2
             or body.get("vertical_offset") or s.get("boss") or s.get("second_boss")
             or s.get("edge_attacks") or s.get("enemies")):
@@ -152,7 +152,7 @@ def _hold_exit(s, c, m, cx):
         return LEFT | DOWN, "出舱后下到甲板，向左迎击伏兵"
 
 
-def _gangway(previous, s, c, m):
+def _gangway(previous, s, c, m, seat=1):
     """After the fire arrows, walk down off the upper rail before heading out."""
     if s.get("prompt") or s.get("transition") or s.get("position_suspended"):
         return None, None
@@ -160,11 +160,11 @@ def _gangway(previous, s, c, m):
     cx, cy = camera.get("x"), camera.get("y")
     if type(cx) is not int or type(cy) is not int:
         return None, None
-    escape = _hold_exit(s, c, m, cx)
+    escape = _hold_exit(s, c, m, cx, seat)
     if escape:
         return None, escape
     if s["phase_byte"] in (9, 10, 15):
-        walk = _cross(previous, s, c, m, cx, cy)
+        walk = _cross(previous, s, c, m, cx, cy, seat)
         if walk:
             return walk
     marker = ("gangway", s["phase_byte"], s.get("section_signal"))
@@ -172,7 +172,7 @@ def _gangway(previous, s, c, m):
             (x+cx, y+cy, w, h, color, flip, shape) == (1011, 215, 80, 28, 7, 0, 0x5682B5)
             for x, y, w, h, color, flip, shape in s.get("sprites", ())):
         return None, None
-    a, me = c.get(36, {}), m.get(36, {})
+    a, me = c.get(35+seat, {}), m.get(35+seat, {})
     if not a.get("hp") or a.get("role") != a.get("form"):
         return None, None
     if marker == ("gangway", 7, 3):
@@ -194,10 +194,10 @@ def _gangway(previous, s, c, m):
     return marker, (RIGHT | DOWN, "沿右下箭头换船")
 
 
-def _cross(previous, s, c, m, cx, cy):
+def _cross(previous, s, c, m, cx, cy, seat=1):
     """Different exits on the two flagships. Ignore distant, off-screen soldiers."""
     phase = s["phase_byte"]
-    me, a = m.get(36, {}), c.get(36, {})
+    me, a = m.get(35+seat, {}), c.get(35+seat, {})
     x, y = me.get("world_x"), me.get("world_y")
     if (not a.get("hp") or a.get("role") != a.get("form") or s.get("boss")
             or type(x) is not int or type(y) is not int or me.get("vertical_offset")
@@ -228,7 +228,7 @@ def _cross(previous, s, c, m, cx, cy):
         return ("chain", phase), (RIGHT | DOWN, "贴下沿走过连环船")
 
 
-def _dock_ramp(previous, s, c, m):
+def _dock_ramp(previous, s, c, m, seat=1):
     """Leave the low right rail only when the short boarding countdown is live."""
     if (s.get("transition") or s.get("prompt") or s.get("pause_combat")
             or s.get("position_suspended") or s.get("boss") or s.get("second_boss")
@@ -237,8 +237,8 @@ def _dock_ramp(previous, s, c, m):
     t = s.get("timer_hint")
     camera = s.get("camera") or {}
     seats = s.get("players") or {}
-    p, actor, me = seats.get(1) or {}, c.get(36, {}), m.get(36, {})
-    if (type(t) is not int or not 1 <= t <= 9 or set(seats) != {1}
+    p, actor, me = seats.get(seat) or {}, c.get(35+seat, {}), m.get(35+seat, {})
+    if (type(t) is not int or not 1 <= t <= 9 or set(seats) != {seat}
             or not p.get("position_valid") or p.get("pose_hint") or p.get("open_panel")
             or p.get("panel_closed") is not True or type(p.get("lives_with_current")) is not int
             or p["lives_with_current"] < 1
@@ -280,22 +280,50 @@ def _dock_ramp(previous, s, c, m):
     return mark, (RIGHT | UP, "甲板右下受阻，沿右上斜坡登船")
 
 
-def board(previous, s, c, m):
+def shore_choice(s):
+    """The shore wave can finish before or after the usual section change."""
+    if s.get("chapter") != 4 or s.get("phase_byte") != 1:
+        return False
+    section = s.get("section_signal")
+    if section == 1:
+        return True
+    if s.get("chapter_signal") != 4 or s.get("boss") or s.get("second_boss"):
+        return False
+    # The late boat prompt replaces the combat clock with a short countdown.
+    seconds = s.get("timer_hint")
+    return section == 0 or (section == 2 and type(seconds) is int and 0 <= seconds <= 10)
+
+
+def board(previous, s, c, m, *, seat=1, crew_vote=False):
     """Latch each blinking exit only on its own deck, on either route."""
+    if type(seat) is not int or not 1 <= seat <= 4:
+        return None, None
     signal = s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal")
     if signal == (4, 0, 1):
-        return _dock_ramp(previous, s, c, m)
+        return _dock_ramp(previous, s, c, m, seat)
     # Both paths reuse the same exit sign. The active deck number also
     # changes with the speed of the fire, independently of the route.
     if signal[0] == 4 and signal[1] not in (None, 0, 1) and signal[2] is not None:
-        return _gangway(previous, s, c, m)
-    if signal != (4, 1, 1):
+        return _gangway(previous, s, c, m, seat)
+    # The party controller also checks votes outside the usual section.
+    # A clear path alone is not a vote. Wait for a confirmed result.
+    # The late exit briefly hides both the arrow and the timer during
+    # camera shake. Keep an acknowledged vote, never a movement input.
+    if (crew_vote and signal == (4, 1, 2) and s.get("chapter") == 4
+            and s.get("pause_combat") and s.get("timer_hint") is None
+            and not any(s.get(k) for k in ("boss", "second_boss", "prompt",
+                                           "transition", "position_suspended"))):
+        return previous, None
+    off_cycle = signal != (4, 1, 1)
+    if off_cycle and not (crew_vote and shore_choice(s)):
         return None, None
     if s.get("prompt") == "choice":
         votes = s.get("choice_marks") or {}
         side = LEFT if votes.get("B") else RIGHT if votes.get("A") else None
         return side, None
     if s.get("prompt") or s.get("transition") or s.get("position_suspended"):
+        return None, None
+    if off_cycle and previous is None:
         return None, None
     stalled = previous if isinstance(previous, tuple) and previous[:1] == ("step",) else None
     side = stalled[1] if stalled else previous if previous in (LEFT, RIGHT) else None
@@ -308,8 +336,7 @@ def board(previous, s, c, m):
                 side = RIGHT
             elif (x+cam, flip) == (89, 1):
                 side = LEFT
-    a = c.get(36, {})
-    me = m.get(36, {})
+    a, me = c.get(35+seat, {}), m.get(35+seat, {})
     if not side or not a.get("hp") or a.get("role") != a.get("form"):
         return side, None
     x, y = me.get("world_x"), me.get("world_y")

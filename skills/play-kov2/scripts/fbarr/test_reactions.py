@@ -34,6 +34,59 @@ def encounter():
     return board, actors, motion
 
 
+class WaveTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = encounter()
+        self.c[28].update(role=26)
+        self.s.update(chapter=2, boss=dict(name="曹仁"), edge_attacks=[])
+        self.s["enemies"][0].update(shape=0x25889D)
+        self.m[28].update(world_y=190, vertical_offset=-28)
+        self.m[36].update(world_y=219, vertical_offset=0)
+        self.s["players"][1].update(lane_y=195)
+        self.guard = reactions.CloseGuard().wave
+
+    def step(self, f, reasons=None):
+        keys = {k: pgm.C for k in reasons or {}}
+        self.guard.poll(f, self.s, self.c, self.m, self.s["players"], keys, reasons or {})
+        return keys
+
+    def test_wait_for_impact_after_the_jump_animation(self):
+        self.assertEqual(self.step(5), {1: pgm.DOWN})
+        self.s["enemies"].clear()
+        self.m[28].update(mode=2, vertical_offset=0)
+        self.m[36]["world_y"] = 231
+        self.assertEqual(self.step(29), {1: 0})
+        self.assertEqual(self.step(30), {})
+
+    def test_wave_yields_to_priorities_and_checks_the_slot_again(self):
+        self.assertEqual(self.step(7, {1: "曹仁红标"}), {1: pgm.C})
+        self.assertEqual(self.step(8, {1: "曹仁跳劈，保持错线"}), {1: pgm.DOWN})
+        self.s["enemies"].clear()
+        self.c[28].update(role=53)
+        self.assertEqual(self.step(9), {})
+        self.c[28].update(role=26)
+        self.assertEqual(self.step(10), {})
+
+    def test_edge_cue_each_seat_chooses_its_own_input(self):
+        self.s["edge_attacks"] = self.s.pop("enemies")
+        for i in (2, 3, 4):
+            self.s["players"][i] = fighter(311, 195)
+            self.m[i+35] = self.m[36].copy()
+        self.m[37]["vertical_offset"] = -13
+        self.m[38]["world_y"] = 190
+        self.m[39]["world_x"] += 700
+        self.assertEqual(self.step(8), {1: pgm.DOWN, 3: pgm.UP})
+        self.m[28]["mode"] = 8
+        self.assertEqual(self.step(9), {})
+
+    def test_no_guess_on_an_unconfirmed_or_replaced_body(self):
+        self.s["enemies"][0]["shape"] = 0x25605F
+        self.assertEqual(self.step(1), {})
+        self.s["enemies"][0]["shape"] = 0x25889D
+        self.m[28].pop("vertical_offset")
+        self.assertEqual(self.step(2), {})
+
+
 class AxeTests(unittest.TestCase):
     def setUp(self):
         self.s, self.c, self.m = encounter()
@@ -410,6 +463,19 @@ class SharedDefense(unittest.TestCase):
                 self.assertEqual(self.poll(28), {1: pgm.LEFT | pgm.C})
                 self.assertEqual(self.ai.reasons, {1: "飞箭"})
 
+    def test_brief_rider_gap_does_not_press_c_again_or_lock_movement(self):
+        rider = (210, 62, 176, 100, 4, 1, 0x495745)
+        self.s["sprites"] = [rider]
+        for f in range(12):
+            self.poll(f)
+        self.s["sprites"] = []
+        self.assertEqual(self.poll(12), {})
+        self.assertEqual(self.poll(13), {})
+        self.s["sprites"] = [rider]
+        self.assertEqual(self.poll(14), {1: 0})
+        self.s["sprites"] = [(80, 122, 48, 7, 4, 0, 0x4EC759)]
+        self.assertEqual(self.poll(15), {1: pgm.LEFT | pgm.C})
+
     def test_same_side_arrow_interrupts_cart_recovery(self):
         self.s["sprites"] = [(180, 97, 192, 73, 8, 1, 0x780330)]
         for f in range(10):
@@ -446,6 +512,36 @@ class Navigation(unittest.TestCase):
         self.s.update(section_signal=65535, players={2: fighter(224, 168)})
         self.assertEqual(self.route.poll(self.s), (0, pgm.UP))
         self.s["phase_byte"] = 1
+        self.assertIsNone(self.route.poll(self.s))
+        self.assertIsNone(self.route.world_x)
+
+    def test_standing_against_the_wall_only_realigns_the_trapped_player(self):
+        self.route.poll(self.s)
+        body = dict(world_x=1315, world_y=156, mode=2, vertical_offset=0)
+        for f in range(18):
+            self.assertEqual(self.route.align(f, 1, body, pgm.UP), pgm.UP)
+        self.assertEqual(self.route.align(18, 1, body, pgm.UP), pgm.RIGHT)
+        self.assertEqual(self.route.align(18, 2, body, 0), 0)
+        body["world_x"] = 1319
+        self.assertEqual(self.route.align(19, 1, body, pgm.UP), pgm.RIGHT)
+        body["world_x"] = 1326
+        self.assertEqual(self.route.align(20, 1, body, pgm.UP), pgm.UP)
+        body["world_x"] = 1346
+        for f in range(21, 40):
+            pad = self.route.align(f, 1, body, pgm.UP)
+        self.assertEqual(pad, pgm.LEFT)
+        self.assertEqual(self.route.align(41, 1, body, pgm.UP), pgm.UP)
+
+    def test_late_street_needs_the_real_arrow_and_no_enemies(self):
+        arrow = state.xinye_exit([self.marker], self.cam, 2, 0, 2)
+        self.assertEqual(arrow["world_x"], 1330)
+        self.s.update(section_signal=2, exit_hint=None)
+        self.assertIsNone(self.route.poll(self.s))
+        self.s.update(exit_hint=arrow, enemies=[dict(slot=1)])
+        self.assertIsNone(self.route.poll(self.s))
+        self.s["enemies"] = []
+        self.assertEqual(self.route.poll(self.s), (pgm.RIGHT, pgm.LEFT))
+        self.s.update(exit_hint=None, enemies=[dict(slot=1)])
         self.assertIsNone(self.route.poll(self.s))
         self.assertIsNone(self.route.world_x)
 

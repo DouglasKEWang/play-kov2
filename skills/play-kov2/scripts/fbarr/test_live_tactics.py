@@ -49,6 +49,175 @@ def gang(s, c, m):
         m[slot+27] = body(x, y, mode, z)
 
 
+class WhiteTiger(unittest.TestCase):
+    def setUp(self):
+        self.a = tactics.Tactics(mission=True, last_spear=True)
+        self.s, self.c, self.m = scene(seat=2)
+        self.s.update(chapter=5, chapter_signal=7, phase_byte=3, section_signal=5,
+                      boss=dict(name="孙权", slot=1, hp_width=1408))
+        self.p = self.s["players"][2]
+        self.p.update(gauge_full=0, weapon_id_hint="0x0243")
+        self.c[37]["hp"] = 31
+        self.c[28].update(role=9, form=9, hp=1408)
+        self.m[28] = body(132, 208)
+        pack(self.p, (tactics.WHITE_TIGER, 1))
+
+    def options(self):
+        return [a for a in self.a._options(10, self.s, self.c, self.m, {2})
+                if a.code == tactics.WHITE_TIGER]
+
+    def test_white_tiger_requires_the_live_item_and_a_real_receipt(self):
+        aim, = self.options()
+        i, ids = self.a.items, {2: (11, 13, 1)}
+        self.assertEqual(D, i.start(10, self.s, self.c, ids, aim)[0])
+        i.finish(10, (0, D))
+        i.observe(11, self.s, self.c, self.m, ids, {2})
+        self.assertFalse(i.events)
+        self.assertIsNotNone(i.pending)
+        pack(self.p)
+        i.observe(15, self.s, self.c, self.m, ids, {2})
+        self.assertIsNone(i.pending)
+        self.assertEqual([(e["move"], e["before"], e["after"]) for e in i.events],
+                         [("白虎神器", 1, 0)])
+
+    def test_no_wheel_no_throw_before_landing_or_after_the_attack_starts(self):
+        for row, key, other in (
+                (self.m[28], "mode", 1), (self.m[28], "mode", 3),
+                (self.m[28], "vertical_offset", -27), (self.m[28], "world_x", 356),
+                (self.c[28], "hp", 1305), (self.c[28], "form", 13), (self.s, "boss", None),
+                (self.s, "section_signal", 6), (self.s, "pause_combat", True),
+                (self.p, "weapon_id_hint", "0x0242"), (self.p, "gauge_full", 1),
+                (self.p, "hud_item_id", "0x0215"), (self.p, "panel_closed", False),
+                (self.p, "hud_item_count", 2), (self.p, "inventory_slot_count", 2),
+                (self.p, "lives_with_current", 2)):
+            with self.subTest(key=key, other=other):
+                old = row[key]
+                row[key] = other
+                self.assertFalse(self.options())
+                row[key] = old
+        self.c[36] = dict(hp=8)
+        self.assertFalse(self.options())
+
+
+class LastBridgeWater(unittest.TestCase):
+    def setUp(self):
+        self.a = tactics.Tactics(mission=True, last_spear=True)
+        self.s, self.c, self.m = scene(who=11, seat=2)
+        self.s.update(chapter=3, phase_byte=1, section_signal=4)
+        self.p = self.s["players"][2]
+        self.p.update(gauge_full=1, weapon_id_hint="0x0243")
+        self.c[37]["hp"] = 17
+        self.c[28].update(role=41, form=41)
+        self.m[28]["world_x"] = 315
+        pack(self.p, (throw.WATER, 1))
+
+    def water(self):
+        return [a.seat for a in self.a._options(18, self.s, self.c, self.m, {2})
+                if a.code == throw.WATER]
+
+    def test_confirm_stock_and_recheck_the_gap_before_drinking(self):
+        self.assertEqual(self.water(), [2])
+        self.c[29] = dict(role=32, hp=1)
+        self.assertEqual(self.water(), [2])
+        self.c[29]["hp"] = 21
+        self.assertFalse(self.water())
+        self.c[29] = dict(role=56, hp=40)
+        self.assertFalse(self.water())
+        self.m[29] = body(220, 191)
+        self.assertFalse(self.water())
+        self.m[29]["world_y"] = 248
+        self.assertEqual(self.water(), [2])
+        self.s["players"][1] = dict(lives_with_current=1)
+        self.assertFalse(self.water())
+
+    def test_no_hand_off_or_drinking_into_an_attack(self):
+        for row, k, value in ((self.p, "gauge_full", 3), (self.p, "weapon_id_hint", None),
+                              (self.p, "panel_closed", False), (self.s, "hit_lanes", [1]),
+                              (self.c[37], "hp", 70), (self.p, "lives_with_current", 2)):
+            old, row[k] = row.get(k), value
+            self.assertFalse(self.water(), k)
+            row[k] = old
+        pack(self.p, (throw.WATER, 2))
+        self.assertFalse(self.water())
+        pack(self.p, (throw.WATER, 1))
+        self.a = tactics.Tactics(mission=True, last_spear=True, recruit_zhang_he=True)
+        self.assertFalse(self.water())
+
+
+class SternReserves(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = scene(who=5)
+        self.s.update(chapter=4, phase_byte=10, section_signal=3)
+        self.c[36]["hp"] = 28
+        self.c[37] = dict(role=13, form=13, hp=61)
+        self.s["players"][1]["hp_width"] = 88
+        self.s["players"][2] = dict(self.s["players"][1], character_id=11, gauge_full=1)
+        self.m[37] = body(132, 190)
+        self.use = tactics.Tactics(mission=True, last_spear=True)
+
+    def choose(self):
+        return [(a.seat, a.code, a.give) for a in self.use._ship_supplies(
+            150, self.s, self.c, self.m, {1, 2}, True)]
+
+    def test_only_drink_in_a_gap_and_never_throw_to_the_partner(self):
+        pack(self.s["players"][2], (throw.WATER, 1))
+        self.c[28] = dict(role=35, form=35, hp=350)
+        self.s["boss"] = dict(name=throw.BOSSES[35], slot=1, hp_pixels=180)
+        self.assertEqual(self.choose(), [(2, throw.WATER, False)])
+        self.m[28]["world_x"] = 235
+        self.assertFalse(self.choose())
+        self.m[28]["world_y"] += 42
+        self.assertTrue(self.choose())
+        self.s["players"][2]["gauge_full"] = 2
+        self.assertFalse(self.choose())
+        self.s["players"][2]["gauge_full"] = 0
+        self.c[36]["hp"] = 0
+        self.assertFalse(self.choose())
+
+    def test_first_player_can_heal_when_the_deck_is_clear(self):
+        pack(self.s["players"][1], (tactics.WEILINGXIAN, 1))
+        self.assertFalse(self.choose())
+        self.s["enemies"] = []
+        self.c[28]["hp"] = 0
+        self.assertEqual(self.choose(), [(1, tactics.WEILINGXIAN, False)])
+        self.c[36]["hp"] = 31
+        self.assertFalse(self.choose())
+        self.c[36]["hp"] = 28
+        self.s["edge_attacks"] = [dict(slot=2)]
+        self.assertFalse(self.choose())
+
+
+class BridgeReserves(unittest.TestCase):
+    def test_self_use_only_in_a_safe_gap_on_the_last_life(self):
+        for i, who in ((1, 5), (2, 11)):
+            s, c, m = scene(who=who, seat=i)
+            s.update(chapter=3, chapter_signal=3, phase_byte=1, section_signal=4,
+                     boss=dict(name=throw.BOSSES[32], slot=1, hp_pixels=320))
+            c[28] = dict(role=32, form=32, hp=320)
+            p = s["players"][i]
+            pack(p, (throw.WATER, 1))
+            p["gauge_full"] = 1
+            use = tactics.Tactics(mission=True, last_spear=True)
+            offer = lambda: list(use._fight_water(300, s, c, m, {i}, True))
+            self.assertFalse(offer())
+            use.bridge_refill = True
+            bar = s.pop("boss")
+            self.assertFalse(offer())
+            s["boss"] = bar
+            self.assertEqual([(q.code, q.seat, q.give) for q in offer()], [(throw.WATER, i, False)])
+            for change in ({"gauge_full": 2}, {"lives_with_current": 2}, {"panel_closed": False}):
+                orig = p.copy()
+                p.update(change)
+                self.assertFalse(offer())
+                p.update(orig)
+            m[35+i]["world_x"] = 235
+            self.assertFalse(offer())
+            m[35+i]["world_y"] += 44
+            self.assertTrue(offer())
+            c[28]["hp"] = 1
+            self.assertFalse(offer())
+
+
 class AxeHandoff(unittest.TestCase):
     def test_only_an_applied_dodge_may_continue_after_an_override(self):
         # A real Pang Tong contact. The player is already slipping below
@@ -255,16 +424,13 @@ class LiveItems(unittest.TestCase):
         self.m[28].update(world_x=325, mode=6)
         self.c[28].update(role=32, form=32, hp=704)
 
-    def test_book_requires_armed_spear_distant_opening_and_gauge(self):
+    def test_keep_book_on_zhang_he_spin_even_with_full_gauge(self):
         for i in range(1, 5):
             self.book(i)
-            self.assertEqual(self.tick(), D)
-            pack(self.p, (throw.SUN, 2))
-            self.c[28]["hp"] -= 10
-            self.tick()
+            self.assertNotEqual(self.tick(), D)
             self.assertIsNone(self.pilot.items.flight)
             self.assertIsNone(self.pilot.items.track)
-            self.assertEqual([e["event"] for e in self.pilot.events], ["库存确认"])
+            self.assertFalse(self.pilot.items.boosted)
             self.assertEqual({self.tick() for _ in range(212)}, {0})
         for key, value in (("gauge_full", 3), ("weapon_id_hint", "0x0244"), ("mode", 2),
                            ("world_x", 240), ("form", 31), ("hp", 234), ("vertical_offset", -10)):
@@ -329,6 +495,24 @@ class LiveItems(unittest.TestCase):
             self.m[28]["world_y"] -= 14
             expect = 0 if who % 9 in (5, 7) else D
             self.assertEqual(self.tick(), expect, who)
+
+    def test_scholar_needs_live_riders_for_the_earlier_wheel(self):
+        s, c, m = scene(throw.GOLD, who=5)
+        s.update(chapter=4, phase_byte=0)
+        p = s["players"][1]
+        p.update(weapon_id_hint="0x0248", gauge_full=1)
+        pack(p, (throw.GOLD, 2), (throw.LOTUS, 4))
+        c[36]["hp"] = 39
+        for k, dx in ((28, 269), (30, 310), (34, 340)):
+            c[k] = dict(role=52, form=52, hp=93)
+            m[k] = body(m[36]["world_x"] + dx, 190)
+        self.assertEqual(tactics._fan_of_blades(s, c, m, True).slots, (28,))
+        self.assertIsNone(tactics._fan_of_blades(s, c, m, False))
+        for row, key, value in ((c[36], "hp", 49), (c[34], "hp", 0), (c[28], "role", 63),
+                                (m[28], "world_x", 405), (p, "lives_with_current", 2)):
+            old, row[key] = row[key], value
+            self.assertIsNone(tactics._fan_of_blades(s, c, m, True), key)
+            row[key] = old
 
     def test_lotus_waits_for_a_nearby_strike_on_every_seat(self):
         for seat in range(1, 5):
@@ -547,6 +731,45 @@ class LiveItems(unittest.TestCase):
         self.m[28].update(world_x=258, mode=1)
         pack(self.p, (throw.WATER, water), ("0x0225", 1))
 
+    def test_declined_water_dodges_a_distant_charge_only_after_dialogue(self):
+        self.down(seat=2, recruit=False)
+        self.c[29] = dict(role=41, form=41, hp=520)
+        self.m[29] = body(466, 187)
+        self.tick()
+        self.s.update(prompt=None, pause_combat=False)
+        self.assertEqual(self.tick(), 0)
+        self.pilot.offer.dialogue = self.frame-2
+        self.m[29]["world_x"] = 278
+        self.assertEqual(self.tick(), 0)  # close enough to use the spear
+        self.m[29]["world_x"] = 466
+        self.guarding = {2: RIGHT | C}
+        self.assertEqual(self.tick(), 0)
+        self.guarding.clear()
+        self.assertEqual(self.tick(), UP)
+        self.m[37]["world_y"] = 161
+        self.assertEqual(self.tick(), UP)
+        self.m[37]["world_y"] = 142
+        self.assertEqual(self.tick(), 0)
+        self.assertIsNone(self.pilot.offer.sent)
+        self.assertEqual(throw.bag(self.p)[throw.WATER], 1)
+        self.s.update(phase_byte=2)
+        self.tick()
+        self.assertFalse(self.pilot.offer.dodge)
+
+    def test_declined_water_never_moves_a_teammate_or_unconfirmed_target(self):
+        for who, role, friend, offset in ((5, 41, 0, 5), (11, 29, 0, 5),
+                                         (11, 41, 16, 5), (11, 41, 0, 55)):
+            with self.subTest(who=who, role=role, friend=friend, offset=offset):
+                self.down(seat=2, who=who, recruit=False)
+                self.tick()
+                self.pilot.offer.dialogue = self.frame-1
+                self.s.update(prompt=None, pause_combat=False)
+                self.c[29] = dict(role=role, form=role, hp=520)
+                self.c[36] = dict(role=5, form=5, hp=friend)
+                self.m[29] = body(466, 190-offset)
+                self.assertEqual(self.tick(), 0)
+                self.assertFalse(self.pilot.offer.dodge)
+
     def test_solo_keeps_water_for_survival(self):
         for portrait in range(18):
             for bottles in (1, 2):
@@ -640,6 +863,70 @@ class LiveItems(unittest.TestCase):
                 self.s["phase_byte"] = 5
             self.assertEqual(self.tick(), 0)
             self.assertIsNone(self.pilot.offer.sent)
+
+    def _well_pair(self):
+        self.start(who=11, seat=2, challenge=False, mission=True)
+        self.managed.add(1)
+        one = self.s["players"][1] = dict(self.p, character_id=5)
+        self.c[36] = dict(role=5, form=5, hp=48)
+        self.m[36] = body(238, 188)
+        self.s.update(chapter=3, chapter_signal=3, phase_byte=5, section_signal=4,
+                      enemies=[], chests=[])
+        self.p.update(gauge_full=0, weapon_id_hint="0x0243")
+        pack(one, (throw.WATER, 1))
+        pack(self.p, (throw.WATER, 1))
+
+    def _exit_tick(self, **opts):
+        moves = self.pilot.poll(self.frame, self.s, self.c, self.m, self.guard, self.guarding,
+                                self.managed, well_exit=True, **opts)
+        keys = tuple(moves.get(i, (0, ""))[0] for i in (1, 2))
+        self.pilot.finish(self.frame, keys)
+        self.frame += 1
+        return keys
+
+    def test_well_drink_only_the_spare_before_leaving(self):
+        self._well_pair()
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(self._exit_tick(), (0, D))
+        self.assertFalse(self.pilot.items.pending.aim.give)
+        self.assertEqual(self._exit_tick(), (0, 0))
+        pack(self.p)
+        self.p.update(gauge_full=5)
+        self.assertEqual(self._exit_tick(), (0, 0))
+        self.assertEqual(self.pilot.items.stats["2P 神龙古水消耗"], 1)
+        self.assertEqual(throw.bag(self.s["players"][1])[throw.WATER], 1)
+
+    def test_well_drink_declines_unsafe_or_unconfirmed_bottles(self):
+        for case in ("missing", "stack", "gauge", "other", "danger", "recruit", "prompt",
+                     "unverified", "chest", "menu", "protected", "hurt"):
+            with self.subTest(case=case):
+                self._well_pair()
+                if case == "missing":
+                    pack(self.s["players"][1])
+                if case == "stack":
+                    pack(self.p, (throw.WATER, 2))
+                if case == "gauge":
+                    self.p["gauge_full"] = 1
+                if case == "other":
+                    self.p["weapon_id_hint"] = None
+                if case == "danger":
+                    self.s["enemies"] = [dict(slot=1)]
+                if case == "recruit":
+                    self.pilot.recruit_zhang_he = True
+                if case == "prompt":
+                    self.s["prompt"] = "dialogue"
+                if case == "unverified":
+                    self.p["inventory_slot_count"] = 2
+                if case == "chest":
+                    self.s["chests"] = [dict(source="stream_3")]
+                if case == "menu":
+                    self.s["players"][1]["open_panel"] = "items"
+                if case == "hurt":
+                    self.tick()
+                    self.c[37]["hp"] -= 1
+                self.assertEqual(self._exit_tick(protected=case == "protected"), (0, 0))
+                self.assertIsNone(self.pilot.items.active)
+                self.assertIsNone(self.pilot.items.pending)
 
     def test_zero_meter_and_safe_lane_for_self_drink(self):
         self.start(throw.WATER)

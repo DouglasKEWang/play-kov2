@@ -37,8 +37,7 @@ class Puzzle(unittest.TestCase):
         self.assertEqual(self.boxes((5, 8)), [])
         struct.pack_into(">H", self.ram, 0x13DC8, 4)
         self.assertFalse(self.boxes())
-        # 1P alone encounters the same formation with section 4. A second
-        # seat at that section is still before the puzzle.
+        # A second seat on section 4 requires the observed Jiangxia pair.
         self.ram[0x13DDA] = 1
         self.assertEqual(self.boxes(), boxes)
         self.ram[0x13DDA + 0x406] = 1
@@ -51,6 +50,40 @@ class Puzzle(unittest.TestCase):
         self.assertEqual(self.boxes()[0]["source"], "third")
         self.add(0x17C6C, 47, 143, 80, 40, 0x77A0DE, 205)
         self.assertFalse(self.boxes())
+
+    def test_jiangxia_pair_opens_the_turtle_room_one_section_earlier(self):
+        d = self.ram
+        d[0x13AD0:0x13AD2] = bytes((8, 7))
+        d[0x13DC9] = 4
+        for seat, portrait in enumerate((5, 11)):
+            pos = 0x13DD4 + 0x406*seat
+            d[pos:pos+3] = bytes((2, seat, portrait))
+            d[pos+6] = 104
+        self.add(0x17C6C, 161, 150, 64, 29, 0x77A066, 201)
+        self.assertEqual([b["source"] for b in self.boxes()], ["center"])
+        self.assertFalse(self.boxes((7, 2)))
+        for off, value in ((0x13DC9, 3), (0x13DD6, 14), (0x13DD6+0x406, 2),
+                           (0x13DDA, 0), (0x13DDA+2*0x406, 104)):
+            old, d[off] = d[off], value
+            self.assertFalse(self.boxes(), off)
+            d[off] = old
+
+        def held(appearance, spare, count=1):
+            struct.pack_into(">IIHH", d, 0xDB86, appearance, 0xA00000, 2, 0x200)
+            d[0x11534] = 1
+            return st._weapon_id_hint(d, 0, 5, [dict(id=spare, count=count)], {}, [])
+
+        for phase, section in ((8, 4), (2, 4), (3, 4), (3, 5), (3, 6)):
+            d[0x13AD0], d[0x13DC9] = phase, section
+            self.assertEqual(held(0x387480, "0x0262"), "0x024D")
+            self.assertEqual(held(0x387500, "0x024D"), "0x0262")
+            self.assertIsNone(held(0x387480, "0x024D"))
+            self.assertIsNone(held(0x387500, "0x024D", 2))
+            d[0x13DD6+0x406] = 2
+            self.assertIsNone(held(0x387480, "0x0262"))
+            d[0x13DD6+0x406] = 11
+        d[0x13AD0] = 1
+        self.assertIsNone(held(0x387500, "0x024D"))
 
     def test_equipped_fan_needs_matching_spares(self):
         items = [{"id": x} for x in ("0x0262", "0x024C")]

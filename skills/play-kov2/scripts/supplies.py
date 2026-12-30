@@ -138,7 +138,12 @@ class _Plan:
             full_bars, target = self.gauges.get(s, (0, 0))
             return full_bars < target
 
-        holder = self.water_holder = min(single or full or empty or maybe, key=short)
+        # Prefer the known Xiahou Dun collision runner only on an opening
+        # tie. Observed stock and a declared gauge deficit still win.
+        opening = ("夏侯惇" not in self.lost and not (single or full)
+                   and len(self.seats) == 2 and set(self.role.values()) == {"孔明", "血赵云"})
+        holder = self.water_holder = min(single or full or empty or maybe,
+                                         key=lambda s: (short(s), opening and self.role[s] != "血赵云"))
         second = next((s for s in empty + maybe if s != holder), None)
         if full:
             note = " 已叠神龙古水。B+C 会整叠丢出，D 一次只喝一瓶。"
@@ -147,6 +152,8 @@ class _Plan:
             self.warnings.append("、".join(f"{s}P" for s in full) + note)
         early = "夏侯惇" not in self.lost
         intro = "天亮前撞夏侯惇一次取首瓶。" if early and not (single or full) else ""
+        if intro and opening:
+            intro += f"核对 {holder}P 背包已多一瓶。"
         if len(self.seats) > 1:
             intro += "前两瓶分人拿，"
             intro += f"{second}P 空手才接第二瓶。" if second else "已有水的人别再叠。"

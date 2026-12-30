@@ -1,10 +1,12 @@
 """Per-seat decisions for visible loot and the chapter-one powder sites."""
 if __package__:
+    from . import live_duo_armor as armor
     from .agent_game import VECTOR
     from .kov2_state import FIRE_POINTS, item_ready
     from .pgm import A, C, D, DOWN, LEFT, RIGHT, UP
     from .reactions import face_left
 else:
+    import live_duo_armor as armor
     from agent_game import VECTOR
     from kov2_state import FIRE_POINTS, item_ready
     from pgm import A, C, D, DOWN, LEFT, RIGHT, UP
@@ -43,7 +45,7 @@ def capacity(p, code):
     return slots < 8 or bool(quantity(p, code))
 
 
-def allocate(players, drops, threats):
+def allocate(players, drops, threats, *, powder=False):
     """Match each visible drop at most once. Only eligible seats are supplied."""
     # The seal, water troops and food can land one pickup apart. Leave the
     # first approach to Kongming before either seat spends a slot on a scroll.
@@ -53,9 +55,15 @@ def allocate(players, drops, threats):
         return {1: seal}
     free = dict(players)
     result = {}
-    for obj in sorted(drops, key=lambda d: (d.get("item_id") != XIAHOU_SEAL,
-                                             d.get("item_id") != WATER, d.get("item_id") != FIRE,
-                                             not d.get("observed_heal_pixels"), not d.get("item_id"))):
+    def priority(d):
+        code = d.get("item_id")
+        mission = code != WATER, code != FIRE
+        food = not d.get("observed_heal_pixels")
+        # At Bowangpo collect ammunition for the four powder sites.
+        return (code != XIAHOU_SEAL, mission, food, not code) if powder else (
+            code != XIAHOU_SEAL, food, mission, not code)
+
+    for obj in sorted(drops, key=priority):
         if not free or obj.get("center_x") is None or obj.get("lane_y") is None:
             continue
         code, kind = obj.get("item_id"), obj.get("kind")
@@ -64,7 +72,9 @@ def allocate(players, drops, threats):
             hurt = [i for i in free if free[i].get("hp_width") and free[i]["hp_pixels"] < free[i]["hp_width"]]
             if not hurt:
                 continue
-            candidates = [min(hurt, key=lambda i: free[i]["hp_pixels"] / free[i]["hp_width"])]
+            candidates = [min(hurt, key=lambda i: (free[i]["hp_pixels"],
+                                                    free[i]["hp_pixels"] / free[i]["hp_width"],
+                                                    distance(free[i], obj)))]
         elif code and kind in ("inventory", "weapon"):
             candidates = [i for i in free if capacity(free[i], code)]
             if kind == "weapon" and code not in OWNERS:
@@ -78,7 +88,7 @@ def allocate(players, drops, threats):
             elif code == FIRE and candidates:
                 fewest = min(quantity(free[i], FIRE) for i in candidates)
                 candidates = [i for i in candidates if quantity(free[i], FIRE) == fewest]
-        elif kind != "score" or threats:
+        elif kind != "score" or threats or not 12 <= obj["center_x"] <= 436:
             continue
         if candidates:
             i = min(candidates, key=lambda i: (distance(free[i], obj), i))
@@ -91,6 +101,160 @@ def pickup(p, obj, tick):
     if obj.get("item_id") == CAO_REN_SEAL:
         return go(p, obj["center_x"], obj["lane_y"], 5, 4) or (A if tick % 2 else 0)
     return go(p, obj["center_x"], obj["lane_y"]) or (A if tick % 2 else 0)
+
+
+class ArmorPickup:
+    """One managed seat at a time, after confirmed clearance of a story fight."""
+
+    def __init__(self):
+        self.last = self.room = self.at_feet = self.pending = self.receipt = None
+        self.remnants = self.quiet_at = None
+        self.pursuit = {}
+        self.expired = set()
+
+    @staticmethod
+    def _writ_needed(s):
+        for player in s.get("players", {}).values():
+            rows = player.get("item_candidates") or ()
+            if (player.get("spent_seals") or player.get("inventory_slot_count") != len(rows)
+                    or any(not isinstance(row.get("id"), str) or not row["id"]
+                           or "0x022E" <= row["id"] <= "0x023B" for row in rows)
+                    or {row.get("slot") for row in rows} != set(range(1, len(rows)+1))):
+                return True
+        return False
+
+    @staticmethod
+    def _clear(s, combat):
+        if (s.get("chapter") not in range(1, 7)
+                or any(s.get(key) for key in ("prompt", "transition", "position_suspended", "horse_race",
+                        "pause_combat", "edge_attacks", "hit_lanes", "exit_hint", "chests", "road_carts",
+                        "refuge_cart", "fire_cave", "wei_ship", "wu_ship"))
+                or (s.get("well") or {}).get("entry_arrow") or (s.get("dam") or {}).get("stage", 3) < 3
+                or any(not d.get("burning") for d in s.get("fire_sites", ()))
+                or any(p.get("open_panel") for p in s.get("players", {}).values())
+                or type(s.get("timer_hint")) is int and s["timer_hint"] <= 3):
+            return False
+        # A boss name can linger at zero, and can also blink out while the
+        # boss is still alive. Never take a missing sprite as a kill.
+        for e in (s.get("boss"), s.get("second_boss"), *s.get("enemies", ())):
+            if not e:
+                continue
+            slot = e.get("slot")
+            if (type(slot) is not int or not 1 <= slot <= 8 or combat.get(slot+27, {}).get("hp") != 0
+                    or e.get("hp_pixels")):
+                return False
+        # A has no item selector. Do not strand a shared order, a weapon, a
+        # route item or a heal, or blindly press A in an overlapping pile.
+        for obj in s.get("drops", ()):
+            if obj.get("kind") in ("score", "equipment") and not obj.get("observed_heal_pixels"):
+                continue
+            if obj.get("kind") == "seal_refill" and not ArmorPickup._writ_needed(s):
+                continue
+            if (obj.get("kind") != "inventory" or obj.get("observed_heal_pixels")
+                    or obj.get("item_id") not in ("0x0223", "0x022A", "0x022C", "0x022D")):
+                return False
+        return True
+
+    def _no_attackers(self, f, combat, motion, cx):
+        # Cao Ren can remain at one HP far above the playfield, with an
+        # old lancer standing offscreen. Wait for repeated stationary reads.
+        previous, self.remnants = self.remnants, None
+        rows = []
+        for k in range(28, 36):
+            actor, b = combat.get(k, {}), motion.get(k, {})
+            role, hp = actor.get("role"), actor.get("hp")
+            if not hp:
+                continue
+            x, y, mode, z = (b.get(key) for key in ("world_x", "world_y", "mode", "vertical_offset"))
+            if any(type(v) is not int for v in (x, y, mode, z)):
+                return False
+            retired = role == 26 and hp == 1 and mode == 1 and z <= -180
+            outside = x < cx-30 or x >= cx+478
+            beyond = role in (48, 53) and mode == 2 and z == 0 and outside
+            # A missing sprite is not proof that the heavy guard has retired.
+            # Only tolerate a stationary remnant well offscreen, never a swing.
+            if role == 56:
+                beyond = (actor.get("form") == role and outside and mode in (2, 8) and z == 0
+                          and not b.get("attack_group"))
+            if not (retired or beyond):
+                return False
+            rows.append((k, role, hp, x, y, mode, z))
+        self.remnants = rows
+        if rows != previous:
+            self.quiet_at = f
+        return not rows or f-self.quiet_at >= 8
+
+    def poll(self, f, s, combat, motion, eligible):
+        room = s.get("chapter"), s.get("phase_byte")
+        if self.room != room or self.last != f-1:
+            self.__init__()
+            self.room = room
+        self.last = f
+        released, self.at_feet = self.at_feet, None
+        players = s.get("players") or {}
+        if self.pending:
+            sent, seat, old, code, anchor, hero = self.pending
+            p = players.get(seat) or {}
+            if p.get("character_id") == hero and not p.get("form_hint") and armor.worn(p) == code:
+                self.receipt = f, seat, old, code
+                self.expired.add(anchor)
+            elif f-sent < 30:
+                return
+            self.pending = None
+        drops = s.get("drops") or ()
+        if not eligible or not any(d.get("kind") == "equipment" for d in drops) or not self._clear(s, combat):
+            self.remnants = None
+            return
+        camera = s.get("camera") or {}
+        cx, cy = camera.get("x"), camera.get("y")
+        if type(cx) is not int or type(cy) is not int:
+            self.remnants = None
+            return
+        if not self._no_attackers(f, combat, motion, cx):
+            return
+        free = set()
+        for i in eligible:
+            p, me = players.get(i) or {}, motion.get(i+35, {})
+            if (p.get("panel_closed") and me.get("mode") == 2 and me.get("vertical_offset") == 0
+                    and type(me.get("world_x")) is int and type(me.get("world_y")) is int):
+                free.add(i)
+        safe = []
+        for d in drops:
+            if d.get("kind") != "equipment" or any(type(d.get(k)) is not int for k in ("center_x", "lane_y")):
+                continue
+            if (d.get("item_id"), cx+d["center_x"], cy+d["lane_y"]) in self.expired:
+                continue
+            if any(other is not d and type(other.get("center_x")) is int and type(other.get("lane_y")) is int
+                   and abs(other["center_x"]-d["center_x"]) <= 22
+                   and abs(other["lane_y"]-d["lane_y"]) <= 12 for other in drops):
+                continue
+            safe.append(d)
+        fire = s.get("xinye_fire") is True or any(d.get("burning") for d in s.get("fire_sites", ()))
+        order = armor.choose(dict(s, drops=safe), combat, eligible=free, threat="火" if fire else "普通")
+        if not order:
+            return
+        i, d = order
+        me = motion[35+i]
+        code, x, y = d["item_id"], cx+d["center_x"], cy+d["lane_y"]
+        anchor = code, x, y
+        dx, dy = x-me["world_x"], y-me["world_y"]
+        cost = abs(dx) + 3*abs(dy)
+        since, best, tries = self.pursuit.get(anchor, (f, cost, 0))
+        if cost+4 < best:
+            since, best = f, cost
+        if f-since >= 60 or tries >= 180:
+            self.expired.add(anchor)
+            return
+        self.pursuit[anchor] = since, best, tries+1
+        move = go(dict(center_x=me["world_x"], lane_y=me["world_y"]), x, y, 6, 4)
+        name = armor.ROWS[code]["name"]
+        if move:
+            return i, move, "靠近" + name
+        if released != (i, anchor):
+            self.at_feet = i, anchor
+            return i, 0, "松手对准" + name
+        self.pending = f, i, armor.worn(players[i]), code, anchor, players[i]["character_id"]
+        return i, A, "尝试拾取" + name
 
 
 def fire_room(s):
@@ -118,6 +282,7 @@ class Powder:
         self.wait_from = self.all_lit = None
         self.approach = False
         self.boss_x = None
+        self.watch_lower = self.lowering = False
         self.note = None
 
     def active(self, s):
@@ -211,6 +376,22 @@ class Powder:
         # With 1P aiming at world Y=240 the camera follows 2P upward.
         # Keep the lower marker visible without drawing the rider past it.
         lure_y = 220 if point == "lower" and owner == 1 else 195
+        departure = 280 if self.approach else None
+        if self.watch_lower and left and "lower" in self.lit:
+            # The lower flame can slip off the bottom even while both players
+            # are in place. Hold the helper low once it comes back into view.
+            bottom = next((row for row in s.get("fire_sites", ()) if row["point"] == "lower"), None)
+            cy = (s.get("camera") or {}).get("y")
+            if (bottom and bottom["burning"] and not bottom["position_valid"]
+                    and cy is not None and bottom.get("world_y") is not None
+                    and bottom["world_y"] - cy >= 224):
+                self.lowering = True
+            if self.lowering:
+                xs, ys = zip(*FIRE_POINTS)
+                lure_y = (max(ys) + y) // 2
+                departure = max(xs) - (max(xs) - min(xs)) // 8
+        else:
+            self.lowering = False
         for i in available:
             actor = motion[35+i]
             here = dict(center_x=actor["world_x"], lane_y=actor["world_y"])
@@ -224,7 +405,8 @@ class Powder:
         # A bomb takes about 30 frames to land. Don't release it as the rider
         # is leaving the right edge of the powder field.
         previous, self.boss_x = self.boss_x, body["world_x"]
-        if self.approach and self.boss_x > 280 and (previous is None or self.boss_x >= previous):
+        if departure is not None and self.boss_x > departure and (
+                previous is None or self.boss_x >= previous):
             return quiet
         seen = {d["point"] for d in s["fire_sites"] if d["position_valid"]}
         if (not quiet[3 - owner] and seen == set(FIRE_POINTS.values()) and f - self.closing >= 12

@@ -14,6 +14,57 @@ class Equipment(unittest.TestCase):
     def plan(self, *items, needs=(), **kwargs):
         return team.recommend(self.roster, gear=self.gear, ground=items, needs=needs, **kwargs)["equipment"]
 
+    def test_starter_sword_is_shared_but_exclusive_upgrades_are_not(self):
+        for sage in ("孔明", "智孔明"):
+            for name in ("倚天剑", "青釭剑", "玄铁鸳鸯简"):
+                self.assertIsNone(equipment.weapon_profile(sage, name))
+        for rider in ("马超", "锦马超"):
+            for name in ("五火神焰扇", "天罡劈水扇", "赤峰剑", "巫羽"):
+                self.assertIsNone(equipment.weapon_profile(rider, name))
+        for hero in ("马超", "孔明"):
+            self.assertEqual(equipment.weapon_profile(hero, "初始")["id"], "0x0248")
+        plan = team.recommend(["孔明", "马超"], seats=[4, 2],
+                              gear=["4:五火神焰扇:无甲", "2:青釭剑:无甲"],
+                              ground=["长剑", "赤峰剑"], spare=["4:长剑"])
+        chosen = {v["item"]: v["seat"] for v in plan["equipment"]["weapon_moves"]}
+        self.assertEqual(chosen, {"长剑": 2, "赤峰剑": 4})
+        self.assertNotIn("长剑", plan["pending"])
+        self.assertNotIn("长剑", [j["item"] for j in plan["jobs"]])
+
+    def test_sword_in_hand_or_bag_and_full_inventory_skip_pickup(self):
+        for held, spare, space in (("初始", [], []), ("长剑", [], []),
+                                   ("青釭剑", ["1:长剑"], []), ("青釭剑", [], ["1:0"])):
+            p = team.recommend(["马超"], gear=[f"1:{held}:无甲"], spare=spare,
+                               ground=["长剑"], space=space)
+            self.assertIsNone(p["equipment"]["weapon_moves"][0]["seat"])
+        p = team.recommend(["孔明", "马超"], gear=["1:五火神焰扇:未知", "2:青釭剑:未知"],
+                           ground=["长剑", "长剑"])
+        self.assertCountEqual([v["seat"] for v in p["equipment"]["weapon_moves"]], [1, 2])
+
+    def test_known_spare_counts_as_owned_but_not_equipped(self):
+        r = team.recommend(["孔明"], goals=["赤峰剑"], gear=["1:五火神焰扇:无甲"],
+                           spare=["1:赤峰剑"], ground=["赤峰剑"])
+        self.assertIn("赤峰剑", r["fulfilled"])
+        self.assertEqual(r["equipment"]["roster"][0]["weapon_profile"]["id"], "0x024C")
+        self.assertIsNone(r["equipment"]["weapon_moves"][0]["seat"])
+        for items in (["1:青釭剑"], ["1:长剑"], ["1:赤峰剑", "1:赤峰剑"], ["2:长剑"]):
+            with self.assertRaises(ValueError):
+                team.recommend(["孔明"], gear=["1:初始:无甲"], spare=items)
+        with self.assertRaises(ValueError):
+            team.recommend(["孔明"], space=["1:8"], spare=["1:赤峰剑"])
+
+    def test_wu_route_uses_spear_before_the_fork_and_honors_spares(self):
+        party = ["孔明", "血赵云"]
+        goal = team.recommend(party)
+        self.assertIn("赤峰剑", [j["item"] for j in goal["jobs"]])
+        self.assertTrue(any("不交神龙古水" in n for n in goal["notes"]))
+        given = team.recommend(party, goals=["张郃"], side="wei")
+        self.assertFalse(any("不交神龙古水" in n for n in given["notes"]))
+        self.assertNotIn("赤峰剑", [j["item"] for j in given["jobs"]])
+        carried = team.recommend(party, spare=["2:红缨梨花枪"])
+        self.assertNotIn("红缨梨花枪", [j["item"] for j in carried["jobs"]])
+        self.assertFalse(any("先取红缨梨花枪" in n for n in carried["notes"]))
+
     def test_signed_pickup_power_is_independent_of_hit_count(self):
         staff = equipment.weapon_profile("孙权", "盘龙三节棍")
         self.assertEqual((staff["factor64"], staff["power_percent"]), (52, -18))

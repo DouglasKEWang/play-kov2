@@ -48,11 +48,11 @@ def spear(p):
                                                for v in p["item_candidates"]))
 
 
-LAST_BAR_FIGHTS = {"徐晃", "孙权", "曹操"}
+LAST_BAR_FIGHTS = {"徐晃", "孙权", "曹操", "张辽"}
 
 
 def can_spend(player, boss=None):
-    """A timed recruitment or a final fight can use the last bar of this seat."""
+    """Only specific boss relays can use the last bar of this seat."""
     reserve = 0 if boss in LAST_BAR_FIGHTS else 1
     bars = player.get("gauge_full")
     return type(bars) is int and reserve < bars <= 5
@@ -119,17 +119,25 @@ class Crowd:
                     or facing is None or body["mode"] != 2):
                 return
             side = LEFT if facing else RIGHT
+            self.targets = tuple(sorted(j-27 for j in near))
             self.active = f, side, actor["hp"]
-            self.retry = f+600
+            # At Changban a pack can split while backing up, before B was ever sent.
+            # Retry only from a new threat evaluation. An actual B keeps the full lock.
+            recover = (room == (3, 1) and s.get("section_signal") == 3
+                       and set(s["players"]) == {1, 2} and actor["hp"] <= 40
+                       and all((t or {}).get("lives_with_current") == 1 for t in s["players"].values()))
+            self.retry = f + (18 if recover else 600)
             age = 0
         if age < 4:
             return RIGHT if side == LEFT else LEFT
+        if age == 4:
+            self.retry = start + 600
         return side | B if age < 8 else 0
 
 
 class Relay:
     # A positive list avoids assuming every boss can be lifted.
-    candidates = {"曹仁", "牛金", "徐晃", "孙权", "曹操", "沙摩柯", "黄盖"}
+    candidates = {"曹仁", "牛金", "徐晃", "孙权", "曹操", "沙摩柯", "黄盖", "张辽"}
 
     def __init__(self, *, cao="auto"):
         if cao not in ("auto", "phoenix", "dragon", "save"):
@@ -143,7 +151,7 @@ class Relay:
         if self.stage and self.paid:
             # One paid setup at Cao Ren, even after a clean hit. Carry the
             # remaining bars into Changban. A miss ends retries at any boss.
-            if self.name == "曹仁" or not self.connected:
+            if self.name in ("曹仁", "张郃") or not self.connected:
                 self.blocked = self.name
             if not self.connected:
                 self.note = ("曹仁猛龙出闸未确认接雷，收手留气" if self.stage in ("猛龙出闸", "落雷术")
@@ -155,6 +163,52 @@ class Relay:
             return False
         # Carry two bars across Cao Ren: escort and the lower-right weapon chest.
         return self.name != "曹仁" or (one["gauge_full"] >= 3 and hp >= 132)
+
+    def bridge(self, f, s, combat, motion, *, busy=False):
+        """Intercept a grounded chain spin. Never chase an airborne arrival."""
+        if self.stage and self.name != "张郃":
+            return
+        boss, body = s.get("boss") or {}, combat.get(28, {})
+        pair = s.get("players") or {}
+        if (busy or (s.get("chapter"), s.get("phase_byte")) != (3, 1)
+                or s.get("prompt") or s.get("transition") or s.get("second_boss")
+                or (boss.get("name"), boss.get("slot")) != ("张郃", 1)
+                or (body.get("role"), body.get("form")) != (32, 32)
+                or any(not combat.get(i, {}).get("hp") for i in (36, 37))
+                or any(p.get("open_panel") or p.get("form_hint") for p in pair.values())):
+            return self.cancel()
+        e = next((t for t in s.get("enemies", ()) if t.get("slot") == 1 and t.get("is_boss")), None)
+        if not self.stage:
+            if (self.blocked == "张郃" or f < self.retry or s.get("pause_combat")
+                    or not e or not 60 < e["center_x"] < 388 or set(pair) != {1, 2}
+                    or (s.get("effects") or {}).get("bagua")
+                    or (body.get("hp") or 0) < 240 or boss.get("hp_pixels") != body["hp"]
+                    or any((combat.get(t.get("slot", 0) + 27, {}).get("hp") or 0) > 1
+                           for t in s.get("enemies", ()) if t.get("slot") != 1)):
+                return
+            target, first, second = (motion.get(k, {}) for k in (28, 36, 37))
+            if (not self._tracked(target, first, second)
+                    or (target["mode"], first["mode"], second["mode"]) != (6, 2, 2)
+                    or any(t["vertical_offset"] for t in (target, first, second))
+                    or not 60 <= abs(first["world_x"] - target["world_x"]) <= 162
+                    or abs(second["world_x"] - target["world_x"]) > 209
+                    or abs(first["world_y"] - target["world_y"]) > 20
+                    or abs(second["world_y"] - target["world_y"]) > 32):
+                return
+            for i, role, hero in ((1, 5, 5), (2, 13, 11)):
+                p, a = pair[i], combat[35+i]
+                if ((a.get("role"), a.get("form")) != (role, role) or p.get("character_id") != hero
+                        or not p.get("position_valid") or not p.get("panel_closed")
+                        or not can_spend(p)):
+                    return
+            if pair[2].get("weapon_id_hint") not in ("0x0242", "0x0243"):
+                return
+            self.slot, self.role, self.name = 1, 32, "张郃"
+            self.connected = self.paid = False
+            self.start = self.last_seen = f
+            self.until, self.retry = f + 300, f + 480
+            self.stage, self.bars = "八阵图", pair[1]["gauge_full"]
+        return self.poll(f, s, pair, e, False, combat, motion)
 
     def _cao(self, s, pair, combat, motion):
         """Pick a branch only for a verified solitary, grounded opponent."""
@@ -264,6 +318,16 @@ class Relay:
                     or motion.get(37, {}).get("mode") != 2
                     or not on_line(pair[1], e, 84) or not on_line(pair[2], e, 140)
                     or not 60 < e["center_x"] < 388):
+                return None
+            # Jiangling on the wagon route. Keep the last bars outside the
+            # verified fan + spear pairing, even if a boss label persists.
+            if name == "张辽" and (
+                    (s.get("chapter"), s.get("phase_byte")) != (5, 5)
+                    or e.get("slot") != 1 or boss.get("slot") != 1
+                    or combat.get(28, {}).get("role") != 33
+                    or (pair[1].get("character_id"), pair[2].get("character_id")) != (5, 11)
+                    or pair[1].get("weapon_id_hint") != "0x024C"
+                    or pair[2].get("weapon_id_hint") != "0x0243"):
                 return None
             self.slot, self.name = e["slot"], name
             body = combat.get(27 + self.slot, {})
@@ -387,7 +451,7 @@ class Relay:
             return go(one, e["center_x"], e["lane_y"], 48, 7), 0
         # Only assist while the target is up and the hit count is visible.
         weapon = one.get("weapon_id_hint")
-        if weapon == "0x0262" and 22 <= age < 34:
+        if (weapon == "0x0262" or self.name == "张郃" and weapon == "0x024C") and 22 <= age < 34:
             return motion_a(1, side)[(age - 22) // 4], 0
         if weapon in ("0x024D", "0x0261") and 18 <= age < 74 and (age - 18) % 14 < 4:
             return side | A, 0

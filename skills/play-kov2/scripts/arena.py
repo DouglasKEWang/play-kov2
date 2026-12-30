@@ -105,6 +105,7 @@ def drive(game, view, session, limit):
             initial=None,
         )
         battle = Battle(plan["pairs"], portrait, role)
+        stalled = spar.StalledAttack()
         state_label = None
         accounts = []
         injuries = []
@@ -143,6 +144,9 @@ def drive(game, view, session, limit):
             if evidence.get("start"):
                 accounts.append(Balance(tuple(battle.schedule.current.initial.values())))
                 injuries.append(injury())
+            if not battle.reason and stalled.observe(f, state, combat, motion):
+                stats["stalled_attack"] = stalled.evidence(state)
+                label = battle.reason = stalled.reason
             final = bool(battle.reason or f >= limit)
             if not final:
                 try:

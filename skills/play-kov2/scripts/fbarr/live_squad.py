@@ -4,6 +4,7 @@ if __package__:
     from .live_chain import Chains, HERO, _body
     from .live_special import BossSpecial
     from .live_deity import Summons
+    from .live_items import ArmorPickup
     from .live_tactics import Tactics
     from .pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 else:
@@ -12,6 +13,7 @@ else:
     from live_chain import Chains, HERO, _body
     from live_special import BossSpecial
     from live_deity import Summons
+    from live_items import ArmorPickup
     from live_tactics import Tactics
     from pgm import A, DOWN, LEFT, RIGHT, UP, keymask
 
@@ -49,7 +51,7 @@ def _approach(f, i, p, target, state, motion):
 
 
 class Squad:
-    """A live fight only. Use the story controller for routes, loot and prompts."""
+    """Fight and collect safe armor. Story routes, other loot and prompts stay with the caller."""
 
     def __init__(self, goal="auto", *, challenge=False):
         self.chains = Chains(goal)
@@ -60,6 +62,7 @@ class Squad:
         self.guard = reactions.Defense(challenge=challenge, breakout=True)
         self.labels = {}
         self.assigned = {}
+        self.armor = ArmorPickup()
 
     def decide(self, f, s, combat, motion, pads, *, seats=None):
         if not 1 <= len(pads) <= 4:
@@ -117,6 +120,24 @@ class Squad:
             if i in self.chains.active and self.chains.target(i, targets) is None:
                 self.chains.cancel(i, "目标离场")
                 self.labels[i] = "目标离场"
+                free.remove(i)
+
+        if not self.challenge:
+            if not hasattr(self, "armor"):
+                self.armor = ArmorPickup()
+            quiet = (playing and not targets and not guard and not moves and not follow
+                     and not self.chains.active and not self.special.active
+                     and not self.tactics.items.active and not self.tactics.items.pending)
+            pickup = self.armor.poll(f, s, combat, motion, free if quiet else ())
+            if self.armor.receipt and self.armor.receipt[0] == f:
+                _, seat, old, code = self.armor.receipt
+                self.tactics.events.append(dict(seat=seat, move="护甲", event="穿戴确认",
+                                                before=old, after=code))
+            if pickup:
+                i, out_key, label = pickup
+                out[i-1], self.labels[i] = out_key, label
+                if out_key == A:
+                    self.tactics.events.append(dict(seat=i, move="护甲", event="拾取按键", reason=label))
                 free.remove(i)
 
         def cost(i, e):

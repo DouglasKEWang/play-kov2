@@ -79,7 +79,7 @@ def dry(s, terrain, seat, challenge):
     if challenge:
         return area == (8, 0) and s.get("section_signal") == 0
     # In particular, do not whitelist mixed bank / water areas by chapter.
-    return area in ((1, 0), (2, 5), (2, 6), (3, 0), (3, 1))
+    return area in ((1, 0), (2, 5), (2, 6), (3, 0), (3, 1), (7, 1), (7, 2), (7, 3), (6, 2), (6, 8))
 
 
 def targets(s, combat, motion, challenge):
@@ -207,7 +207,8 @@ def choices(i, s, combat, motion, enemies, terrain, *, challenge=False, allow_me
                 miss = min(abs(dx - start - j*step) for j in pitches)
                 if miss > (34 if code == FIRE else 42):
                     continue
-                if code == SMOKE and not boss and len(local) < 3:
+                if (code == SMOKE and not boss and len(local) < 3
+                        and (challenge or inventory[code] < 3 or len(local) < 2)):
                     continue
                 reason = ("地面爆点" if code == FIRE else "封住来路") + ("，一处" if civil else "，三处")
                 value = (109 if code == FIRE else 84) + 15*boss - miss//2 - abs(dy)

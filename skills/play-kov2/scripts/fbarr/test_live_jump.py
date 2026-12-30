@@ -44,6 +44,41 @@ class EvasionTests(unittest.TestCase):
         for key in keys:
             self.assertEqual(self.step(managed=seats, eligible=(), execute=(key,)*4), {})
 
+    def test_surrounded_last_spear_needs_three_enemies_and_a_real_attack(self):
+        for seat in range(1, 5):
+            for change in ("ready", "normal", "ally", "missing", "meter", "critical", "back", "boss", "idle"):
+                with self.subTest(seat=seat, change=change):
+                    self.setUp()
+                    self.s.update(chapter=5, chapter_signal=7, phase_byte=0, sprites=[], players={})
+                    self.combat.clear()
+                    self.seat(seat, 13)
+                    self.guard.reasons.clear()
+                    self.s["players"][seat].update(lives_with_current=1, weapon_id_hint="0x0243",
+                                                   gauge_full=int(change == "meter"))
+                    self.combat[35+seat]["hp"] = 8 if change == "critical" else 24
+                    self.warm((seat,))
+                    self.s["enemies"] = [dict(slot=x) for x in (1, 2, 3)]
+                    for j, dx in enumerate((15, 22, -90), 28):
+                        self.combat[j] = dict(role=53, hp=80)
+                        self.motion[j] = dict(world_x=200+dx, world_y=181, vertical_offset=0,
+                                              mode=3 if j == 28 and change != "idle" else 2)
+                    if change == "ally":
+                        self.combat[36 if seat != 1 else 37] = dict(hp=1)
+                    if change == "missing":
+                        self.s["enemies"][1]["slot"] = 1
+                    if change == "back":
+                        self.motion[30]["world_x"] = 300
+                    if change == "boss":
+                        self.s["boss"] = dict(slot=3)
+                    moves = self.ev.poll(self.f, self.s, self.combat, self.motion, managed={seat},
+                                         eligible={seat}, guard=self.guard, cover=change != "normal")
+                    self.assertEqual(moves.get(seat, (0,))[0] == (A | jump.B), change == "ready")
+                    if change == "ready":
+                        self.assertNotIn(seat, self.ev.active)
+                        self.ev.finish(tuple(A | jump.B if i == seat else 0 for i in range(1, 5)))
+                        self.f += 1
+                        self.assertEqual(self.step(managed={seat}, eligible={seat}), {})
+
     def test_independent_slots_and_worn_armor(self):
         cloud = dict(slot=1, id="0x0276", count=1)
         self.seat(2, 2)
@@ -83,6 +118,34 @@ class EvasionTests(unittest.TestCase):
         self.assertEqual(self.step(), {1: jump.B})
         self.assertEqual(self.ev.stats["takeoff"], 0)
         self.assertEqual(self.ev.stats["release"], 6)
+
+    def test_short_spear_reversal_does_not_turn_a_cart_jump_into_a_meter_skill(self):
+        for left, right in ((jump.LEFT, jump.RIGHT), (jump.RIGHT, jump.LEFT)):
+            history = [left]*9 + [right]*2
+            for age in range(6, 10):
+                self.assertFalse(jump._clear(history + [0]*age, spear_cart=True))
+            self.assertTrue(jump._clear(history + [0]*10, spear_cart=True))
+            self.assertTrue(jump._clear(history + [0]*6))
+        for seat in range(1, 5):
+            self.setUp()
+            self.seat(seat, 13)
+            self.s["players"][seat]["gauge_full"] = 4
+            self.warm(seats=(seat,), keys=[jump.LEFT]*9 + [jump.RIGHT]*2)
+            guard = {seat: jump.RIGHT | jump.C}
+            for _ in range(7):
+                self.assertEqual(self.step(managed=(seat,), eligible=(seat,), guarding=guard), {seat: 0})
+            self.assertEqual(self.step(managed=(seat,), eligible=(seat,), guarding=guard), {})
+            self.assertEqual(self.ev.stats["started"], 0)
+            self.assertNotIn(seat, self.ev.active)
+
+    def test_cart_jump_release_stays_short_without_meter_or_after_a_long_turn(self):
+        for bars, right in ((0, 2), (5, 7)):
+            self.setUp()
+            self.s["players"][1]["gauge_full"] = bars
+            self.warm(keys=[jump.LEFT]*9 + [jump.RIGHT]*right)
+            for _ in range(6):
+                self.assertEqual(self.step(), {1: 0})
+            self.assertEqual(self.step(), {1: jump.B})
 
     def test_continued_danger_without_hud_then_landing(self):
         self.warm()

@@ -54,10 +54,13 @@ def _open_lane(s, combat, motion, origin, dx):
 class BossSpecial:
     """Call begin before any early return and finish with the final, vetoed pads."""
 
-    def __init__(self):
+    def __init__(self, *, last_spear=False):
+        self.last_spear = last_spear
+        self.alone_on_entry = False
         self.frame = self.previous = self.x = None
         self.arriving = self.entering = False
         self.first_round_over = False
+        self.low_pair = False
         self.last_hp = None
         self.waiting = None
         self.active = {}
@@ -86,6 +89,28 @@ class BossSpecial:
         if self.frame != f-1 or s.get("chapter") != 3:
             self.first_round_over = False
             self.last_hp = None
+        if (s.get("chapter") != 3 or s.get("phase_byte") != 1 or s.get("transition")
+                or boss.get("role") != 32 or (boss.get("hp") or 0) <= 1):
+            self.low_pair = False
+            self.alone_on_entry = False
+        elif not self.last_hp:
+            # Decide once on entry, not after taking a hit or losing a seat.
+            players = s.get("players", {})
+            self.alone_on_entry = (
+                self.last_spear and not self.first_round_over and boss["hp"] >= 560
+                and boss.get("form") == 32 and s.get("section_signal") == 4
+                and set(players) == {2} and players[2].get("character_id") == 11
+                and players[2].get("lives_with_current") == 1
+                and players[2].get("gauge_full") in (1, 2, 3)
+                and not any(combat.get(j, {}).get("hp") for j in (36, 38, 39)))
+            self.low_pair = (not self.first_round_over and boss["hp"] >= 560 and boss.get("form") == 32
+                             and set(players) == {1, 2}
+                             and all(players[i].get("character_id") == hero
+                                     and players[i].get("lives_with_current") == 1
+                                     and combat.get(35+i, {}).get("role") == role
+                                     and combat[35+i].get("form") == role
+                                     and 0 < (combat[35+i].get("hp") or 0) <= 40
+                                     for i, hero, role in ((1, 5, 5), (2, 11, 13))))
         if s.get("chapter") == 3 and boss.get("role") == 32 and type(boss.get("hp")) is int:
             # After the water hand-off, leave the rematch to the weapon and
             # recruitment objectives. A fresh slot can start with zero HP.
@@ -159,6 +184,13 @@ class BossSpecial:
         desperate = (p and p.get("lives_with_current") == 1 and 0 < (me.get("hp") or 0) <= 24
                      and not any(combat.get(j, {}).get("hp") for j in range(36, 40) if j != i+35))
         reserve = (0 if me["hp"] <= 16 else 1) if desperate else 3
+        # With no partner left on arrival, waiting for low HP can lose
+        # the only safe window before Meng Huo joins. Keep the hit checks.
+        if (self.alone_on_entry and i == 2 and set(s.get("players", {})) == {2}
+                and p.get("lives_with_current") == 1 and not combat.get(36, {}).get("hp")
+                and not any(a.get("role") == 41 and a.get("hp")
+                            for k, a in combat.items() if 28 <= k <= 35)):
+            reserve = 0
         hero, foe = motion.get(i+35, {}), motion.get(28, {})
         if (not ready(p) or p.get("character_id") != 11 or p.get("weapon_id_hint") not in SPEARS
                 or type(p.get("gauge_full")) is not int or p["gauge_full"] not in range(reserve + 1, 6)
@@ -210,7 +242,7 @@ class BossSpecial:
 
     def _line_up(self, s, combat, motion, i, e):
         """Walk toward the landing spot once the entrance clears the ground."""
-        if (not self.entering or self.active or self.first_round_over or not e
+        if (self.low_pair or not self.entering or self.active or self.first_round_over or not e
                 or e.get("slot") != 1 or e not in s.get("enemies", ())
                 or s.get("chapter") != 3 or s.get("phase_byte") != 1 or s.get("section_signal") != 4
                 or (s.get("boss") or {}).get("name") != "张郃" or s["boss"].get("slot") != 1

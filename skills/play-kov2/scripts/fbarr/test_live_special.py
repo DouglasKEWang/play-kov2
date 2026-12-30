@@ -50,6 +50,56 @@ class SpecialTest(unittest.TestCase):
                 self.assertEqual(self.policy.target(i, self.s["enemies"]), self.s["enemies"][0])
                 self.assertEqual(self.policy.events[-1]["event"], "出招")
 
+    def test_lone_spear_can_spend_before_health_is_critical(self):
+        for bars in (1, 2, 3):
+            self.policy = special.BossSpecial(last_spear=True)
+            self.s, self.c, self.m = scene()
+            self.s["section_signal"] = 4
+            self.s["players"][2]["gauge_full"] = bars
+            self.assertEqual([self.tick(f) for f in range(5)], [LEFT]*4 + [RIGHT | B])
+            self.s["players"][2]["gauge_full"] = bars-1
+            self.c[28]["hp"] -= 7
+            self.m[28]["mode"], self.m[37]["mode"] = 8, 6
+            self.tick(5)
+            self.assertEqual(self.policy.spent, 1)
+            self.assertEqual(self.policy.events[-1]["event"], "首领扣血")
+
+    def test_lone_spear_preserves_pair_and_target_checks(self):
+        for case in ("off", "empty", "spare", "partner", "slot", "meng", "lane",
+                     "blocked", "missing", "late", "nearby"):
+            with self.subTest(case=case):
+                self.policy = special.BossSpecial(last_spear=case != "off")
+                self.s, self.c, self.m = scene()
+                self.s["section_signal"] = 4
+                p = self.s["players"][2]
+                p["gauge_full"] = 2
+                if case == "empty":
+                    p["gauge_full"] = 0
+                elif case == "spare":
+                    p["lives_with_current"] = 2
+                elif case == "partner":
+                    self.s["players"][1] = dict(character_id=5, lives_with_current=1)
+                elif case == "slot":
+                    self.c[36] = dict(role=5, form=5, hp=8)
+                elif case == "meng":
+                    self.c[35] = dict(role=41, form=41, hp=250)
+                elif case == "lane":
+                    self.m[28]["world_y"] += 15
+                elif case == "blocked":
+                    self.c[30] = dict(role=56, form=56, hp=12)
+                    self.m[30] = dict(self.m[28], world_x=330)
+                    self.s["enemies"].append(dict(slot=3))
+                elif case == "missing":
+                    self.s["enemies"] = []
+                elif case == "late":
+                    self.c[28]["hp"] = 330
+                elif case == "nearby":
+                    self.s["players"][1] = dict(character_id=5, lives_with_current=1)
+                    self.policy.begin(0, self.s, self.c, self.m)
+                    self.s["players"].pop(1)
+                self.assertEqual(self.tick(1), 0)
+                self.assertFalse(self.policy.active)
+
     def test_preposition_after_confirmed_landing_only(self):
         for seat in range(1, 5):
             self.policy = special.BossSpecial()

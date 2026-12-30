@@ -3,11 +3,11 @@ from dataclasses import dataclass
 
 if __package__:
     from .boss_guard import NAMES as BOSS_ROLES
-    from .pgm import B, C, UP, DOWN, LEFT, RIGHT
+    from .pgm import A, B, C, UP, DOWN, LEFT, RIGHT
     from .reactions import PLAYER_ROLES, incoming, ready
 else:
     from boss_guard import NAMES as BOSS_ROLES
-    from pgm import B, C, UP, DOWN, LEFT, RIGHT
+    from pgm import A, B, C, UP, DOWN, LEFT, RIGHT
     from reactions import PLAYER_ROLES, incoming, ready
 
 
@@ -37,12 +37,15 @@ def _player(p, role, paused, airborne):
             and (not paused or (airborne and not p.get("position_valid"))))
 
 
-def _clear(keys):
-    # Changing direction can store 46, 28, 82 or 236 even after the last
-    # direction was released. The observed minimum after 46 was five frames.
+def _clear(keys, *, spear_cart=False):
+    # Changing direction can store 46, 28, 82 or 236 after release.
     if len(keys) < 6 or keys[-1] & ~DIRECTIONS:
         return False
     if not any(keys[-6:]):
+        # A short horizontal reversal can still trigger 猛龙出闸 after nine
+        # neutral frames. Let the existing guard take over at the deadline.
+        if spear_cart and any(k & LEFT for k in keys[-12:]) and any(k & RIGHT for k in keys[-12:]):
+            return False
         return True
     seen = 0
     for key in keys:
@@ -93,6 +96,19 @@ def _covered(s, combat, motion, me, foes, others, guarding):
     return bool(attacks) and all(
         any((0 < x < dx or dx < x < 0) and abs(dy - y) <= 22 for x, y in defenders)
         for dx, dy in attacks)
+
+
+def _trapped_spear(role, p, hp, foes):
+    """A vertical jump puts the last spear back between both close attackers."""
+    if (role != 13 or p.get("lives_with_current") != 1 or p.get("weapon_id_hint") != "0x0243"
+            or p.get("gauge_full") != 0 or not 8 < hp <= 24):
+        return False
+    for sign in (1, -1):
+        near = [attacking for dx, dy, attacking in foes if 0 < sign*dx <= 28 and abs(dy) <= 12]
+        if (len(near) >= 2 and any(near)
+                and any(-110 <= sign*dx < 0 and abs(dy) <= 16 for dx, dy, _ in foes)):
+            return True
+    return False
 
 
 def _step(s, me, foes, current):
@@ -185,7 +201,7 @@ class Evasion:
         self._flight.pop(seat, None)
         self._until[seat] = self.frame + 60
 
-    def poll(self, f, s, combat, motion, *, managed, eligible, guard, guarding=None):
+    def poll(self, f, s, combat, motion, *, managed, eligible, guard, guarding=None, cover=False):
         room = tuple(s.get(k) for k in ("chapter", "chapter_signal", "phase_byte"))
         blocked = any(s.get(k) for k in ("transition", "prompt", "position_suspended", "horse_race"))
         if self.frame != f - 1 or self.room != room or self._requests is not None or blocked:
@@ -289,9 +305,15 @@ class Evasion:
                 continue
             if not jump:
                 self._flight[i] = Flight(role, a["hp"], f, why, lives=lives)
-            if not _clear(keys):
+            spear_cart = role == 13 and why == RAM and p.get("gauge_full") in (1, 2, 3, 4, 5)
+            if not _clear(keys, spear_cart=spear_cart):
                 self._requests[i] = 0, "先松开方向，避免误出耗气招"
                 self.stats["release"] += 1
+            elif (cover and why == CROWD and not keys[-1] and _trapped_spear(role, p, a["hp"], foes)
+                  and all(not combat.get(slot, {}).get("hp") for slot in range(36, 40) if slot != 35+i)
+                  and not s.get("boss") and not s.get("second_boss")):
+                self._stop(i)
+                self._requests[i] = A | B, "枪前两兵贴身且退路被堵，用一次 A+B 解围"
             else:
                 self._requests[i] = B, f"{why}逼近，原地起跳"
         return dict(self._requests)

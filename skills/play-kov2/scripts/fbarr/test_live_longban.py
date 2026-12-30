@@ -30,6 +30,59 @@ class Route(unittest.TestCase):
     def go(self, f):
         return self.ai.decide(f, self.s, self.c, self.m)
 
+    def survivor(self):
+        self.s["players"].pop(2)
+        self.c[37].update(hp=0)
+        self.one.update(lives_with_current=1)
+        self.c.pop(28)
+        self.s.update(phase_byte=6, section_signal=1, camera=dict(x=461, y=0))
+        self.m[36].update(world_x=709, world_y=177, mode=2, vertical_offset=0)
+        self.c[33] = dict(role=53, form=53, hp=35)
+        self.m[33] = dict(world_x=1045, world_y=240, mode=2, vertical_offset=0)
+
+    def test_single_scholar_exits_left_even_with_an_outside_rider(self):
+        self.survivor()
+        self.assertIsNone(self.route.entry)
+        self.assertEqual(tuple(self.go(1)), (LEFT, 0))
+        self.assertIn("枪房左侧", self.ai.label)
+        self.s["section_signal"] = 2
+        self.assertEqual(tuple(self.go(2)), (LEFT, 0))
+        self.c[35] = dict(role=56, form=56, hp=21)
+        self.m[35] = dict(world_x=647, world_y=177, mode=2, vertical_offset=0)
+        self.go(3)
+        self.assertNotIn("枪房左侧", self.ai.label)
+
+    def test_a_missed_sprite_or_lost_position_does_not_make_a_single_survivor(self):
+        self.survivor()
+        for change in (dict(section_signal=0), dict(phase_byte=0), dict(chapter=2), dict(chapter_signal=2),
+                       dict(pause_combat=True), dict(position_suspended=True), dict(prompt="dialogue"),
+                       dict(transition="scene"), dict(boss=dict(name="张郃"))):
+            self.assertFalse(self.route.scholar_alone(dict(self.s, **change), self.c, self.m))
+        for k in (37, 38, 39):
+            self.assertFalse(self.route.scholar_alone(self.s, {**self.c, k: dict(hp=2)}, self.m))
+        for change in (dict(role=13), dict(form=9), dict(hp=0)):
+            self.assertFalse(self.route.scholar_alone(self.s, {**self.c, 36: dict(self.c[36], **change)}, self.m))
+        for change in (dict(character_id=11), dict(position_valid=False), dict(open_panel="items")):
+            ps = {1: dict(self.one, **change)}
+            self.assertFalse(self.route.scholar_alone(dict(self.s, players=ps), self.c, self.m))
+        self.assertFalse(self.route.scholar_alone(self.s, self.c, {}))
+
+    def test_fight_the_last_room_guard_before_crossing_the_room_for_a_drop(self):
+        self.survivor()
+        self.one.update(center_x=248, lane_y=163, hp_pixels=37, hp_width=88)
+        self.c[30] = dict(role=56, form=56, hp=21)
+        self.m[30] = dict(world_x=647, world_y=177, mode=2, vertical_offset=0, attack_group=0)
+        self.s.update(enemies=[dict(slot=3, center_x=186, lane_y=163, xywh=[154, 108, 64, 55],
+                                    sprite_index=1, is_boss=False, shape=2)],
+                      drops=[dict(center_x=364, lane_y=164, item_id="0x0224", kind="inventory")])
+        self.assertIn(1, live_items.allocate({1: self.one}, self.s["drops"], self.s["enemies"]))
+        self.go(24)
+        self.assertNotIn("分配拾取", self.ai.label)
+        self.assertNotIn("枪房左侧", self.ai.label)
+        self.s["drops"][0].update(observed_heal_pixels=16)
+        self.go(25)
+        self.assertIn("分配拾取", self.ai.label)
+
     def test_plan_before_the_first_action_and_reserve_a_slot(self):
         self.s["transition"] = "scene"
         self.assertEqual(self.go(5), (0, 0))
@@ -155,6 +208,39 @@ class Route(unittest.TestCase):
         self.route.observe(84, self.s)
         self.assertEqual(self.route.report()["militia_received"], dict(seat=2, frame=84))
 
+    def test_grass_door_follows_the_first_seat_even_before_scroll_finishes(self):
+        self.s.update(section_signal=1, timer_hint=10, camera=dict(x=1013, y=0))
+        self.route.elder = 1
+        self.m[36].update(world_x=1228, world_y=164)
+        self.m[37].update(world_x=1405, world_y=182)
+        follow = lambda f, guarded=(): self.route.follow_at_door(f, self.s, self.c, self.m, guarded)
+        self.assertIsNone(follow(80, {2}))
+        self.s["timer_hint"] = 70
+        self.assertIsNone(follow(81))
+        self.s["timer_hint"] = 10
+        self.assertEqual(follow(100)[1:], (0, LEFT))
+        self.s["players"].pop(1)
+        self.m[37]["world_x"] = 1184
+        self.assertEqual(follow(108)[1:], (0, UP))
+        self.assertEqual(self.route.entry, 100)
+        self.assertIsNone(follow(740))
+        self.c[36]["hp"] = 0
+        self.assertIsNone(follow(110))
+
+    def test_grass_door_does_not_replace_an_existing_route_or_menu(self):
+        self.s.update(section_signal=1, timer_hint=9, camera=dict(x=1003, y=0))
+        self.route.elder = 1
+        self.m[37].update(world_x=1183, world_y=160)
+        self.m[36].update(world_x=1040, world_y=175)
+        self.one.update(open_panel="items")
+        follow = lambda: self.route.follow_at_door(100, self.s, self.c, self.m, ())
+        self.assertIsNone(follow())
+        self.one.update(open_panel=None)
+        self.route.entry = 85
+        self.assertIsNone(follow())
+        self.route.entry = None
+        self.assertEqual(follow()[1:], (RIGHT, 0))
+
     def test_door_accepts_both_ends_of_a_running_step(self):
         self.s.update(section_signal=1, camera=dict(x=1029, y=0))
         self.route.elder = 12
@@ -187,6 +273,76 @@ class Route(unittest.TestCase):
         self.c[32]["hp"] = 0
         self.assertIsNone(self.route.regroup(5, self.s, self.c, self.s["players"], self.m, []))
 
+    def cart_ready(self):
+        self.s.update(phase_byte=1, section_signal=2,
+                      road_carts=[dict(xywh=[435, 100, 192, 73], world_y=190, position_valid=True)])
+        self.one.update(lives_with_current=2)
+        self.two.update(weapon_id_hint="0x0243", lives_with_current=1)
+        self.m[37]["vertical_offset"] = 0
+        self.c[36]["hp"], self.c[37]["hp"] = 48, 20
+        return self.route.well
+
+    def test_line_up_before_the_well_scrolls_into_view_without_jumping_early(self):
+        self.well_scene()
+        self.one.update(lives_with_current=1)
+        self.two.update(lives_with_current=1, weapon_id_hint="0x0243")
+        self.c[37]["hp"] = 3
+        self.s["well"]["rim"].update(position_valid=False, world_y=180)
+        self.m[37].update(world_x=1868, world_y=180, mode=2, vertical_offset=0)
+        w = self.route.well
+        self.assertTrue(w.align_runner(self.s, self.c, self.m))
+        self.assertFalse(w.jump)
+        self.assertIsNone(w.rim_seen)
+        self.s["pause_combat"] = True
+        self.assertFalse(w.align_runner(self.s, self.c, self.m))
+        self.s["pause_combat"] = False
+        self.m[37]["world_y"] = 168
+        self.assertFalse(w.align_runner(self.s, self.c, self.m))
+        self.m[37]["world_y"] = 200
+        self.m[37]["world_x"] = 2012
+        self.assertFalse(w.align_runner(self.s, self.c, self.m))
+        self.m[37]["world_x"] = 1868
+        self.s["well"]["rim"].pop("world_x")
+        self.assertFalse(w.align_runner(self.s, self.c, self.m))
+
+    def test_block_cart_with_reserve_only_when_approach_is_verified(self):
+        w = self.cart_ready()
+        def screen(f, reason="冲车逼近，原地起跳"):
+            return w.screen_cart(f, self.s, self.c, self.m, reason)
+        self.assertIsNone(screen(5, "近身迎击"))
+        self.assertIsNone(screen(6, "先松开方向，避免误出耗气招"))
+        self.s["road_carts"][0]["world_y"] = 130
+        self.assertIsNone(screen(7))
+        self.s["road_carts"][0]["world_y"] = 185
+        self.two["lives_with_current"] = 2
+        self.assertIsNone(screen(8))
+        self.two["lives_with_current"] = 1
+        self.assertEqual(screen(10), RIGHT | C)
+        self.assertEqual(screen(31, None), RIGHT | C)
+        self.assertIsNone(screen(32))
+        self.assertIsNone(screen(141))
+        self.assertEqual(screen(142), RIGHT | C)
+        self.s["well"] = {"rim": {}}
+        self.assertIsNone(screen(143))
+
+    def test_wounded_rescuer_covers_already_grounded_partner_at_rim(self):
+        w = self.cart_ready()
+        self.assertEqual(w.screen_cart(1, self.s, self.c, self.m, "冲车逼近，原地起跳"), RIGHT | C)
+        self.well_scene()
+        self.m[36].update(world_x=1806, world_y=212, vertical_offset=0)
+        self.m[37].update(world_x=1871, world_y=168, mode=2, vertical_offset=0)
+        self.c[36]["hp"] = 5
+        w.rim_seen, w.wait, w.cover = 400, 170, 100
+        w.edge, w.lane, w.child = 1871, 168, (1812, 185)
+        def keys(f):
+            return w.surface(f, self.s, self.c, self.m, {})[1:]
+        self.assertEqual(keys(400), (LEFT | A, RIGHT))
+        self.assertEqual(keys(463)[1], RIGHT)
+        self.assertEqual(keys(464)[1], RIGHT | B)
+        self.assertEqual(keys(468)[1], RIGHT)
+        self.assertEqual(w.jump, {2: 464})
+        self.assertFalse(w.descended)
+
     def well_scene(self):
         self.s.update(phase_byte=1, section_signal=4, camera=dict(x=1583, y=0),
                       well=dict(rim=dict(world_x=1962, position_valid=True),
@@ -207,6 +363,57 @@ class Route(unittest.TestCase):
         self.one["score"] += 600000
         self.assertEqual(self.go(13), (LEFT, LEFT))
         self.assertEqual(self.route.report()["adou_score_at"], 13)
+
+    def test_survivor_follows_an_empty_return_arrow_through_a_blink(self):
+        for seat in (1, 2):
+            self.setUp()
+            self.well_scene()
+            del self.s["well"]["adou"]
+            self.c[32]["hp"] = self.c[35+(3-seat)]["hp"] = 0
+            del self.s["players"][3-seat]
+            self.m[35+seat].update(world_x=1871, world_y=172, vertical_offset=0)
+            expected = (LEFT, 0) if seat == 1 else (0, LEFT)
+            self.assertEqual(self.go(5), expected)
+            self.s["sprites"] = []
+            self.assertEqual(self.go(6), expected)
+            self.assertIsNone(self.route.regroup(7, self.s, self.c, self.s["players"], self.m,
+                                                 [dict(slot=2)]))
+            self.assertIsNone(self.route.regroup(8, self.s, self.c, self.s["players"], self.m, []))
+
+    def test_arrow_alone_does_not_override_team_or_danger(self):
+        self.well_scene()
+        del self.s["well"]["adou"]
+        self.c[32]["hp"] = 0
+        self.m[37].update(world_x=1871, mode=2)
+        def check():
+            return self.route.regroup(1, self.s, self.c, self.s["players"], self.m, [])
+
+        self.assertIsNone(check())
+        del self.s["players"][1]
+        self.assertIsNone(check())
+        self.c[36]["hp"] = 0
+        self.s["edge_attacks"] = [dict(slot=4)]
+        self.assertIsNone(check())
+        self.s["edge_attacks"] = []
+        self.s["well"]["entry_arrow"] = dict(sprite_index=1)
+        self.assertIsNone(check())
+        del self.s["well"]["entry_arrow"]
+        self.s["sprites"] = []
+        self.assertIsNone(check())
+
+    def test_blood_zhao_yun_can_rescue_only_after_partner_leaves(self):
+        self.well_scene()
+        self.c[32]["hp"] = self.c[36]["hp"] = 0
+        del self.s["players"][1]
+        self.m[37].update(world_x=1812, world_y=185, vertical_offset=0)
+        self.two["score"] = 241100
+        self.assertEqual(self.go(12), (0, A))
+        self.s["well"]["adou_notice"] = dict(sprite_index=5)
+        self.go(13)
+        self.assertIsNone(self.route.adou_saved)
+        self.two["score"] += 600000
+        self.assertEqual(self.go(14), (0, LEFT))
+        self.assertEqual(self.route.report()["adou_score_at"], 14)
 
     def test_adou_ignores_other_arrows_and_yields_to_enemies(self):
         self.well_scene()
@@ -237,6 +444,9 @@ class Route(unittest.TestCase):
         self.assertEqual(self.go(2), (LEFT, LEFT))
         self.c[32]["hp"] = 0
         self.assertIsNone(self.route.regroup(3, self.s, self.c, self.s["players"], self.m, []))
+        self.c[35] = dict(role=56, hp=24)
+        self.s["sprites"] = [(25, 135, 80, 28, 7, 1, 0x5682B5)]
+        self.assertEqual(self.go(4), (LEFT, LEFT))
 
     def test_cavalry_response_is_limited_to_its_wave(self):
         self.s.update(section_signal=1, camera=dict(x=460, y=0))
@@ -251,6 +461,18 @@ class Route(unittest.TestCase):
         self.s["camera"]["x"] = 725
         self.go(102)
         self.assertNotIn("骑兵来袭", self.ai.label)
+
+    def test_living_rider_at_the_hut_allows_entry_before_the_camera_is_free(self):
+        self.s.update(section_signal=1, camera=dict(x=959, y=0))
+        self.m[36].update(world_x=1051, world_y=220)
+        self.m[37].update(world_x=1101, world_y=221)
+        self.route.elder = 50
+        self.c[30] = dict(role=54, form=54, hp=0)
+        self.go(100)
+        self.assertIsNone(self.route.entry)
+        self.c[30]["hp"] = 48
+        self.assertEqual(self.go(101), (RIGHT, RIGHT))
+        self.assertEqual(self.route.entry, 101)
 
     def test_hut_entry_checks_capacity_and_each_seat_position(self):
         self.s.update(section_signal=1, camera=dict(x=1024, y=0))

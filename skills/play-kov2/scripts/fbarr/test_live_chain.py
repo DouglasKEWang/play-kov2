@@ -38,10 +38,10 @@ class Contact(unittest.TestCase):
         self.ai = chain.Chains(goal)
         self.f = -1
 
-    def tick(self):
+    def tick(self, **options):
         self.f += 1
         self.ai.begin(self.f, self.s)
-        result = self.ai.engage(self.s, self.c, self.m, self.seat, self.e)
+        result = self.ai.engage(self.s, self.c, self.m, self.seat, self.e, **options)
         if result:
             self.ai.finish([0]*(self.seat-1)+[result[0]])
         return result
@@ -65,6 +65,17 @@ class Contact(unittest.TestCase):
                     self.confirm()
                     self.assertEqual(set(self.ai.active), {seat})
                     self.assertEqual([self.tick()[0] for _ in range(3)], [0, 0, A])
+
+    def test_early_launcher_still_needs_three_confirmed_ground_contacts(self):
+        self.start(seat=2)
+        self.confirm()
+        for _ in range(2):
+            for _ in range(8):
+                self.tick(early_launch=True)
+            self.c[28]["hp"] -= 5
+            self.tick(early_launch=True)
+        self.assertEqual([self.tick(early_launch=True)[0] for _ in range(3)], [0, 0, DOWN])
+        self.assertEqual(self.ai.active[2].move, chain.LAUNCH)
 
     def test_fly_needs_third_confirmed_contact(self):
         for goal, expected in (("damage", A), ("score", RIGHT | A)):

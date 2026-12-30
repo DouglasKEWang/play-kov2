@@ -1,10 +1,10 @@
 """Melee warnings anchored to current sprites and live party-motion bodies."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 if __package__:
-    from .pgm import LEFT, RIGHT, UP, DOWN, C
+    from .pgm import A, LEFT, RIGHT, UP, DOWN, C
 else:
-    from pgm import LEFT, RIGHT, UP, DOWN, C
+    from pgm import A, LEFT, RIGHT, UP, DOWN, C
 
 
 SHIELD_START = (0x4E0387, 0x4E0737)
@@ -60,6 +60,12 @@ def _warning(slot, role, hero, body, shape, left, style):
     def cue(key, frames, label):
         return Strike(slot, role, key, frames, label, gap)
 
+    if (role == 55 and shape == 0x4BAB67 and body["mode"] == 3 and not z
+            and hero.get("mode") == 2 and not hero.get("vertical_offset")
+            and 0 < gap <= 110 and abs(dy) <= 21 and left == (dx > 0)):
+        # C during normal attack recovery was too early. Start on the first
+        # actionable frame of the wind-up and face the attacker independently.
+        return cue(side | C, 8, "近身挥击起手，收招后迎挡")
     if role == 9 and shape == 0x1C0296 and body["mode"] == 3 and z == 0:
         # Sun Quan starts the rising fire columns before his name is
         # always available. At the right-hand stairs one step backwards
@@ -119,6 +125,71 @@ def _warning(slot, role, hero, body, shape, left, style):
     return None
 
 
+class GroundWave:
+    """A confirmed hopping cut can still hurt after its last airborne sprite."""
+
+    def __init__(self):
+        self.lanes = {}
+        self.steps = {}
+        self.blocks = {}
+
+    def _guard_stalled(self, frame, seat, slot, hero, body, target, key):
+        # A sprite can keep drifting as the camera moves while the hero
+        # is still against a barrier. Check the ground position first.
+        y = hero["world_y"]
+        prev = self.steps.get(seat)
+        start = prev[1] if prev and prev[0] == frame - 1 and prev[2:] == (slot, y, target) else frame
+        self.steps[seat] = frame, start, slot, y, target
+        dx = body["world_x"] - hero["world_x"]
+        if hero["mode"] != 2 or not 5 <= abs(dx) <= 245 or abs(target - y) >= 35:
+            return
+        side = LEFT if dx < 0 else RIGHT
+        until, previous = self.blocks.get((seat, slot), (0, None))
+        if frame < until and previous == side:
+            return side | C
+        if frame - start >= 5 and key in (UP, DOWN) and body["vertical_offset"] >= -24:
+            self.blocks[seat, slot] = frame + 14, side
+            return side | C
+
+    def poll(self, frame, state, combat, motion, party, avoid, reasons, *, block_stalled=False):
+        for e in (*state.get("enemies", ()), *state.get("edge_attacks", ())):
+            slot = e.get("slot")
+            if type(slot) is not int or not 1 <= slot <= 8 or e.get("shape") not in CAO_HOP:
+                continue
+            n = slot + 27
+            body, actor = motion.get(n, {}), combat.get(n, {})
+            if (actor.get("role") == 26 and actor.get("hp") and body.get("mode") == 3
+                    and _coordinates(body) and -78 <= body["vertical_offset"] <= 0):
+                self.lanes[n] = frame, body["world_y"]
+        for n, (seen, y) in tuple(self.lanes.items()):
+            body, actor = motion.get(n, {}), combat.get(n, {})
+            if (not 0 <= frame - seen <= 24 or actor.get("role") != 26 or not actor.get("hp")
+                    or not _coordinates(body) or body.get("mode") in (None, 8)
+                    or abs(body["world_y"] - y) > 16):
+                del self.lanes[n]
+                continue
+            for i, player in party.items():
+                if i in avoid and not reasons.get(i, "").startswith("曹仁跳劈"):
+                    continue
+                hero = motion.get(35+i, {})
+                if (hero.get("mode") not in (2, 3) or not _coordinates(hero) or hero["vertical_offset"]
+                        or type(player.get("lane_y")) is not int
+                        or abs(hero["world_x"] - body["world_x"]) > 360):
+                    continue
+                dy = y - hero["world_y"]
+                if abs(dy) <= 58:
+                    # At offsets of 27–31 the second hit still connects. Keep
+                    # the safe lane briefly instead of running back into it.
+                    step = UP if player["lane_y"] + dy >= 185 else DOWN
+                    avoid[i] = step if abs(dy) < 40 else 0
+                    reasons[i] = "曹仁跳劈，等冲击波离开"
+                    if block_stalled:
+                        key = self._guard_stalled(frame, i, n, hero, body, y, avoid[i])
+                        if key:
+                            avoid[i] = key
+                            reasons[i] = "应变冲击受阻格挡"
+
+
 class CloseGuard:
     """Resolve each player independently. Never pre-hold C while airborne."""
 
@@ -127,9 +198,25 @@ class CloseGuard:
         self.seen = {}
         self.axe = None
         self.axe_rise = False
+        self.wave = GroundWave()
+        self.bodies = []
+
+    def sent_attacks(self, f, intended, keys):
+        """Only a plain A which survived all higher-priority overrides can interrupt."""
+        self.last_attacks = {seat: (f, slot) for seat, slot in intended.items()
+                             if 1 <= seat <= len(keys) and keys[seat-1] == A}
 
     def observe(self, f, s, combat, motion):
         rows = s.get("sprites", ())
+        self.contact = {}
+        for seat, (at, slot) in getattr(self, "last_attacks", {}).items():
+            if at != f - 1 or s.get("pause_combat"):
+                continue
+            player = (s.get("players") or {}).get(seat) or {}
+            idx = player.get("sprite_index")
+            if (type(idx) is int and 0 <= idx < len(rows) and player.get("panel_closed")
+                    and not player.get("open_panel")):
+                self.contact[seat] = slot, bool(rows[idx][5] & 1)
         bodies = []
         for e in (*s.get("enemies", ()), *s.get("edge_attacks", ())):
             index, slot = e.get("sprite_index"), e.get("slot")
@@ -155,6 +242,76 @@ class CloseGuard:
                              and 448 <= motion[slot+27]["world_x"]-camera <= 648
                              and motion[slot+27]["vertical_offset"] == 0)
         self.bodies = bodies
+
+    def shield_after_strike(self, frame, seat, hero, key):
+        """Arm a frontal shield block when the player can actually raise it."""
+        plan = self.plans.get(seat)
+        if not plan or plan[0] != frame or key not in (LEFT | C, RIGHT | C):
+            return False
+        _, strike, hp = plan
+        if (strike.role != 59 or strike.key != key
+                or not any(slot == strike.slot and role == 59 and shape in SHIELD_START
+                           for slot, role, _, shape, _ in self.bodies)):
+            return False
+        if hero.get("mode") == 3:
+            # Pre-holding C through the spear recovery leaves the character
+            # walking into the hit. Seek a fresh warning on the next tick.
+            self.plans.pop(seat)
+            return True
+        if hero.get("mode") == 2:
+            # The initial lift can precede the cut by 21 ticks.
+            self.plans[seat] = frame, replace(strike, hold=22), hp
+        return False
+
+    def overlapping_shields(self, frame, seat, hero):
+        """Return a short counter window only while two frontal cuts still overlap."""
+        plan = self.plans.get(seat)
+        ongoing = getattr(self, "shield_response", {})
+        prior = ongoing.pop(seat, None)
+        self.shield_response = ongoing
+        if not plan or not _coordinates(hero) or hero.get("mode") != 2 or hero["vertical_offset"]:
+            return
+        start, strike, _ = plan
+        age = frame - start - strike.hold
+        if (strike.role != 59 or strike.key not in (LEFT | C, RIGHT | C) or not 0 <= age <= 4
+                or (age and prior != (frame - 1, strike.slot, strike.key))):
+            return
+        right = bool(strike.key & RIGHT)
+        lead = overlap = False
+        for slot, role, body, shape, left in self.bodies:
+            if (role != 59 or left != right or body["mode"] != 3 or body["vertical_offset"]
+                    or abs(body["world_y"] - hero["world_y"]) > 18):
+                continue
+            distance = (body["world_x"] - hero["world_x"]) * (1 if right else -1)
+            if slot == strike.slot and 40 <= distance <= 115 and shape in SHIELD_SWING:
+                lead = True
+            if (slot != strike.slot and 40 <= distance <= 155
+                    and shape in SHIELD_START + (0x4DFC2D, 0x4DFDEA)):
+                overlap = True
+        if lead and overlap:
+            ongoing[seat] = frame, strike.slot, strike.key
+            return age
+
+    def spear_lane(self, hero):
+        """Signed foot-line gap to a visible spear attack, before it reaches guard range."""
+        threat = self.spear_charge(hero)
+        if threat:
+            return threat[2]
+
+    def spear_charge(self, hero):
+        """Nearest live spear thrust, including its slot for a possible interrupt."""
+        if not _coordinates(hero):
+            return
+        threats = []
+        for slot, role, body, _, left in self.bodies:
+            if role != 58 or body.get("mode") != 3 or body.get("vertical_offset") != 0:
+                continue
+            dx = body["world_x"] - hero["world_x"]
+            dy = body["world_y"] - hero["world_y"]
+            if left == (dx > 0) and 3 <= abs(dx) <= 238 and abs(dy) <= 24:
+                threats.append((abs(dx), slot, dy))
+        if threats:
+            return min(threats)
 
     def single_direction(self, hero, style, attackers):
         """Two nearby attacks can travel the same way, past different sides."""
@@ -186,8 +343,18 @@ class CloseGuard:
         if (not _coordinates(hero) or hero["vertical_offset"] or hero.get("mode") not in (2, 3)):
             self.plans.pop(seat, None)
             return
-        warnings = [cue for slot, role, body, shape, left in self.bodies
-                    if (cue := _warning(slot, role, hero, body, shape, left, style))]
+        warnings = []
+        for slot, role, body, shape, left in self.bodies:
+            cue = _warning(slot, role, hero, body, shape, left, style)
+            if not cue:
+                continue
+            # A point-blank normal already started on this same target can
+            # interrupt the swing. Never infer that from the partner's input.
+            if (role == 55 and shape == 0x4BAB67 and 0 < cue.distance <= 40
+                    and abs(body["world_y"] - hero["world_y"]) <= 12
+                    and getattr(self, "contact", {}).get(seat) == (slot, body["world_x"] < hero["world_x"])):
+                continue
+            warnings.append(cue)
         if self.axe_rise and hero["mode"] == 2 and not warnings:
             _, slot, _, _, camera = self.axe
             body = motion[slot+27]

@@ -87,6 +87,35 @@ class Mission(unittest.TestCase):
         self.c = {28: {"role": 9, "hp": 704}, 29: {"role": 22, "hp": 704},
                   36: {"role": 9, "form": 9, "hp": 62}}
 
+    def test_second_seat_needs_its_own_panel_and_confirmed_personal_total(self):
+        result = Finale(seat=2)
+        s, c = self.s, self.c
+        s["players"] = {2: {"lives_with_current": 1, "score": 55180500}}
+        c[36]["hp"] = 0
+        c[37] = dict(role=13, form=13, hp=9)
+        result.observe(1, s, c)
+        c[29]["hp"] = 0
+        result.observe(2, s, c)
+        c[28]["hp"] = 0
+        result.observe(3, s, c)
+        # An absent left panel and a clipped digit are both normal here.
+        rows = board(48346000)["sprites"]
+        right = [[x + 224, *fields] for x, *fields in rows]
+        right.append([-48, -48, 16, 16, 12, 0, 0x568FFF])
+        players = {1: {"score": 3241600}, 2: {"score": 103526500}}
+        for step, sprite in enumerate((rows, rows, right[1:], right[1:]), start=4):
+            self.assertIsNone(result.observe(step, dict(sprites=sprite, players=players), {}))
+        self.assertIsNone(result.observe(8, dict(sprites=right, players=players), {}))
+        evidence = result.observe(9, dict(sprites=right, players=players), {})
+        self.assertEqual(evidence["defeated"], {"曹操": 2, "孙权": 3})
+        self.assertEqual((evidence["hp"], evidence["lives"]), (9, 1))
+        self.assertEqual((evidence["bonus"], evidence["total"]), (48346000, 103526500))
+
+    def test_only_supported_finale_panels(self):
+        for seat in (0, 3, True, None):
+            with self.assertRaises(ValueError):
+                Finale(seat=seat)
+
     def test_check_both_opponents_independent_of_the_players_character(self):
         end, s, c = self.finale, self.s, self.c
         self.assertIsNone(end.observe(1, s, c))

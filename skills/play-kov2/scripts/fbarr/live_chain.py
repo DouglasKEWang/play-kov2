@@ -210,7 +210,7 @@ class Chains:
         a.above += 1
         return self.engage(state, combat, motion, i, None, crowded=bool(targets), tracked=True)
 
-    def engage(self, state, combat, motion, i, e, *, crowded=False, tracked=False):
+    def engage(self, state, combat, motion, i, e, *, crowded=False, tracked=False, early_launch=False):
         """Return (buttons, description) or None for an unsupported situation."""
         p = state.get("players", {}).get(i)
         body, hero = combat.get(i+35, {}), motion.get(i+35, {})
@@ -250,7 +250,7 @@ class Chains:
             if gap > 260 or abs(dy) > 25 or (gap > 6 and side != old.side):
                 return self.cancel(i, "距离过远或换边")
             old.frame = self.frame
-            action = self._follow(i, old, hp, hero, foe, gap, dy, z, combat, motion, crowded)
+            action = self._follow(i, old, hp, hero, foe, gap, dy, z, combat, motion, crowded, early_launch)
             if clipped and action[0]:
                 return 0, "等脚位恢复"
             if watching and action[0]:
@@ -310,7 +310,7 @@ class Chains:
         self.active[i] = a = Attempt(identity, slot, side, hp, body["hp"], self.frame, move, self.frame)
         return self._issue(i, a, move)
 
-    def _follow(self, i, a, hp, hero, foe, gap, dy, z, combat, motion, crowded):
+    def _follow(self, i, a, hp, hero, foe, gap, dy, z, combat, motion, crowded, early_launch=False):
         age = self.frame - a.started
         role, gear = a.identity[:2]
         mode = hero["mode"]
@@ -402,6 +402,8 @@ class Chains:
                     return 0, "确认枪段"
                 if gap > 108 or abs(dy) > 10 or z > 24:
                     return self.cancel(i, "超出枪距")
+                if early_launch and a.taps == 3 and gap <= 96 and not z:
+                    return self._issue(i, a, LAUNCH)
                 if a.taps == 3 and (self.goal == "score" or (crowded and self.goal == "auto")):
                     return self._issue(i, a, FLY)
                 return self._issue(i, a, TAP)

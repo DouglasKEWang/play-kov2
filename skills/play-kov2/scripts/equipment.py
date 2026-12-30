@@ -13,6 +13,18 @@ TAGS = {tag for _, tags in ARMOR.values() for tag in tags}
 REQUESTS = TAGS | armor_plan.PREVENT | {"前排", "保甲", "保武", "连段", "子龙朱雀", "八阵图", "破障"}
 UNGRADED = "未知"
 HALBERDS = {"方天画戟", "真方天画戟"}
+# Only these upgrades have a route objective. Starter gear may be on the
+# ground after a handoff but must never generate a new detour.
+SHARED = ("关羽", "张飞", "赵云")
+GEAR = {
+    "关羽": ("青龙偃月刀", "凤翔烈阳刀"), "张飞": ("丈八蛇矛",),
+    "赵云": ("红缨梨花枪",), "马超": ("青釭剑", "倚天剑", "玄铁鸳鸯简"),
+    "黄忠": ("祝融神火弓", "猛虎劈山弓", "天火双煞", "毒龙铁胎弓"),
+    "孔明": ("五火神焰扇", "赤峰剑", "巫羽", "天罡劈水扇"),
+    "貂蝉": ("血匕首", "飞天虎爪"), "庞统": ("巫刀", "吴钩"), "孙权": ("盘龙三节棍",)
+}
+OWNER = {item: (who,) for who, items in GEAR.items() for item in items}
+OWNER.update({"方天画戟": SHARED, "真方天画戟": SHARED})
 BASE_WEAPONS = {"长剑": ("孔明", "马超"), "长枪": ("赵云",), "大砍刀": ("关羽",),
                 "蛇矛": ("张飞",), "长弓": ("黄忠",), "匕首": ("貂蝉",),
                 "弯刀": ("庞统",), "长槊": ("孙权",)}
@@ -92,6 +104,8 @@ def weapon_profile(hero, weapon):
     who = CHARACTERS.index(hero)
     if weapon == "初始":
         weapon = wd.BASE[CHARACTERS[who % 9]]
+    if CHARACTERS[who % 9] not in OWNER.get(weapon, BASE_WEAPONS.get(weapon, ())):
+        return None
     code = wd.IDS[weapon]
     key = int(code[-2:], 16)
     _, value, effect = wd.CATALOG[key]
@@ -298,7 +312,7 @@ def _relay_plan(seats, current, needs, floor, baseline, profile=None):
     return best
 
 
-def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, space, goals):
+def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, space, goals, spares):
     """Plan one immediate pickup per seat. Maximize team coverage across legal matchings."""
     weapons = sorted((x for x in floor if x in owners),
                      key=lambda x: (goals.index(x) if x in goals else len(goals), len(owners[x]), x))
@@ -307,7 +321,10 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if bases[seat] not in owners[item] or space[seat] == 0:
             return None
         held = current[seat][0]
-        if held == item or (item in HALBERDS and halberd_seat is not None and seat != halberd_seat):
+        if held == "初始":
+            held = wd.BASE[bases[seat]]
+        if (held == item or item in spares[seat] or
+                (item in HALBERDS and halberd_seat is not None and seat != halberd_seat)):
             return None
         initial = held == "初始" or held in BASE_WEAPONS
         risk = move_risk(names[seat], item, needs[seat])
@@ -315,7 +332,8 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if item in HALBERDS and names[seat] == "血赵云" and "破障" not in needs[seat]:
             breaks = True
         equip = "保武" not in needs[seat] and not breaks
-        explicit = ((item in HALBERDS and "破障" in needs[seat]) or
+        explicit = ((item == "长剑" and held == "青釭剑") or
+                    (item in HALBERDS and "破障" in needs[seat]) or
                     (item == "红缨梨花枪" and "子龙朱雀" in needs[seat]))
         return (int(equip and explicit), int(equip), int(initial), int(space[seat] is not None),
                 int(item not in HALBERDS or bases[seat] != "赵云"))
@@ -348,7 +366,9 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
                               reason="核对适用武将、空格与同屏其他掉落。每人本轮只安排一件，捡完再算"))
             continue
         explicit, equip, initial, known, _ = option(item, seat)
-        if not equip:
+        if item == "长剑":
+            action = "确认包内没有长剑再点 A，先作备用"
+        elif not equip:
             action = "有空格才收作备用，保留手中武器"
         elif (not initial and not explicit) or item in SKILL_LIMITS:
             action = "先收作备用，核对招式再决定切换"
@@ -357,6 +377,9 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
         if not known:
             action = "先查空格，再" + action
         reason = PROFILES.get(item, "先看主力招式与当前武器的差别")
+        if item == "长剑":
+            reason = ("青釭剑限制空中百鸟朝凤和兽咬，换回长剑可恢复" if current[seat][0] == "青釭剑"
+                      else "普通孔明与普通马超已验证可互拾长剑，换装前核对手持和备用")
         profile = weapon_profile(names[seat], item)
         risk = move_risk(names[seat], item, needs[seat])
         if risk:
@@ -367,10 +390,22 @@ def _weapons(names, seats, bases, owners, current, needs, floor, halberd_seat, s
 
 
 def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=(), halberd_seat=None,
-             space=(), goals=(), handoff=False, *, against=None, threat=None, hp=()):
+             space=(), goals=(), handoff=False, *, against=None, threat=None, hp=(), spare=()):
     names, bases = dict(zip(seats, team)), dict(zip(seats, families))
     ranked = bool(against or threat or hp)
+    owners = {**owners, "长剑": BASE_WEAPONS["长剑"]}
     current, wants, floor = inventory(names, seats, bases, owners, normal, gear, needs, ground, ranked=ranked)
+    spares = {s: set() for s in seats}
+    for row in spare:
+        seat, (raw,) = _seat(row, 2, seats)
+        item = normal(raw)
+        held = current[seat][0]
+        if held == "初始":
+            held = wd.BASE[bases[seat]]
+        if (bases[seat] not in owners.get(item, BASE_WEAPONS.get(item, ()))
+                or held == item or item in spares[seat]):
+            raise ValueError(f"{seat}P 备用武器不适用或重复，请核对手持和背包中的 {item}")
+        spares[seat].add(item)
     life = {}
     for row in hp:
         seat, (value,) = _seat(row, 2, seats)
@@ -393,9 +428,14 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
         if vacancies[seat] is not None or len(count) != 1 or count not in "012345678":
             raise ValueError("每人只报一次普通背包的空格数，范围是 0 到 8")
         vacancies[seat] = int(count)
+    for seat in seats:
+        if len(spares[seat]) + (vacancies[seat] or 0) > 8:
+            raise ValueError(f"{seat}P 备用武器与空格合计超过八格")
     armor_ready = all(a != UNGRADED for _, a in current.values())
     weapon_ready = all(w != UNGRADED for w, _ in current.values())
     warnings = []
+    if "长剑" in floor:
+        warnings.append("长剑与赤峰剑外形相同。确认是长剑再交接，手持或包内有长剑不能再捡。")
     if not armor_ready and (handoff or any(x in ARMOR for x in floor)):
         warnings.append("有防具未核实。全员先用自己的 Start，看清旧甲后再决定归属。")
     if not weapon_ready and any(x in owners for x in floor):
@@ -408,7 +448,8 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
             plan = _relay_plan(seats, current, wants, floor, plan, profile)
         final, moves, left = plan
     if weapon_ready:
-        weapons = _weapons(names, seats, bases, owners, current, wants, floor, halberd_seat, vacancies, goals)
+        weapons = _weapons(names, seats, bases, owners, current, wants, floor, halberd_seat,
+                           vacancies, goals, spares)
     roster = []
     for s in seats:
         old, armor = current[s]
@@ -422,6 +463,7 @@ def evaluate(team, seats, families, owners, normal, gear=(), needs=(), ground=()
         elif old in SKILL_LIMITS and "连段" in wants[s]:
             warnings.append(f"{s}P 要保连段，先试 {old} 的击飞和收尾，确认备用武器在包里。")
         roster.append(dict(seat=s, player=names[s], weapon=old, armor=armor, free_slots=vacancies[s],
+                           spare=sorted(spares[s]),
                            defense=ARMOR.get(armor, (None,))[0], needs=need,
                            weapon_use=PROFILES.get(old), armor_use=ARMOR_USE.get(armor),
                            weapon_profile=weapon_profile(names[s], old), move_warning=risk,
@@ -461,6 +503,8 @@ def describe(plan):
                 line += f'　实血 {row["hp"]}'
         if row["free_slots"] is not None:
             line += f'　背包空 {row["free_slots"]} 格'
+        if row.get("spare"):
+            line += "　备用 " + "、".join(row["spare"])
         if row["needs"]:
             line += "　需要 " + "、".join(row["needs"])
         if row["armor"] != row["planned_armor"]:

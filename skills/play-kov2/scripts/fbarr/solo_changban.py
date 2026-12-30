@@ -3,7 +3,7 @@ if __package__:
     from . import live_items as items, live_pack, reactions, solo_spear, solo_sword
     from .live_armory import held, walk
     from .live_longban import GO_LEFT, elder_position
-    from .live_moves import STYLES
+    from .live_moves import STYLES, motion_key
     from .solo_well import objectives
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
 else:
@@ -14,13 +14,22 @@ else:
     import solo_sword
     from live_armory import held, walk
     from live_longban import GO_LEFT, elder_position
-    from live_moves import STYLES
+    from live_moves import STYLES, motion_key
     from solo_well import objectives
     from pgm import A, B, DOWN, LEFT, RIGHT, UP
 
 
 SPEAR = live_pack.SPEAR
 PLAIN = "0x0242"
+
+
+def _meter_cover(s, p, hp):
+    """At critical HP, keep enough for one A+B and avoid a hurried wheel change."""
+    bars = p.get("gauge_full")
+    selected = p.get("hud_item_id")
+    return (8 < hp < 15 and p.get("lives_with_current") == 1 and p.get("weapon_id_hint") == PLAIN
+            and type(bars) is int and 1 <= bars <= 5 and selected != "0x022A"
+            and items.item_ready(s, 1, selected))
 
 
 def _choice(p, hp, mode="N"):
@@ -112,6 +121,7 @@ class Changban:
         self.door = self.inside = self.received = self.leave = self.equip = None
         self.rescue = self.saved = self.returning = None
         self.entered = False
+        self.spear_quiet = self.spear_cover = None
         self.pearl = None
         self.spear = None
         self.sword = None
@@ -134,7 +144,7 @@ class Changban:
             self.spear = solo_spear.Spear()
         return self.spear.spare(f, s, combat, motion)
 
-    def decide(self, f, s, combat, motion, *, mode="N", guarded=False):
+    def decide(self, f, s, combat, motion, *, mode="N", guarded=False, protect_spear=False):
         p = (s.get("players") or {}).get(1) or {}
         actor, body = combat.get(36) or {}, motion.get(36) or {}
         hero = p.get("character_id")
@@ -185,8 +195,19 @@ class Changban:
                    and combat.get(27+e["slot"], {}).get("hp")]
         if self.equip:
             if phase != 6 or enemies:
+                # Reinforcements can appear before the first D, even with
+                # the wheel open. Yield to combat. Start from scratch only
+                # after verifying the weapon and seeing a clear room.
+                intact = (p.get("panel_closed") and not p.get("open_panel")
+                          or p.get("open_panel") == "items" and p.get("panel_closed") is False
+                          and any(r.get("id") == SPEAR for r in p.get("panel_slots") or ()))
+                if (protect_spear and mode == "N" and hero == 11 and phase == 6
+                        and self.spear_quiet is None and self.equip.used is None
+                        and intact and p.get("weapon_id_hint") == PLAIN and held(p, SPEAR)):
+                    self.spear_quiet = 0
+                else:
+                    self.leave = f
                 self.equip = None
-                self.leave = f
                 return
             key = self.equip.poll(f, s)
             note = self.equip.failure or self.equip.note
@@ -194,13 +215,20 @@ class Changban:
                 self.leave = f
                 self.equip = None
             return key, note
+        if self.spear_quiet is not None and self.leave is None:
+            if phase != 6 or not protect_spear:
+                self.leave = f
+            elif guarded or enemies or s.get("edge_attacks"):
+                self.spear_quiet = 0
+                return
         if (s.get("pause_combat") or not reactions.ready(p) or body.get("mode") not in (2, 3)
                 or body.get("vertical_offset") != 0 or not all(type(body.get(k)) is int
                     for k in ("world_x", "world_y"))):
             return
         if phase == 6:
             self.entered = True
-            return self._room(f, s, p, body, enemies, actor["hp"])
+            cover = (combat, motion) if protect_spear and mode == "N" and hero == 11 and not guarded else None
+            return self._room(f, s, p, body, enemies, actor["hp"], cover=cover)
         if phase == 2 and section in (1, 2) and not guarded and not enemies:
             return _jiangxia(f, s, body)
         if (phase == 0 and section == 0
@@ -213,7 +241,8 @@ class Changban:
             if (type(cx) is int and (1024 <= cx <= 1180 or self.door is not None) and "item_candidates" in p
                     and items.capacity(p, SPEAR) and not held(p, SPEAR)
                     and p.get("weapon_id_hint") != SPEAR
-                    and (p["lives_with_current"] > 1 or actor["hp"] >= 15)):
+                    and (p["lives_with_current"] > 1 or actor["hp"] >= 15
+                         or protect_spear and mode == "N" and hero == 11 and _meter_cover(s, p, actor["hp"]))):
                 if self.door is None:
                     self.door = f
                 if f-self.door < 240:
@@ -300,7 +329,51 @@ class Changban:
                 return RIGHT, "转向老人身后的追兵"
             return (A if f % 9 < 3 else 0), "朝追兵普攻，保留气量"
 
-    def _room(self, f, s, p, body, enemies, hp):
+    def _cover_box(self, f, s, p, body, enemies, hp, combat, motion):
+        """Intercept the thieves once, before they get behind us."""
+        bars = p.get("gauge_full")
+        # Spend one bar only when the pack could finish the last life.
+        if (p.get("lives_with_current") != 1 or not 0 < hp <= 40
+                or self.pearl is not None or p.get("weapon_id_hint") != PLAIN or body["mode"] != 2
+                or type(bars) is not int or not 1 <= bars <= 5 or reactions.face_left(s, p) is not False):
+            return
+        nearby = []
+        pressure = set()
+        swinging = False
+        for e in enemies:
+            slot = e["slot"] + 27
+            foe = motion.get(slot, {})
+            if (combat[slot].get("role") != 56 or not solo_sword.positioned(foe)
+                    or foe["mode"] not in (2, 3, 6) or abs(foe["vertical_offset"]) > 32):
+                continue
+            dx, dy = foe["world_x"] - body["world_x"], foe["world_y"] - body["world_y"]
+            if 0 < dx <= 185 and abs(dy) <= 44:
+                nearby.append((dx, dy))
+                pressure.add(slot)
+                if (bars == 1 and foe["mode"] == 3 and abs(dy) <= 22
+                        and reactions.face_left(s, e) is True):
+                    swinging = True
+        # Keep the final bar unless three thieves are closing in and one
+        # is swinging at us. At critical HP do not open the wheel for a bead.
+        if bars == 1 and (len(pressure) < 3 or not swinging or not p.get("panel_closed")
+                          or p.get("inventory_slot_count") is None or "item_candidates" not in p
+                          or not items.capacity(p, SPEAR)
+                          or items.quantity(p, "0x022A") and not _meter_cover(s, p, hp)):
+            return
+        if self.spear_cover is None:
+            if len(nearby) < 2 or not any(x <= 126 and abs(y) <= 22 for x, y in nearby):
+                return
+            start = f
+        else:
+            start, before, gauge, last = self.spear_cover
+            if f != last + 1 or before != hp or bars != gauge or not nearby:
+                return
+        key = motion_key("236B", RIGHT, f - start)
+        if key is not None:
+            self.spear_cover = start, hp, bars, f
+            return key, "日月双华挡拆箱兵"
+
+    def _room(self, f, s, p, body, enemies, hp, *, cover=None):
         if self.inside is None:
             self.inside = f
         age = f-self.inside
@@ -311,6 +384,9 @@ class Changban:
                 self.received = f
             if enemies:
                 return
+            if self.spear_quiet is not None and self.spear_quiet < 8:
+                self.spear_quiet += 1
+                return 0, "确认追兵离场，重新核对长枪"
             # A last strike can clear the room while the attack is still
             # active. Wait briefly for the panel to become usable.
             if (p.get("weapon_id_hint") == PLAIN and body.get("mode") == 3
@@ -324,7 +400,8 @@ class Changban:
                     and p.get("panel_closed") and body.get("mode") == 2):
                 # Same menu protocol as in the two-player spear room, but the
                 # current owner is 1P. The hand must be re-read before D or B+C.
-                self.equip = live_pack.Upgrade(f, 1, p)
+                selected = self.spear_quiet is not None and items.item_ready(s, 1, SPEAR, 1)
+                self.equip = live_pack.Upgrade(f, 1, p, confirmed_selection=selected)
                 self.equip.hero, self.equip.longban = self.hero, True
                 self.equip.old, self.equip.new = PLAIN, SPEAR
                 return 0, "确认红缨梨花枪入包，等拾取动作结束"
@@ -354,6 +431,10 @@ class Changban:
             return items.D, "金珠截住右下拆箱兵"
         if enemies and hp < 25 and p["lives_with_current"] == 1 and self.pearl is not None:
             return
+        if cover and enemies:
+            action = self._cover_box(f, s, p, body, enemies, hp, *cover)
+            if action is not None:
+                return action
         key = walk(body, box["world_x"]-52, box["world_y"], 6)
         if body["world_x"] > 545 and any(
                 0 < e["center_x"]-p["center_x"] <= 100 and abs(e["lane_y"]-p["lane_y"]) < 18

@@ -248,6 +248,194 @@ class Crossing(unittest.TestCase):
             self.assertEqual(ctl.decide(54, s, c, m)[0], LEFT)
             self.assertIsNone(ctl.equip)
 
+    def test_spear_recheck_after_an_enemy_returns_before_the_use_button(self):
+        s, c, m, p, e = road(13, phase=6)
+        p.update(item_candidates=[dict(id=route.SPEAR, slot=1, count=1)], inventory_slot_count=1)
+        ai = route.Changban()
+        tick = lambda f: ai.decide(f, s, c, m, protect_spear=True)
+        self.assertEqual(tick(0)[0], 0)
+        s["enemies"] = [e]
+        self.assertIsNone(tick(1))
+        self.assertIsNone(ai.equip)
+        self.assertIsNone(ai.leave)
+        s["enemies"] = []
+        for f in range(2, 7):
+            self.assertEqual(tick(f)[0], 0)
+        # A second flicker resets the waiting period.
+        s["enemies"] = [e]
+        self.assertIsNone(tick(7))
+        s["enemies"] = []
+        for f in range(8, 16):
+            self.assertEqual(tick(f)[0], 0)
+            self.assertIsNone(ai.equip)
+        self.assertEqual(tick(16)[0], 0)
+        self.assertIsNotNone(ai.equip)
+        s["enemies"] = [e]
+        self.assertIsNone(tick(17))
+        self.assertEqual(ai.leave, 17)
+        s["enemies"] = []
+        self.assertEqual(tick(18)[0], LEFT)
+
+    def test_spear_recheck_never_repeats_use_or_switches_unrelated_routes(self):
+        for reason in ("default", "other", "expert", "used", "open", "hand", "bag", "left"):
+            s, c, m, p, e = road(2 if reason == "other" else 13, phase=6)
+            p.update(item_candidates=[dict(id=route.SPEAR, slot=1, count=1)], inventory_slot_count=1)
+            ai = route.Changban()
+            def tick(f):
+                return ai.decide(f, s, c, m, mode="R" if reason == "expert" else "N",
+                                 protect_spear=reason != "default")
+            self.assertEqual(tick(0)[0], 0)
+            s["enemies"] = [e]
+            if reason == "used":
+                ai.equip.used = 0
+            if reason == "open":
+                p.update(open_panel="items", panel_closed=False)
+            if reason == "hand":
+                p.update(weapon_id_hint=None)
+            if reason == "bag":
+                p.update(item_candidates=[], inventory_slot_count=0)
+            if reason == "left":
+                s["phase_byte"] = 0
+            self.assertIsNone(tick(1), reason)
+            self.assertIsNone(ai.equip, reason)
+            self.assertEqual(ai.leave, 1, reason)
+
+    def test_restart_only_after_an_identified_item_panel_has_closed_and_the_pack_is_gone(self):
+        s, c, m, p, e = road(13, phase=6)
+        p.update(item_candidates=[dict(id=route.SPEAR, slot=1, count=1)], inventory_slot_count=1)
+        ai = route.Changban()
+        def tick(f):
+            return ai.decide(f, s, c, m, protect_spear=True)
+        self.assertEqual(tick(0)[0], 0)
+        s["enemies"] = [e]
+        p.update(open_panel="items", panel_closed=False, panel_slots=[dict(id=route.SPEAR)])
+        self.assertIsNone(tick(1))
+        self.assertIsNone(ai.equip)
+        self.assertIsNone(ai.leave)
+        s["enemies"] = []
+        self.assertIsNone(tick(2))
+        p.update(open_panel=None, panel_closed=True)
+        for f in range(3, 11):
+            self.assertEqual(tick(f)[0], 0)
+            self.assertIsNone(ai.equip)
+        self.assertEqual(tick(11)[0], 0)
+        self.assertIsNotNone(ai.equip)
+
+    def test_blood_zhao_uses_one_crowd_attack_before_the_spear_chest(self):
+        s, c, m, p, e = road(13, phase=6)
+        m[36].update(world_x=434, world_y=212)
+        s["chests"] = [dict(style="wood", world_x=704, world_y=220, position_valid=True)]
+        s["sprites"][0][5] = 0
+        p["gauge_full"] = 2
+        for i, x, y in ((28, 560, 220), (29, 484, 185), (30, 598, 180)):
+            c[i] = dict(role=56, hp=80)
+            m[i] = dict(m[36], world_x=x, world_y=y, mode=2)
+        s["enemies"] = [dict(e, slot=i) for i in (1, 2, 3)]
+        for why in ("good", "disabled", "blocked", "reserve", "alone", "facing", "expert", "healthy", "early", "ground"):
+            ai = route.Changban()
+            p["lives_with_current"] = 2 if why == "early" else 1
+            c[36]["hp"] = 41 if why == "healthy" else 32
+            p["gauge_full"] = 1 if why == "reserve" else 2
+            s["sprites"][0][5] = int(why == "facing")
+            s["enemies"] = [dict(e, slot=i) for i in ((1,) if why == "alone" else (1, 2, 3))]
+            if why == "ground":
+                s["drops"] = [dict(item_id=route.SPEAR, center_x=180, lane_y=160)]
+            def tick(f):
+                return ai.decide(f, s, c, m, mode="R" if why == "expert" else "N",
+                                 guarded=why == "blocked", protect_spear=why != "disabled")
+            moves = [tick(i) for i in range(20)]
+            if why == "good":
+                self.assertEqual([z[0] for z in moves[:9]], [route.motion_key("236B", RIGHT, n) for n in range(9)])
+                self.assertFalse(any(z[0] & B for z in moves[9:]))
+            else:
+                self.assertFalse(any(z and (z[0] & B) for z in moves), why)
+
+    def test_final_bar_requires_imminent_theft_and_no_gold_bead(self):
+        for why in ("threat", "gold", "unknown", "incomplete", "one_missing", "duplicates",
+                    "no_attack", "other_lane", "no_bar", "interrupted", "guard", "advice",
+                    "turned", "unknown_direction", "turned_before_commit",
+                    "critical", "reserve", "wrong_slot", "gold_ready"):
+            with self.subTest(why=why):
+                s, c, m, p, e = road(13, phase=6)
+                ai = route.Changban()
+                c[36]["hp"] = 32
+                p.update(lives_with_current=1, gauge_full=1, item_candidates=[dict(id="0x022D", count=1)],
+                         inventory_slot_count=1)
+                m[36].update(world_x=460, world_y=216)
+                s["chests"] = [dict(style="wood", world_x=704, world_y=220, position_valid=True)]
+                for i, x, y in ((28, 635, 220), (29, 490, 198), (30, 591, 180)):
+                    c[i] = dict(role=56, hp=80)
+                    m[i] = dict(m[36], world_x=x, world_y=y, mode=3 if i == 28 else 2)
+                s["enemies"] = [dict(e, slot=i) for i in (1, 2, 3)]
+                if why == "gold":
+                    p["item_candidates"][0]["id"] = "0x022A"
+                if why == "unknown":
+                    del p["inventory_slot_count"]
+                if why == "incomplete":
+                    p["inventory_slot_count"] += 1
+                if why == "one_missing":
+                    s["enemies"].pop()
+                if why == "duplicates":
+                    s["enemies"][-1]["slot"] = 2
+                if why == "no_attack":
+                    m[28]["mode"] = 2
+                if why == "other_lane":
+                    m[28]["world_y"] += 30
+                if why == "no_bar":
+                    p["gauge_full"] = 0
+                if why == "turned":
+                    s["sprites"][1][5] = 0
+                if why == "unknown_direction":
+                    s["enemies"][0].pop("sprite_index")
+                if why in ("critical", "reserve", "wrong_slot", "gold_ready"):
+                    c[36]["hp"] = 15 if why == "reserve" else 12
+                    p.update(inventory_slot_count=2, selected_slot=1, hud_item_id="0x021B", hud_item_count=1,
+                             item_candidates=[dict(slot=1, id="0x021B", count=1),
+                                              dict(slot=2, id="0x022A", count=1)])
+                    if why == "wrong_slot":
+                        p["selected_slot"] = 2
+                    if why == "gold_ready":
+                        p.update(selected_slot=2, hud_item_id="0x022A")
+                moves = []
+                for f in range(13):
+                    if why == "interrupted" and f == 6:
+                        m[28]["mode"] = 8
+                    if why == "turned_before_commit" and f == 6:
+                        s["sprites"][1][5] = 0
+                    move = ai.decide(f, s, c, m, protect_spear=why != "advice", guarded=why == "guard")
+                    moves.append(move[0] if move else 0)
+                if why in ("threat", "critical"):
+                    self.assertEqual(moves[:9], [route.motion_key("236B", RIGHT, i) for i in range(9)])
+                    self.assertFalse(any(key & B for key in moves[9:]))
+                else:
+                    self.assertFalse(any(key & B for key in moves))
+
+    def test_spear_still_selected_after_combat_is_checked_again_before_use(self):
+        for change in ("none", "different", "bag", "enemy", "unverified"):
+            s, c, m, p, e = road(13, phase=6)
+            p.update(item_candidates=[dict(id=route.SPEAR, slot=1, count=1)], inventory_slot_count=1,
+                     selected_slot=1, hud_item_id=route.SPEAR, hud_item_count=1)
+            ai = route.Changban()
+            keys = []
+            for frame in range(80):
+                s["enemies"] = [e] if frame == 1 or frame == 16 and change == "enemy" else []
+                if frame == 16:
+                    if change == "different":
+                        p["hud_item_id"] = route.PLAIN
+                    elif change == "bag":
+                        p["item_candidates"] = []
+                if frame == 25 and change == "none":
+                    p.update(item_candidates=[dict(id=route.PLAIN, slot=1, count=1)],
+                             weapon_id_hint=route.SPEAR, hud_item_id=route.PLAIN)
+                if frame == 61 and change == "none":
+                    p.update(item_candidates=[], inventory_slot_count=0, selected_slot=None,
+                             hud_item_id=None, hud_item_count=None)
+                move = ai.decide(frame, s, c, m, protect_spear=True)
+                keys.append(move[0] if move else 0)
+            self.assertNotIn(C, keys)
+            self.assertEqual(keys.count(D), int(change in ("none", "unverified")), change)
+            self.assertEqual(keys.count(B | C), int(change == "none"), change)
+
     def test_route_vote_only_during_this_fork(self):
         for role in route.reactions.PLAYER_ROLES:
             s, c, m, p, e = road(role)
@@ -289,6 +477,35 @@ class Crossing(unittest.TestCase):
             c[36]["hp"] = 0
             self.assertIsNone(ai.decide(5, s, c, m))
         self.assertIsNone(route.Changban().decide(1, *road(9)[:3]))
+
+    def test_last_life_entry_requires_verified_meter_and_selection(self):
+        for case in ("ready", "low", "other_hero", "default", "expert", "empty", "unknown",
+                     "mismatch", "gold", "menu", "changed_weapon"):
+            with self.subTest(case=case):
+                s, c, m, p, e = road(2 if case == "other_hero" else 13)
+                c[36]["hp"] = 8 if case == "low" else 13
+                p.update(lives_with_current=1, gauge_full=1, inventory_slot_count=2, selected_slot=1,
+                         hud_item_id="0x021B", hud_item_count=1,
+                         item_candidates=[dict(slot=1, id="0x021B", count=1),
+                                          dict(slot=2, id="0x022A", count=1)])
+                if case == "empty":
+                    p["gauge_full"] = 0
+                if case == "unknown":
+                    del p["hud_item_id"]
+                if case == "mismatch":
+                    p["selected_slot"] = 2
+                if case == "gold":
+                    p.update(selected_slot=2, hud_item_id="0x022A")
+                if case == "menu":
+                    p["panel_closed"] = False
+                if case == "changed_weapon":
+                    p["weapon_id_hint"] = "0x025C"
+                move = route.Changban().decide(1, s, c, m, mode="R" if case == "expert" else "N",
+                                                protect_spear=case != "default")
+                if case == "ready":
+                    self.assertEqual(move[0], LEFT | UP)
+                else:
+                    self.assertIsNone(move)
 
     def test_spear_room_before_section_flip_does_not_reenter_after_camera_gap(self):
         s, c, m, p, e = road(2, section=0)

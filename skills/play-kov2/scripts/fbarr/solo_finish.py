@@ -10,11 +10,15 @@ else:
 FINAL_NAMES = {9: "孙权", 22: "曹操", 46: "真吕布"}
 
 
-def solo_bonus(rows):
-    """Read the rolling 1P bonus, including zero. A blank digit is not zero."""
+def solo_bonus(rows, seat=1):
+    """Read only this seat's panel. A missing award digit is not a zero."""
+    if type(seat) is not int or seat not in (1, 2):
+        return
+    origin = 224 * (seat - 1)
     panel = title = False
     digits = {}
     for x, y, w, h, palette, flip, shape in rows:
+        x -= origin
         if (x, y, w, h, palette, flip, shape) == (0, 0, 112, 84, 29, 0, 0x68C403):
             panel = True
         elif (x, y, w, h, palette, flip, shape) == (8, 90, 96, 17, 13, 0, 0x5694FF):
@@ -90,7 +94,10 @@ class Journey:
 class Finale:
     """Follow the opponents' own slots. Losing a target or a sprite is inconclusive."""
 
-    def __init__(self):
+    def __init__(self, seat=1):
+        if type(seat) is not int or seat not in (1, 2):
+            raise ValueError("结算只支持 1P 或 2P")
+        self.seat = seat
         self.active = {}
         self.zero = {}
         self.at = None
@@ -107,8 +114,9 @@ class Finale:
         if self.completed is not None:
             return self.completed
         final = (s.get("chapter_signal"), s.get("phase_byte")) == (6, 8)
-        bonus = solo_bonus(s.get("sprites") or ()) if self.at is not None else None
-        player = (s.get("players") or {}).get(1) or {}
+        seat = getattr(self, "seat", 1)
+        bonus = solo_bonus(s.get("sprites") or (), seat) if self.at is not None else None
+        player = (s.get("players") or {}).get(seat) or {}
         if (final and bonus is None and s.get("transition") != "scoreboard"
                 and getattr(self, "panel", None) is None):
             for i in range(28, 36):
@@ -126,7 +134,7 @@ class Finale:
                         self.at = None
                 elif hp == 0 and self.active.get(who) == i:
                     self.zero.setdefault(who, f)
-            hp = c.get(36, {}).get("hp")
+            hp = c.get(35 + seat, {}).get("hp")
             if player.get("lives_with_current") and hp:
                 self.score = max(self.score, player.get("score") or 0)
                 self.hp, self.lives = hp, player["lives_with_current"]

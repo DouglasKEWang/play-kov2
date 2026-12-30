@@ -82,7 +82,7 @@ class Deck:
         self.deck = self.ring = self.empty = self.raised = self.hole = None
         self.seen = self.attempt = self.quiet = 0
 
-    def decide(self, f, s, c, m, b, p, strategist):
+    def decide(self, f, s, c, m, b, p, strategist, *, aim=(940, 170)):
         room, section = s["phase_byte"], s.get("section_signal")
         x, y = b["world_x"], b["world_y"]
         cx = (s.get("camera") or {}).get("x")
@@ -136,7 +136,7 @@ class Deck:
         if self.attempt >= 4 or f-self.empty >= 620:
             return
         left = reactions.face_left(s, p) if p.get("position_valid") else False
-        move = _face(b, 940, 170, left, True, strategist)
+        move = _face(b, *aim, left, True, strategist)
         if move is not None:
             self.quiet = 0
             return move, "对准舱口铁环"

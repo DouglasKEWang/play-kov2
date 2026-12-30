@@ -54,6 +54,33 @@ class CrowdBudget(unittest.TestCase):
         self.m[37] = fighter(130, 161)
         self.assertEqual(self.poll(3), LEFT)
 
+    def test_changban_recheck_after_no_b_but_keep_full_lock_on_b(self):
+        self.s.update(section_signal=3)
+        self.p["lives_with_current"] = 1
+        self.s["players"][2] = {"lives_with_current": 1}
+        self.assertEqual(self.poll(0), LEFT)
+        self.c[29]["hp"] = self.c[30]["hp"] = 0
+        self.assertIsNone(self.poll(3))
+        self.c[29]["hp"] = self.c[30]["hp"] = 44
+        self.assertIsNone(self.poll(17))
+        self.p["gauge_full"] = 2
+        self.assertIsNone(self.poll(18))
+        self.p["gauge_full"] = 3
+        self.assertEqual([self.poll(t) for t in range(19, 24)], [LEFT]*4 + [RIGHT | B])
+        self.assertIsNone(self.poll(60))
+        self.assertIsNone(self.poll(618))
+        self.assertEqual(self.poll(619), LEFT)
+
+    def test_unverified_wave_or_reserve_life_keeps_cooldown(self):
+        for section, lives in [(4, 1), (3, 2)]:
+            self.setUp()
+            self.s.update(section_signal=section)
+            self.p["lives_with_current"] = 1
+            self.s["players"][2] = {"lives_with_current": lives}
+            self.assertEqual(self.poll(0), LEFT)
+            self.assertIsNone(self.poll(1, {1: 0}))
+            self.assertIsNone(self.poll(19))
+
     def test_no_blind_or_duplicate_cast(self):
         for case in ("boss", "well", "other", "missing", "far", "healthy", "duplicate"):
             self.setUp()

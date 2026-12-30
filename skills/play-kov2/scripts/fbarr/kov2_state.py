@@ -384,7 +384,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             code = {(7, 0x5636BA, False): "0x022E",
                     (7, 0x563702, False): "0x0230", (7, 0x564CFE, True): "0x0230",
                     (7, 0x563726, False): "0x0231",
-                    (7, 0x56374A, False): "0x0232", (7, 0x5637FE, False): "0x0237",
+                    (7, 0x56374A, False): "0x0232", (7, 0x564D4E, True): "0x0232",
+                    (7, 0x5637FE, False): "0x0237",
                     (7, 0x56376E, False): "0x0233", (7, 0x56323A, False): "0x023A",
                     (7, 0x563282, False): "0x0239", (7, 0x5647FE, True): "0x0239",
                     (6, 0x56325E, False): "0x023B", (6, 0x5647D6, True): "0x023B",
@@ -402,6 +403,8 @@ def _panel_slots(ram, seat, panel, items, gear, queue, rows):
             code = "0x0225" if pal == 6 else None
         elif panel == "items" and chosen and shape == 0x563C46:
             code = "0x022E" if pal == 6 else None
+        elif panel == "items" and chosen and shape == 0x5642FE:
+            code = "0x0212" if pal == 6 else None
         elif panel == "items" and chosen and shape == 0x564326:
             code = "0x0213" if pal == 8 else None
         elif panel == "armor" and chosen:
@@ -433,7 +436,7 @@ HALBERD_TIPS = {(0x0BC2E5, 64, 33), (0x0BE967, 80, 27),
 def _weapon_id_hint(ram, seat, character, items, queue, rows):
     """Cross-check the appearance record against the spare weapon in the bag."""
     if not (character in (7, 11) and seat in range(4)) and (character, seat) not in (
-            (0, 0), (9, 0), (5, 0), (4, 0), (13, 0), (13, 1), (3, 0), (12, 1), (6, 0), (2, 0),
+            (0, 0), (9, 0), (5, 0), (5, 1), (4, 0), (13, 0), (13, 1), (3, 0), (12, 1), (6, 0), (2, 0),
             (1, 0), (10, 0), (12, 0), (14, 0), (15, 0), (16, 0), (8, 0), (17, 0)):
         return None
     tag, target, active, owner = struct.unpack_from(">IIHH", ram, 0xDB86 + 32*seat)
@@ -593,6 +596,42 @@ def _weapon_id_hint(ram, seat, character, items, queue, rows):
     if character == 5:
         spares = sorted(it["id"] for it in items
                         if it["id"] in ("0x0248", "0x024C", "0x024D", "0x0261", "0x0262"))
+        # N 3, 2P joined Ma Chao at the well. Only the starter/fire fan
+        # exchange was checked on this seat. The two dropped swords carry
+        # the same item id, but equipped appearances are hero-specific.
+        if seat == 1:
+            if (ram[0x13AD1] == 3 and len(spares) == 1
+                    and any(it["id"] == spares[0] and it.get("count") == 1 for it in items)):
+                if tag == 0x387440 and spares == ["0x024C"]:
+                    return "0x0248"
+                if tag == 0x3874C0 and spares == ["0x0248"]:
+                    return "0x024C"
+            return None
+        # On the Wu ship the bandit-room route can bypass both fans.
+        # A 1P sword swap needs a matching body and one opposite spare.
+        if (ram[0x13AD1] == 4 and ram[0x13AD0] in (5, 9, 18)
+                and ram[0x13DD4:0x13DD7] == bytes((2, 0, 5)) and ram[0x13DDA]
+                and tag in (0x387440, 0x387500)):
+            other = [(v["id"], v.get("count")) for v in items
+                     if "0x023D" <= v["id"] <= "0x0262"]
+            if tag == 0x387440 and other == [("0x0262", 1)]:
+                return "0x0248"
+            if tag == 0x387500 and other == [("0x0248", 1)]:
+                return "0x0262"
+        # 1P received the ice fan without the fire fan on this route.
+        # Follow that complementary pair onto the raft and into the tomb.
+        # Both orientations were verified with normal weapon swaps.
+        room = (ram[0x13AD0], struct.unpack_from(">H", ram, 0x13DC8)[0])
+        if (_river_pair(ram) and (
+                ram[0x13AD1] == 7 and room in ((8, 4), (2, 4), (3, 4), (3, 5), (3, 6))
+                or ram[0x13AD1] == 6 and room in ((4, 2), (4, 3), (4, 4), (2, 3),
+                                                  (2, 4), (2, 5), (2, 6), (2, 7), (8, 7), (8, 8)))):
+            other = [(v["id"], v.get("count")) for v in items
+                     if "0x023D" <= v["id"] <= "0x0262"]
+            if tag == 0x387480 and other == [("0x0262", 1)]:
+                return "0x024D"
+            if tag == 0x387500 and other == [("0x024D", 1)]:
+                return "0x0262"
         # Starting sword, fire fan, ice fan, Wu Yu, red sword. The tag belongs to
         # the equipped item, while the panel displays a spare to switch to.
         # The two fans are interchangeable after the well and turtle room.
@@ -772,7 +811,8 @@ def _seat_candidates(ram, rows, queue):
                "selected_slot": selected, "item_candidates": items, "spent_seals": spent_seals,
                "inventory_slot_count": used if used <= 8 else None,
                "panel_closed": ram[0x114CA + 0x12E * seat] == 0,
-               "equipment_candidates": gear, "open_panel": panel,
+               "equipment_candidates": gear, "equipment_slot_count": ram[0x11536 + 0x12E * seat],
+               "open_panel": panel,
                "panel_slots": _panel_slots(ram, seat, panel, layout, gear, queue, rows)}
 
 
@@ -799,8 +839,56 @@ def _vitals(ram, seat):
             "gauge_pixels": gauge if gauge <= 64 else None}
 
 
+def _river_pair(ram):
+    """Two active seats with matching portraits on the river and tomb routes."""
+    second = 0x13DD4 + 0x406
+    return (ram[0x13DD4:0x13DD7] == bytes((2, 0, 5)) and ram[0x13DDA]
+            and ram[second:second+3] == bytes((2, 1, 11)) and ram[second+6]
+            and not any(ram[0x13DDA + 0x406*i] for i in (2, 3)))
+
+
 def _solo_first_seat(ram):
     return bool(ram[0x13DDA]) and not any(ram[0x13DDA + 0x406*i] for i in (1, 2, 3))
+
+
+def observe_mountain_pair(data, state, combat, motion):
+    """Report the mountain village's two visible bars for review only.
+
+    The painted bars can trail damage by many frames. Never infer a second
+    target from the lingering HUD or use an animated value for actual HP.
+    """
+    timer = state.get("timer_hint")
+    if ((state.get("chapter_signal"), state.get("phase_byte")) != (6, 0)
+            or state.get("section_signal") not in (0, 1) or set(state.get("players") or ()) != {1, 2}
+            or type(timer) is not int or not 0 < timer <= 99
+            or any(state.get(k) for k in ("pause_combat", "transition", "prompt", "position_suspended"))):
+        return None
+    camera = state.get("camera") or {}
+    cx, cy = camera.get("x"), camera.get("y")
+    if type(cx) is not int or type(cy) is not int:
+        return None
+    ram = _buffer(data, 0x20000, "M204 68000 work RAM")
+    if ((ram[0x11082], ram[0x11250], ram[0x17100]) != (2, 2, 2)
+            or [i for i in range(4) if ram[0x13DDA + i*0x406]] != [0, 1]):
+        return None
+    panels = []
+    for slot, role, name, location, rows, numeric, bitmap, base in (
+            (28, 42, "孟优", "lower", 2, 0x1124C, 0x11088, 0x90592C),
+            (29, 41, "孟获", "upper", 1, 0x1141A, 0x11256, 0x90572C)):
+        actor, body = combat.get(slot) or {}, motion.get(slot) or {}
+        x, y = body.get("world_x"), body.get("world_y")
+        hp = actor.get("hp")
+        if ((actor.get("role"), actor.get("form")) != (role, role)
+                or type(hp) is not int or not 0 < hp <= rows*352
+                or type(x) is not int or type(y) is not int or not body.get("mode")
+                or not 0 <= x-cx < 448 or not 0 <= y-cy < 224):
+            return None
+        band, pixels = divmod(hp-1, 352)
+        if (struct.unpack_from(">BBH", ram, numeric) != (rows, band+1, hp)
+                or _bar(ram, bitmap, bitmap-4, base+256*band, 352) != pixels+1):
+            return None
+        panels.append(dict(name=name, panel=location, slot=slot-27, hp_pixels=hp, hp_width=352*rows))
+    return panels
 
 
 def observe_late_mount(data, state, combat, motion):
@@ -930,7 +1018,7 @@ def _final_sun(ram):
             and pose in ((0x19, 0x1F), (0x1A, 0x1F), (0x1B, 0x1F), (0x1C, 0x1E)))
 
 
-def _boss(ram, chapter, *, solo_live=False):
+def _boss(ram, chapter, *, solo_live=False, last_second=False):
     # The result register lingers after the HUD disappears. Require two flags,
     # an observed stage/layout pair and independent bar geometry.
     allowed_counts = (1, 2) if chapter == 3 or (chapter, ram[0x13AD0]) in ((5, 4), (6, 8)) else (1,)
@@ -959,6 +1047,10 @@ def _boss(ram, chapter, *, solo_live=False):
         return None
     total, active, hp = struct.unpack_from(">BBH", ram, 0x1124C)
     capacity = total * 352
+    early_wu = (last_second and chapter == 7 and ram[0x13AD0] in (3, 6)
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] == 5
+                and not ram[0x11250] and not ram[0x1141A] and 0 < hp <= capacity
+                and ram[0x13B17] == 100 and 1 < ram[0x13B16] <= 100)
     # A fresh wave can start before Xiahou Yuan or Cheng Yu has left.
     # Only their final lower row survived in these single-player rooms.
     late_wei = (chapter == 5 and total == 2 and active == 1 and 0 < hp <= 352
@@ -987,6 +1079,25 @@ def _boss(ram, chapter, *, solo_live=False):
         # and his shadow rather than trusting the previous occupant.
         name = "曹仁"
         origins = (0x90592C if active == 1 else 0x905A2C,)
+    elif ((chapter, ram[0x13AD0]) == (3, 2) and total == 2 and active in (1, 2) and hp > 0
+          and ram[0x17100] == 1 and not ram[0x11250] and not ram[0x1141A]
+          and ram[0x13DDA] and ram[0x13DDA+0x406]
+          and not any(ram[0x13DDA + i*0x406] for i in (2, 3))
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5, 6, 7)
+          and (ram[0x16E21] & 0x7F) in (0x21, 0x22) and (ram[0x17121] & 0x7F) == 0x23):
+        # Jiangxia, seats 1 and 2. The curtain can show a full bar before
+        # the first body arrives. Keep the single-seat observation separate.
+        name = "司马懿"
+        origins = (0x905A2C if active == 2 else 0x90592C,)
+    elif ((chapter, ram[0x13AD0]) == (3, 3) and total == 2 and active in (1, 2) and hp > 0
+          and ram[0x17100] == 1 and not ram[0x11250] and not ram[0x1141A]
+          and ram[0x13DDA] and ram[0x13DDA+0x406]
+          and not any(ram[0x13DDA + i*0x406] for i in (2, 3))
+          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9)
+          and (ram[0x16E21] & 0x7F) in (0x2E, 0x2F) and (ram[0x17121] & 0x7F) == 0x30):
+        # Returning from Jiangxia, with or without the room behind the fence.
+        name = "张郃"
+        origins = (0x90592C if active == 1 else 0x905A2C,)
     elif ((chapter, ram[0x13AD0]) == (3, 1) and total == 2 and active in (1, 2)
           and struct.unpack_from(">H", ram, 0x13DC8)[0] in (4, 5, 6, 7)
           and (ram[0x16E21] & 0x7F) in (0x2E, 0x2F) and (ram[0x17121] & 0x7F) == 0x30):
@@ -1001,9 +1112,10 @@ def _boss(ram, chapter, *, solo_live=False):
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (4, 15) and total == 3 and active in (1, 2, 3)
           and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (5, 6)
-               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (3, 4) and _solo_first_seat(ram)))
+               or (struct.unpack_from(">H", ram, 0x13DC8)[0] in (3, 4)
+                   and (_solo_first_seat(ram) or _river_pair(ram))))
           and (ram[0x16E85] & 0x7F) in (0x29, 0x2A, 0x2B) and (ram[0x1712B] & 0x7F) == 0x2B):
-        # A solo 1P who bypasses the cabin can reach Niu Jin in section
+        # Both a solo 1P and a 1P+2P pair bypassing the cabin reach section
         # 3 or 4. His body remains in slot two and the top row wraps.
         name = "牛金"
         origins = (0x905A2C if active == 2 else 0x90592C,)
@@ -1019,13 +1131,18 @@ def _boss(ram, chapter, *, solo_live=False):
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (7, 6) and total == 3 and active in (1, 2, 3)
           and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8, 9, 10)
+               # Nanjun's right gate can introduce Huang Gai in section 5
+               # after 1P is out. His predecessor's sprite lasts an extra
+               # frame. Require both body and shadow, and a live 2P panel.
+               or early_wu
                or (struct.unpack_from(">H", ram, 0x13DC8)[0] == 6 and _solo_first_seat(ram)
                    and not ram[0x11250] and not ram[0x1141A]))
           and (ram[0x16E21] & 0x7F) in (0x36, 0x37) and (ram[0x17121] & 0x7F) == 0x37):
         name = "黄盖"
         origins = (0x905A2C if active == 2 else 0x90592C,)
     elif ((chapter, ram[0x13AD0]) == (7, 3) and total == 4 and active in (1, 2, 3, 4)
-          and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7, 8, 9, 12, 13, 14, 15)
+          and (struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7, 8, 9, 12, 13, 14, 15)
+               or early_wu)
           and (ram[0x16E21] & 0x7F) in (0x19, 0x1A, 0x1B, 0x1C)
           and (ram[0x17121] & 0x7F) in (0x1E, 0x1F)):
         name = "孙权"
@@ -1409,7 +1526,7 @@ def _chests(ram, rows, lanes, queue, cx, cy, room):
         return []
     if room == (7, 8):
         wave = struct.unpack_from(">H", ram, 0x13DC8)[0]
-        if wave == 5 or (wave == 4 and _solo_first_seat(ram)):
+        if wave == 5 or (wave == 4 and (_solo_first_seat(ram) or _river_pair(ram))):
             return _fan_chests(ram, rows, lanes, queue, cx, cy)
     layout = CHEST_LAYOUTS.get(room)
     if not layout:
@@ -1566,11 +1683,11 @@ def _wu_ship(ram, rows, queue, lanes, phase, section, cx, cy):
     seen, blast = {}, False
     numbers = {31: 1, 255: 2, 511: 3, 767: 4, 1023: 5, 1279: 6}
     for pos, depth in lanes.items():
-        # The solo blast uses another descriptor. Keep the same world
-        # coordinates, depth and sprite checks. This slot is not a lamp.
-        solo_blast = ((pos == 0x1761E and section == 3) or
+        # A late duo blast in section 3 uses 0x175EC. These extra slots
+        # can confirm the exact door sprite and depth, never a lamp.
+        blast_only = ((pos in (0x175EC, 0x1761E) and section == 3) or
                       (pos == 0x175D8 and section == 4 and _solo_first_seat(ram)))
-        if not (0x17C58 <= pos < 0x17CB2 or 0x17560 <= pos < 0x175C4 or solo_blast):
+        if not (0x17C58 <= pos < 0x17CB2 or 0x17560 <= pos < 0x175C4 or blast_only):
             continue
         idx = queue.get(ram[pos:pos+10])
         if idx is None:
@@ -1580,7 +1697,7 @@ def _wu_ship(ram, rows, queue, lanes, phase, section, cx, cy):
             continue
         if (x+cx, y+cy, w, h, shape, depth) == (1335, 110, 192, 50, 0x79E39E, -20000):
             blast = True
-        if solo_blast:
+        if blast_only:
             continue
         number = numbers.get(x+cx)
         if (not number or (y+cy, w, h, depth) != (56, 128, 86, 142)
@@ -1597,7 +1714,9 @@ def _wei_ship(ram, rows, queue, lanes, phase, section, cx, cy):
     """Chapter 4. Deck ring or the cabin's bare candles. Verify both world and draw data."""
     if (phase, section) == (11, 2):
         return _deck(ram, rows, queue, lanes, cx, cy)
-    if phase not in (13, 16) or section not in (2, 3):
+    # Fast clears can advance to section 4 while both candles and the
+    # hatch are still on screen. Keep the same world and draw checks.
+    if phase not in (13, 16) or section not in (2, 3, 4):
         return None
     # Only 1, 2, 3 and 5 are represented in this group. A hit on 4 can give no score.
     bits = {}
@@ -1809,7 +1928,7 @@ def _overlapping_weapons(ram, rows, players, queue, lanes, cy):
 
 def xinye_exit(rows, camera, chapter, phase, section):
     """Recognise the blinking up marker in the street, not the HURRY UP text."""
-    if not camera or (chapter, phase) != (2, 0) or section not in (1, 0xFFFF):
+    if not camera or (chapter, phase) != (2, 0) or section not in (1, 2, 0xFFFF):
         return None
     return xinye_up_arrow(rows, camera)
 
@@ -1845,13 +1964,26 @@ def _xinye_fire(rows, chapter, phase):
 def _scene(ram, rows, players, queue, labels):
     lanes = _draw_lanes(ram)
     cx, cy = struct.unpack_from(">H4xH", ram, 0xF5CC)
-    # Small negative camera excursions observed at both edges of the first map.
-    # Do not reinterpret arbitrary sentinel words or change other chapters.
+    # Small negative camera excursions at the edges of the first map.
     if ram[0x13AD0:0x13AD2] == b"\x00\x01" and players:
         if cx >= 65531:
             cx -= 65536
         if cy >= 65534:
             cy -= 65536
+
+    elif ram[0x13AD0:0x13AD2] == b"\x01\x03" and cx < 32768 and cy in (65534, 65535):
+        # On the road to the well, the camera can pan two pixels above
+        # zero. Accept the signed Y only when a visible player's drawn
+        # feet agree with a live sort lane. Keep all other sentinels invalid.
+        y_offset = cy - 65536
+        for seat, player in players.items():
+            lane = lanes.get(0x1574E + 100 * (seat - 1))
+            x, y, w, h = player["xywh"]
+            if (lane is not None and 0 <= lane - y_offset < 224 and w and h
+                    and 0 <= x + w // 2 < 448 and 0 < y + h <= 240
+                    and abs((y + h) - (lane - y_offset)) <= 16):
+                cy = y_offset
+                break
 
     # During full-screen finishers, the game uses a large sort value as depth.
     actor_offsets = [0x1574E + 100 * (n - 1) for n in players]
@@ -1914,13 +2046,23 @@ def _scene(ram, rows, players, queue, labels):
     live_crew = (chapter == 4 and phase == 9 and len(players) == 1 and 1 in players
                  and bool(players[1].get("hp_pixels")) and players[1].get("position_valid") is True
                  and not suspended)
-    boss = _boss(ram, chapter, solo_live=live_crew)
+    last_second = (chapter == 7 and phase in (3, 6) and set(players) == {2} and not suspended
+                   and players[2].get("position_valid") is True and bool(players[2].get("hp_pixels"))
+                   and _vitals(ram, 0)["hp_pixels"] == 0
+                   and not any(ram[0x13DDA + 0x406*i] for i in (2, 3)))
+    if last_second and phase == 3:
+        # Sun Quan's entrance art and shadow can precede his boss panel.
+        # Only accept the early layout with a visible first-slot body.
+        actor = locate(0x16E1C)
+        last_second = actor is not None and actor["palette"] == 12
+    boss = _boss(ram, chapter, solo_live=live_crew, last_second=last_second)
     second = _second_boss(ram, chapter, phase)
     observed = (_observed_boss_panel(ram, chapter, phase)
                 if (chapter, phase) in ((3, 1), (3, 2), (4, 10), (5, 0), (5, 4)) and not boss and not second
                 and not suspended and set(players) == {1} else None)
     enemies, drops = [], []
-    boss_shapes = {1: (0x28, 0x29), 2: (0x24, 0x25, 0x26), 3: (0x2E, 0x2F),
+    boss_shapes = {1: (0x28, 0x29), 2: (0x24, 0x25, 0x26),
+                   3: (0x21, 0x22) if phase == 2 else (0x2E, 0x2F),
                    4: (0x32, 0x33, 0x34) if phase in (9, 10) else (),
                    6: {0: (0x3E, 0x3F, 0x40, 0x41, 0x42), 1: (0x43, 0x44)}.get(phase, ()),
                    7: {0: (0x34, 0x35), 3: (0x19, 0x1A, 0x1B, 0x1C), 5: (0x37, 0x38),
@@ -2020,9 +2162,20 @@ def _scene(ram, rows, players, queue, labels):
         if early and not reward and (shadow is None or not armor):
             continue
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
+        # Sun Quan's banquet: a single roast, four alternating drawings.
+        # Both seats separately gained 40 actual HP from this reward.
+        if (chapter, phase) == (7, 3) and key in (
+                (7, 0x5877E8, 48, 17), (7, 0x58781F, 48, 31),
+                (7, 0x587880, 48, 34), (7, 0x5878EA, 48, 30)):
+            kind, heal = "food", 40
+        # After the crane retreats the same meal cycles through five drawings.
+        # Only these two extra phases were checked on the two-seat tomb route.
+        if ((chapter, phase) == (6, 2) and key in ((6, 0x5875C9, 48, 31), (6, 0x58762A, 48, 33))
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] in (6, 7) and _river_pair(ram)):
+            kind, heal = "food", 38
         score = SCORE_DROPS.get(key)
         if (key == (7, 0x5E1AD1, 48, 15) and pos == 0x17574 and (chapter, phase) == (6, 8)
-                and struct.unpack_from(">H", ram, 0x13DC8)[0] == 8):
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] in (7, 8)):
             # A route choice under Zuo Ci's crane, not an inventory object.
             kind = "rematch_medallion"
         elif key == (4, 0x5E1132, 80, 65):
@@ -2367,6 +2520,11 @@ def read_ram(data, *, sprites=False):
              "players": {i: value for i, value in enumerate(seats, 1) if value is not None}}
     state["gear_labels"] = _gear_labels(rows)
     state.update(_scene(ram, rows, state["players"], queue, state["hit_labels"]))
+    # The same upper-lane trap runs in the approach and the crane room.
+    # A reset signals a new volley, not a hit and not the hero's spell.
+    if (state.get("chapter") == state.get("chapter_signal") == 6
+            and state.get("phase_byte") == 2 and ram[0x170E0] <= 100):
+        state["tomb_lightning"] = ram[0x170E0]
     if sprites:
         state["sprites"] = rows
     return state

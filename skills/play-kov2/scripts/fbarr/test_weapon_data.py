@@ -44,6 +44,24 @@ class Weapons(unittest.TestCase):
         self.assertEqual(st.BAG_DROPS[5, 0x5E0B5C, 80, 60], "0x0259")
         self.assertNotIn((4, 0x5E0B5C, 80, 60), st.BAG_DROPS)
 
+    def test_joining_kongming_checks_both_halves_of_the_sword_exchange(self):
+        import struct
+        ram = bytearray(0x20000)
+        ram[0x13AD1] = 3
+        ram[0x11534 + 0x12E] = 1
+
+        def hand(tag, spare, count=1):
+            struct.pack_into(">IIHH", ram, 0xDB86 + 32, tag, 0xA00040, 2, 0x201)
+            return st._weapon_id_hint(ram, 1, 5, [{"id": spare, "count": count}], {}, [])
+
+        self.assertEqual(hand(0x387440, "0x024C"), "0x0248")
+        self.assertEqual(hand(0x3874C0, "0x0248"), "0x024C")
+        self.assertIsNone(hand(0x3870C0, "0x024C"))  # Ma Chao appearance
+        self.assertIsNone(hand(0x3874C0, "0x0248", 2))
+        self.assertIsNone(hand(0x387500, "0x024C"))
+        ram[0x13AD1] = 4
+        self.assertIsNone(hand(0x3874C0, "0x0248"))
+
     def test_twin_swords_require_both_slot_and_spare(self):
         import struct
         for seat, who, sword, twin in ((0, 4, 0x3870C0, 0x387180), (1, 13, 0x38B280, 0x38B300)):

@@ -123,6 +123,53 @@ def incoming(s):
             yield Threat("骑兵冲刺", x+36 if left else x+w-36, y+h, left, 20, 112)
 
 
+def gate_bolts(state):
+    """Horizontal bolts only. Their shadows and the hall's diagonal shot use other sprites."""
+    if (state.get("chapter"), state.get("chapter_signal"), state.get("phase_byte"),
+            state.get("section_signal")) != (5, 7, 0, 0):
+        return
+    for x, y, w, h, palette, flip, shape in state.get("sprites", ()):
+        if ((shape, w, h, palette) == (0x77EE0C, 64, 9, 8)
+                and x + w > 0 and x < 448 and y + h > 0 and y < 224):
+            left = bool(flip & 1)
+            yield Threat("南郡飞箭", x if left else x+w, y+32, left, 12, 195)
+
+
+def _gate_arrows(state, combat):
+    """Separate the low road arrows from the diagonal arrows outside the hall."""
+    room = state.get("phase_byte"), state.get("section_signal")
+    if (state.get("chapter"), state.get("chapter_signal")) != (5, 7) or room not in ((0, 0), (1, 2)):
+        return
+    road = room == (0, 0)
+    players = state.get("players", {})
+    p, actor = players.get(2) or {}, combat.get(37, {})
+    if (set(players) != {2} or p.get("character_id") != 11 or p.get("lives_with_current") != 1
+            or p.get("weapon_id_hint") != "0x0243" or p.get("gauge_full") != (1 if road else 0)
+            or not ready(p) or not p.get("panel_closed") or actor.get("role") != 13 or actor.get("form") != 13
+            or not 0 < (actor.get("hp") or 0) <= (16 if road else 32)
+            or any(combat.get(i, {}).get("hp") for i in (36, 38, 39))
+            or any(state.get(k) for k in ("prompt", "transition", "exit_hint", "position_suspended",
+                                          "pause_combat", "boss", "second_boss", "chests"))):
+        return
+    if road:
+        yield from gate_bolts(state)
+        return
+    for x, y, w, h, palette, flip, shape in state.get("sprites", ()):
+        if x + w <= 0 or x >= 448 or y + h <= 0 or y >= 224:
+            continue
+        left = bool(flip & 1)
+        if (shape, w, h, palette) == (0x4EBE49, 64, 30, 14):
+            # A falling shot crosses roughly 8 px horizontally for every
+            # 5–6 px down. Its current height can be above the player's head.
+            if type(p.get("center_x")) is not int:
+                continue
+            dx = (x + w//2 - p["center_x"]) * (1 if left else -1)
+            # Leaving the overlap takes about 12 ticks. Don't begin a
+            # late dodge as the normal attack finishes under the arrow.
+            if dx - w//2 >= 96:
+                yield Threat("殿前斜箭", x if left else x+w, y+h+2*dx//3, left, 23, 170)
+
+
 class GuardStyle:
     """Seat-independent timing and guard rules. A hero can override any part."""
     hold = 4
@@ -168,6 +215,23 @@ class KongmingGuard(GuardStyle):
 class BloodZhaoYunGuard(GuardStyle):
     lead = 6
     melee_reach = 93
+
+    def respond(self, hero, threat):
+        if threat.kind == "殿前斜箭":
+            y = hero["lane_y"]
+            if y < 140 or y >= 185:
+                return DOWN if y < 140 else UP
+            return DOWN if threat.lane < y else UP
+        if threat.kind != "南郡飞箭":
+            return super().respond(hero, threat)
+        y = hero["world_y"]
+        if y < 190 or y > 224:
+            return DOWN if y < 190 else UP
+        return DOWN if threat.lane < hero["lane_y"] else UP
+
+    def timing(self, threat):
+        # About 10 pixels per tick. Let the shaft pass before re-aiming.
+        return (22, 2) if threat.kind in ("南郡飞箭", "殿前斜箭") else super().timing(threat)
 
     def landing_step(self, hero, group):
         # A known follow-up starts just before landing. Only pre-hold a lane change.
@@ -260,11 +324,11 @@ class Defense:
         if self.boss_guard:
             self.boss_guard.forget(seat)
 
-    def _through_cart(self, frame, seat, hero, hp, style, threats):
+    def _through_cart(self, frame, seat, hero, hp, style, threats, road_cart=False):
         # A long ram can still hit as the guard animation ends. Identify
         # the same advancing body, require a clean block, then tap once.
         trace = getattr(self, "ram_traces", {}).pop(seat, None)
-        if not trace or not style.recheck_cart(hero):
+        if not trace or not (road_cart or style.recheck_cart(hero)):
             return
         last, start, before, source, blocked = trace
         if last != frame-1 or frame-start > 24 or before != hp:
@@ -283,8 +347,8 @@ class Defense:
             self.reasons[seat] = "长冲车仍贴身，松开后再挡"
             return style.respond(hero, cart)
 
-    def _intercept(self, frame, seat, hero, hp, style, threats):
-        again = self._through_cart(frame, seat, hero, hp, style, threats)
+    def _intercept(self, frame, seat, hero, hp, style, threats, road_cart=False):
+        again = self._through_cart(frame, seat, hero, hp, style, threats, road_cart)
         if again is not None:
             return again
         if not style.grounded(hero):
@@ -305,6 +369,11 @@ class Defense:
             if age < hold and (not threat or threat.leftward == source.leftward):
                 self.reasons[seat] = source.kind
                 return key
+            if age < hold + recover and threat is None and source.kind == "骑兵冲刺":
+                # A mounted sprite may disappear for two frames between poses.
+                # Allow movement but remember the last guard. A second C while
+                # the first block is still animating opens the inventory.
+                return None
             if (age < hold + recover and threat and threat.kind == source.kind
                     and threat.leftward == source.leftward):
                 self.reasons[seat] = threat.kind
@@ -313,7 +382,7 @@ class Defense:
         if not threat:
             return None
         key = style.respond(hero, threat)
-        if (style.recheck_cart(hero) and threat.kind == "冲车" and threat.leftward
+        if ((road_cart or style.recheck_cart(hero)) and threat.kind == "冲车" and threat.leftward
                 and threat.cart_width == 288 and hero["center_x"] >= 390
                 and 0 <= threat.distance(hero) <= 54):
             if not hasattr(self, "ram_traces"):
@@ -323,7 +392,7 @@ class Defense:
         self.reasons[seat] = threat.kind
         return key
 
-    def poll(self, frame, state, combat, motion, *, rematch=False, managed=None):
+    def poll(self, frame, state, combat, motion, *, rematch=False, managed=None, road_cart=False):
         room = tuple(state.get(k) for k in ("chapter", "chapter_signal", "phase_byte"))
         if (state.get("prompt") or state.get("transition") or state.get("position_suspended")
                 or (not self.challenge and not state.get("chapter"))):
@@ -363,6 +432,7 @@ class Defense:
         if self.boss_guard:
             self.boss_guard.observe(frame, state, combat, motion)
         threats = list(incoming(state))
+        threats.extend(_gate_arrows(state, combat))
         # The host's attack groups describe Xiahou Dun only. Other threats
         # always use the shared sprite and lane checks, regardless of chapter.
         body = motion.get(28)
@@ -438,7 +508,7 @@ class Defense:
                     out[seat] = key
                     self.reasons[seat] = cue.reason
                     continue
-            key = self._intercept(frame, seat, hero, actor["hp"], style, threats)
+            key = self._intercept(frame, seat, hero, actor["hp"], style, threats, road_cart)
             if key is not None:
                 out[seat] = key
                 self.close.plans.pop(seat, None)
@@ -490,6 +560,32 @@ class StreetExit:
     def __init__(self):
         self.world_x = None
         self.unseen = 0
+        self.late = False
+        self.jam = {}
+
+    def align(self, frame, seat, body, pad):
+        """An up arrow is wider than the gap between the walls.
+
+        Only steer a seat that just failed to move. A partner who already
+        left must not be pulled back to the centre of the arrow.
+        """
+        previous = self.jam.pop(seat, None)
+        x, y = body.get("world_x"), body.get("world_y")
+        if (self.world_x is None or body.get("mode") != 2 or body.get("vertical_offset") != 0
+                or type(x) is not int or type(y) is not int or pad != UP):
+            return pad
+        dx = self.world_x - x
+        if abs(dx) <= 5:
+            return pad
+        since, aligning = frame, False
+        if previous and previous[0] == frame-1 and previous[1] == self.world_x:
+            if previous[2:4] == (x, y):
+                since = previous[4]
+            aligning = previous[5] or frame-since >= 18
+        self.jam[seat] = frame, self.world_x, x, y, since, aligning
+        if aligning:
+            return RIGHT if dx > 0 else LEFT
+        return pad
 
     def poll(self, state):
         street = (state.get("chapter_signal") == 2 and state.get("phase_byte") == 0
@@ -498,7 +594,14 @@ class StreetExit:
             self.unseen += 1
             return (0, 0)
         self.unseen = 0
-        if not street or state.get("section_signal") not in (1, 0xFFFF):
+        # A blinking arrow may bridge the departure signal, but an old
+        # section-one destination cannot confirm the later street is clear.
+        late = state.get("section_signal") == 2
+        if late != self.late:
+            self.world_x = None
+        self.late = late
+        if (not street or state.get("section_signal") not in (1, 2, 0xFFFF)
+                or (late and state.get("enemies"))):
             self.world_x = None
             return None
         marker = state.get("exit_hint")

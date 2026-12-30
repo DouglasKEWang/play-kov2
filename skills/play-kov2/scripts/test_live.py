@@ -362,6 +362,81 @@ class Live(unittest.TestCase):
             self.assertEqual(live.main(args), 0)
         return json.loads(output.getvalue())
 
+    def test_duo_weapon_route_and_explicit_recruitment(self):
+        args = ("--start", "--frames", "7", "--no-record")
+        self.assertEqual(self.cli(*args)["mission"], {"side": "wu", "recruit_zhang_he": False})
+        route = self.cli(*args, "--side", "wei", "--recruit-zhang-he")["mission"]
+        self.assertEqual(route, {"side": "wei", "recruit_zhang_he": True})
+        with self.assertRaises(ValueError):
+            live.mission(live.live_roof.WeaponPair.names, "wu")
+
+    def test_coin_delay_shifts_only_the_opening_and_preserves_real_time(self):
+        result = self.cli("--start", "--frames", "7", "--no-record", "--coin-delay", "1")
+        self.assertEqual((result["frame"], result["opening_frames"], result["decisions"]), (7, 3, 4))
+        self.assertEqual(result["coin_delay"], 1)
+        self.assertEqual(self.g.moves[:3], [(0, 0), (1, 1), (0, 0)])
+        self.assertEqual(len(self.view.seen), 7)
+        with live.Record(coin_delay=1) as rec:
+            ram = bytearray(0x14000)
+            for f, offset in zip(duo.UNLOCKS, (0x139F1, 0x139EF, 0x139ED)):
+                ram[offset] = 255
+                rec.check_unlocks(f + 1, ram)
+            rec.check_unlocks(2559, ram)
+            self.assertEqual(rec.unlocks, {item: f+1 for f, item in duo.UNLOCKS.items()})
+        for delay in (2, 10):
+            with live.Record(coin_delay=delay) as rec:
+                self.assertEqual(rec.coin_delay, delay)
+                ram = bytearray(0x14000)
+                for f, offset in zip(duo.UNLOCKS, (0x139F1, 0x139EF, 0x139ED)):
+                    ram[offset] = 255
+                    rec.check_unlocks(f + delay, ram)
+                rec.check_unlocks(2558 + delay, ram)
+                self.assertEqual(rec.unlocks, {item: f+delay for f, item in duo.UNLOCKS.items()})
+            with self.assertRaises(ValueError):
+                live.Record(team=("貂蝉", "庞统"), coin_delay=delay)
+        for delay in (-1, 3, 11, True, "1"):
+            with self.assertRaises(ValueError):
+                live.Record(coin_delay=delay)
+        with self.assertRaises(ValueError):
+            live.Record(team=("貂蝉", "庞统"), coin_delay=1)
+
+    def test_separate_settlement_for_survivor_preserves_departed_partners_score(self):
+        from fbarr.test_solo_finish import board
+        with live.Record() as rec:
+            player = dict(character_id=11, score=300, lives_with_current=1)
+            s = dict(chapter=6, chapter_signal=6, phase_byte=8,
+                     players={1: dict(character_id=5, score=100), 2: player})
+            c = {29: dict(role=9, hp=704), 30: dict(role=22, hp=704), 37: dict(hp=9)}
+            rec.observe_end(1, s, c)
+            del s["players"][1]
+            c[29]["hp"] = c[30]["hp"] = 0
+            rec.observe_end(2, s, c)
+            s = dict(players={2: player}, sprites=[[224+x, *r] for x, *r in board(80)["sprites"]])
+            player["score"] += 80
+            rec.observe_end(3, s, {})
+            self.assertFalse(rec.completion)
+            rec.observe_end(4, s, {})
+            report = rec.finish(self.view, "手动停止", "test")
+            self.assertFalse(report["recording"])
+            self.assertEqual(report["peak_scores"], [100, 380])
+            self.assertEqual(list(report["completion"]), [2])
+            self.assertEqual(report["completion"][2]["bonus"], 80)
+            self.assertEqual(report["completion"][2]["settled"], 4)
+
+    def test_no_completion_from_disappearing_hud_or_one_surviving_opponent(self):
+        with live.Record() as rec:
+            s = dict(chapter=6, chapter_signal=6, phase_byte=8, players={
+                1: dict(character_id=5, score=511),
+                2: dict(character_id=11, score=333, lives_with_current=1)})
+            c = {37: dict(hp=9), 29: dict(role=9, hp=704), 30: dict(role=22, hp=704)}
+            rec.observe_end(1, s, c)
+            del s["players"][1]
+            c[29]["hp"] = 0
+            rec.observe_end(2, s, c)
+            rec.observe_end(3, {}, {})
+            self.assertEqual(rec.peak_scores, [511, 333])
+            self.assertNotIn("completion", rec.finish(self.view, "手动停止", "test"))
+
     def test_default_session_writes_nothing_even_with_output_path(self):
         for extra in ([], ["--output", str(self.out)]):
             with patch.object(live, "sample", side_effect=AssertionError):
@@ -530,6 +605,63 @@ class Live(unittest.TestCase):
             rec.decision(35, s, ai, (0, 0), 0)
         data = [json.loads(x) for x in (self.out / "events.jsonl").read_text("utf8").splitlines()]
         self.assertEqual([x["frame"] for x in data], [31, 32, 33, 34])
+
+    def test_equipment_confirmation_uses_complete_rows_and_actual_health(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        p = s["players"][2]
+        p.update(equipment_slot_count=0, equipment_candidates=[])
+        s.update(observed_hero_hp={1: 19, 2: 11})
+        with live.Record(self.out, review=True) as rec:
+            rec.decision(5, s, ai, (0, 0), 0)
+            p["equipment_slot_count"] = 1
+            rec.decision(6, s, ai, (0, 0), 0)
+            p["equipment_candidates"] = [dict(slot=1, id="0x026B", count=1)]
+            rec.decision(7, s, ai, (0, 0), 0)
+            p["equipment_candidates"] = []
+            rec.decision(8, s, ai, (0, 0), 0)
+            s["observed_hero_hp"][2] = 31
+            rec.decision(9, s, ai, (0, 0), 0)
+        data = [json.loads(x) for x in (self.out / "events.jsonl").read_text("utf8").splitlines()]
+        self.assertIn(7, [r["frame"] for r in data])
+        self.assertEqual(data[-1]["hero_hp"]["2"], 31)
+        notes = (self.out / "review.md").read_text("utf8")
+        self.assertEqual(notes.count("2P 护甲确认"), 1)
+        self.assertIn("空位 → 明光铠", notes)
+        self.assertIn("2P 体力 11 → 31", notes)
+
+    def test_review_tracks_book_cost_and_order_refills_through_a_partial_bag(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        review = live.live_review.Review(io.StringIO())
+        p = s["players"][2]
+        p.update(inventory_slot_count=3, item_candidates=[
+            dict(id=item, count=n) for item, n in (("0x0225", 2), ("0x0230", 1), ("0x023A", 4))])
+        review.observe(1, s, ai, (0, 0))
+        p["item_candidates"] = []
+        notes = review.observe(2, s, ai, (0, 0))
+        self.assertNotIn("孙子兵法 2 → 0", " ".join(notes))
+        p["item_candidates"] = [dict(id=item, count=n) for item, n in
+                                (("0x0225", 1), ("0x0230", 2), ("0x023A", 5))]
+        notes = review.observe(3, s, ai, (0, 0))
+        self.assertIn("2P 孙子兵法 2 → 1", notes)
+        self.assertIn("2P 夏侯惇令 1 → 2", notes)
+        self.assertIn("2P 将军印（曹仁） 4 → 5", notes)
+
+    def test_review_tracks_orders_and_artifacts_only_from_matching_stock(self):
+        ai, s = live.live_duo.Controller(), self.g.s
+        review = live.live_review.Review(io.StringIO())
+        p = s["players"][1]
+        codes = ("0x0228", "0x0223", "0x0218", "0x0213", "0x021B", "0x022B")
+        p.update(inventory_slot_count=len(codes),
+                 item_candidates=[dict(id=code, count=1) for code in codes])
+        review.observe(1, s, ai, (0, 0))
+        p["item_candidates"] = []
+        self.assertNotIn("1P 民兵策 1 → 0", review.observe(2, s, ai, (pgm.D, 0)))
+        p["inventory_slot_count"] = 0
+        confirmed = review.observe(3, s, ai, (0, 0))
+        for name in ("道家密本", "水兵策", "民兵策", "白虎神器", "神龙古水", "火焰弹"):
+            self.assertEqual(confirmed.count(f"1P {name} 1 → 0"), 1)
+        p.update(inventory_slot_count=2, item_candidates=[dict(id="0x0223", count=1)] * 2)
+        self.assertIn("1P 水兵策 0 → 2", review.observe(4, s, ai, (0, 0)))
 
     def test_review_separates_jump_escape_and_item_inputs_from_actual_costs(self):
         ai, s = live.live_duo.Controller(), self.g.s

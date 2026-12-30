@@ -5,15 +5,25 @@ from dataclasses import dataclass
 if __package__:
     from . import live_throw as throw
     from .item_terrain import RippleWindow
+    from .live_courtyard import FIRE_CART
     from .live_items import VECTOR, item_ready, WATER
     from .live_pack import NAMES
+    from .live_stern import Stern, WU
+    from .live_zhoutai import MILITIA, NAVAL, SWORDS, TORTOISE
     from .pgm import B, C, D
 else:
     import live_throw as throw
     from item_terrain import RippleWindow
+    from live_courtyard import FIRE_CART
     from live_items import VECTOR, item_ready, WATER
     from live_pack import NAMES
+    from live_stern import Stern, WU
+    from live_zhoutai import MILITIA, NAVAL, SWORDS, TORTOISE
     from pgm import B, C, D
+
+
+WEILINGXIAN = "0x021C"
+WHITE_TIGER = "0x0213"
 
 
 @dataclass
@@ -42,6 +52,7 @@ class Items:
         self.active = self.pending = self.request = self.track = self.flight = None
         self.cool = self.next_menu = f + 24 if interrupted else 0
         self.boosted = False
+        self.stern = Stern()
         self.wait = {}
         self.terrain = {}
         self.last = ()
@@ -85,6 +96,9 @@ class Items:
             if not after[code]:
                 del after[code]
             if i in ids and ids[i] == use.identity and now == after:
+                if (i == 2 and code in (WU, MILITIA, NAVAL) and (self.stern.returned or code == MILITIA)
+                        and combat.get(28, {}).get("role") == 35):
+                    self.stern.paid = code
                 self.note(aim, "库存确认", before=before[code], after=after.get(code, 0),
                           delay=f-use.start)
                 self.stats[f"{i}P {NAMES[code]}{'交出' if aim.give else '消耗'}"] += 1
@@ -114,13 +128,76 @@ class Items:
                                   delay=f-start)
                         del previous[k]
 
-    def _press(self, f, aim, identity, inventory, combat):
-        # No gear, summons or arbitrary items. Only one targeted book is allowed.
+    def _book_window(self, s, aim, identity, inventory, combat):
+        # Validate both before opening the wheel and at the last possible
+        # instant. Old requests for Zhang He may survive a controller handoff.
+        boss = combat.get(28, {})
+        return (not self.boosted and s is not None and s.get("chapter") == 4
+                and s.get("phase_byte") == 10 and not s.get("transition")
+                and not s.get("second_boss") and not s.get("position_suspended")
+                and aim.seat == 2 and identity == (11, 13, 1) and aim.slots == (28,)
+                and boss.get("role") == boss.get("form") == 35
+                and 215 < (boss.get("hp") or 0) <= 704
+                and (combat.get(37, {}).get("hp") or 0) > 0
+                and inventory.get(throw.SUN) == 1 and not inventory.get(WATER)
+                and not any(combat.get(k, {}).get("hp") for k in (36, 38, 39)))
+
+    def _press(self, f, aim, identity, inventory, combat, s=None):
+        # Each approved consumable still needs its original owner and live target.
         if aim.give:
             if aim.code != WATER or inventory.get(WATER) != 1:
                 return
         elif aim.code == throw.SUN:
-            if self.boosted or aim.slots != (28,) or combat.get(28, {}).get("role") != 32:
+            if not self._book_window(s, aim, identity, inventory, combat):
+                return
+        elif aim.code in (WU, MILITIA, NAVAL) and combat.get(28, {}).get("role") == 35:
+            if (aim.seat != 2 or identity != (11, 13, 1) or aim.slots != (28,)
+                    or not self.stern.valid(aim.code, inventory, combat)):
+                return
+        elif aim.code == MILITIA and combat.get(28, {}).get("role") == 45:
+            target = combat[28]
+            if (aim.seat != 2 or identity != (11, 13, 1) or aim.slots != (28,)
+                    or inventory.get(MILITIA) != 1 or target.get("form") != 45
+                    or not 1 < (target.get("hp") or 0) <= 120
+                    or not 0 < (combat.get(37, {}).get("hp") or 0) <= 16):
+                return
+        elif aim.code == SWORDS:
+            boss = combat.get(28, {})
+            if (aim.seat != 2 or identity != (11, 13, 1) or aim.slots != (28,)
+                    or inventory.get(SWORDS) != 1 or boss.get("role") != 36 or boss.get("form") != 36
+                    or not 1 < (boss.get("hp") or 0) < 1056
+                    or not 32 < (combat.get(37, {}).get("hp") or 0) <= 72):
+                return
+        elif aim.code in (NAVAL, MILITIA, TORTOISE):
+            limit = 8 if aim.code == TORTOISE else 32
+            if (aim.seat != 2 or identity != (11, 13, 1) or aim.slots != (28,)
+                    or inventory.get(aim.code) != 1 or combat.get(28, {}).get("role") != 36
+                    or (combat[28].get("hp") or 0) <= 1
+                    or not 0 < (combat.get(37, {}).get("hp") or 0) <= limit):
+                return
+        elif aim.code == WHITE_TIGER:
+            target = combat.get(28, {})
+            if (aim.seat != 2 or identity != (11, 13, 1) or aim.slots != (28,)
+                    or inventory.get(WHITE_TIGER) != 1 or target.get("role") != 9
+                    or target.get("form") != 9 or target.get("hp") != 1408
+                    or not 0 < (combat.get(37, {}).get("hp") or 0) <= 40):
+                return
+        elif aim.code == FIRE_CART:
+            if (aim.seat != 2 or identity != (11, 13, 1) or inventory.get(FIRE_CART) != 1
+                    or len(aim.slots) != 2 or any(k not in range(28, 36) for k in aim.slots)
+                    or tuple(combat.get(k, {}).get("role") for k in aim.slots) != (9, 22)
+                    or not combat[aim.slots[0]].get("hp")
+                    or not 0 < (combat[aim.slots[1]].get("hp") or 0)*3 <= 704
+                    or not 0 < (combat.get(37, {}).get("hp") or 0) <= 24):
+                return
+        elif aim.code == WEILINGXIAN:
+            other = combat.get(37, {})
+            partner = (aim.seat == 1 and other.get("role") == other.get("form") == 13
+                       and (other.get("hp") or 0) > 0)
+            limit = 30 if partner else 24
+            if ((aim.seat, identity) not in ((1, (5, 5, 1)), (2, (11, 13, 1))) or aim.slots
+                    or inventory.get(WEILINGXIAN) != 1
+                    or not 0 < (combat.get(35+aim.seat, {}).get("hp") or 0) <= limit):
                 return
         elif aim.code not in (*throw.BASIC, WATER):
             return
@@ -165,6 +242,7 @@ class Items:
         if i <= len(pads) and pads[i-1] == (B | C if aim.give else D):
             self.pending = self.request
             if aim.code == throw.SUN:
+                # One-attempt lock. Only observe() can confirm a spent book.
                 self.boosted = True
             self.cool = f + (164 if aim.code == throw.SMOKE else 112)
             self.wait[i, aim.code] = f + (310 if aim.code == throw.SMOKE else 205)
@@ -181,10 +259,12 @@ class Items:
         inventory = throw.bag(p)
         if not inventory or not inventory.get(aim.code) or self.pending or f < self.cool:
             return
+        if aim.code == throw.SUN and not self._book_window(s, aim, ids[i], inventory, combat):
+            return
         old = self.last[i-1] if i <= len(self.last) else 0
         if item_ready(s, i, aim.code, inventory[aim.code]):
             if not (old & (B | C | D)):
-                return self._press(f, aim, ids[i], inventory, combat)
+                return self._press(f, aim, ids[i], inventory, combat, s)
             return 0, "松手后重新核对选中物"
         if (f < self.next_menu or not item_ready(s, i, p.get("hud_item_id"))
                 or p.get("hud_item_id") == aim.code or aim.give and inventory[aim.code] != 1):
@@ -235,7 +315,7 @@ class Items:
             if not item_ready(s, i, code, a.before[code]) or not valid(aim):
                 return self.abort(f, "选中格或投掷条件变化")
             self.active = None
-            return self._press(f, aim, a.identity, a.before, combat)
+            return self._press(f, aim, a.identity, a.before, combat, s)
         if age < 9:
             return 0, "等普通道具盘"
         if p.get("open_panel") != "items":

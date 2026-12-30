@@ -36,19 +36,19 @@ def _bridge(s, c, body, cx, cy):
     return DOWN, "对准桥口向下上筏，绕开火焰洞"
 
 
-def _shore(s, c, m, cx, cy):
+def _shore(s, c, m, cx, cy, *, seat=1):
     # This path scrolls independently of the combat plane. After landing,
     # camera X can read 1600 with the player at world X 1231, screen X 197.
     # Use the visible feet and the fixed shore, including between arrow flashes.
     timer = s.get("timer_hint")
-    p = s["players"][1]
+    p = s["players"][seat]
     x = p.get("center_x")
     if (type(timer) is not int or not 0 <= timer <= 12 or cx != 1600
             or not p.get("position_valid") or type(x) is not int or s.get("enemies")):
         return
     # A unit can retain its HP and feet on the bridge after boarding the
     # raft. Use our own feet as the reference on this scrolling background.
-    origin = m[36]["world_x"] - x
+    origin = m[35+seat]["world_x"] - x
     for i in range(28, 36):
         if c.get(i, {}).get("hp") and c[i].get("role") in (55, 56, 63, 68):
             feet = m.get(i, {}).get("world_x")

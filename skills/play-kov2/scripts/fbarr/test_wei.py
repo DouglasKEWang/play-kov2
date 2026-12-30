@@ -68,6 +68,19 @@ class Room(unittest.TestCase):
             self.assertEqual(scene["hit"], [1, 3, 5])
             self.assertIs(scene["fourth_tilted"], True)
 
+    def test_candle_during_late_countdown_and_hatch_entry(self):
+        self.add(0x17C80, [80, 51, 112, 66, 19, 0, 0x79C9CE], 142)
+        self.assertIs(self.decode(13, 4, 959, 25)["fourth_tilted"], False)
+        self.args[1][0] = [68, 45, 112, 73, 19, 0, 0x79CD72]
+        self.args[3][0x17C80] = 0
+        for phase in (13, 16):
+            scene = self.decode(phase, 4, 959, 25)
+            self.assertEqual(scene["hit"], [1, 3, 5])
+            self.assertIs(scene["fourth_tilted"], True)
+        self.assertIsNone(self.decode(13, 5, 959, 25))
+        self.assertIsNone(self.decode(15, 4, 959, 25))
+        self.assertIsNone(self.decode(16, 4, 0, 16))
+
     def test_untrusted_counts_coordinates_or_descriptors_fail_closed(self):
         def scene():
             return self.decode(13, 2, 0, 16)

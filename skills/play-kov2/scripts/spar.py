@@ -11,9 +11,11 @@ import sys
 if __package__:
     from . import challenge, live, play, selection_check, update
     from .fbarr.solo_finish import Finale, Journey
+    from .fbarr.live_stall import StalledAttack
     from .fbarr import defense, duo, kov2_state, live_chain, live_solo, live_squad, live_view, pgm, reactions, selection, solo_mount
 else:
     from fbarr.solo_finish import Finale, Journey
+    from fbarr.live_stall import StalledAttack
     import challenge
     import live
     import play
@@ -218,32 +220,6 @@ class Results:
             self.peak = max(self.peak, hit["value"])
 
 
-class StalledAttack:
-    """Stop a solo trial only when both combat and its running clock have frozen."""
-
-    def __init__(self):
-        self.first = self.last = self.scene = None
-
-    def observe(self, frame, s, combat, motion):
-        if (s.get("timer_hint") not in range(1, 100) or not s.get("chapter_signal")
-                or set(s.get("players") or {}) != {1}
-                or s.get("prompt") or s.get("pause_combat") or s.get("transition")
-                or s.get("position_suspended") or s.get("horse_race")
-                or not combat.get(36, {}).get("hp") or motion.get(36, {}).get("mode") not in (3, 6)):
-            self.first = self.last = self.scene = None
-            return False
-        # The host frame counter can keep advancing after a midair hit has
-        # stopped the game. No extra screen capture or emulator call is needed.
-        player = s["players"][1]
-        scene = (s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal"),
-                 s["timer_hint"], player.get("lives_with_current"), player.get("score"),
-                 player.get("gauge_full"), combat, motion)
-        if self.last != frame - 1 or self.scene != scene:
-            self.first = frame
-        self.last, self.scene = frame, scene
-        return frame - self.first >= 900
-
-
 def drive(g, view, session, limit):
     out, stats = session
     team, boss = stats["team"], stats["boss"]
@@ -254,7 +230,7 @@ def drive(g, view, session, limit):
     screen = Screen(g, view, mission=solo)
     result = Results(team)
     ending = Finale() if solo else None
-    stalled = StalledAttack() if solo else None
+    stalled = StalledAttack()
     if solo:
         portrait = PORTRAITS[team[0]][2]
         journey = Journey(portrait, reactions.PLAYER_ROLES[portrait])
@@ -294,9 +270,10 @@ def drive(g, view, session, limit):
                 if evidence is not None:
                     stats["completion"] = evidence
                     return "第六章首领归零，已到通关结算"
-                if ending.at is None and stalled.observe(f, s, combat, motion):
-                    stats["stalled_attack"] = dict(first=stalled.first, last=f, timer=s["timer_hint"])
-                    return "出招中战况和倒计时连续 15 秒未变，停止本局"
+            if (not solo or ending.at is None) and stalled.observe(f, s, combat, motion):
+                stats["stalled_attack"] = stalled.evidence(s)
+                return stalled.reason
+            if solo:
                 keys = policy.decide(f, s, combat, motion)
                 missing = missing + 1 if not s.get("players") and not s.get("horse_race") else 0
                 if s.get("chapter"):
@@ -322,6 +299,10 @@ def drive(g, view, session, limit):
                     panel = kov2_state.observe_late_mount(ram, s, combat, motion)
                     if panel:
                         row["observed_boss_panel"] = panel
+                elif n == 2:
+                    panels = kov2_state.observe_mountain_pair(ram, s, combat, motion)
+                    if panels:
+                        row["observed_boss_panels"] = panels
                 print(json.dumps(row, ensure_ascii=False), file=out)
             # A charging boss can disappear from the sprite list for more
             # than 90 frames. Count it only for battle lifetime, never aiming.

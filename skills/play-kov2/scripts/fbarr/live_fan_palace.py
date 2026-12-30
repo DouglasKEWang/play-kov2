@@ -1,0 +1,152 @@
+"""Keep both weapon carriers alive at the Wu palace approach."""
+if __package__:
+    from .live_ice_sun import IceSun
+    from .live_moves import motion_key
+    from .live_throw import positioned
+    from .pgm import A, C, DOWN, LEFT, RIGHT, UP
+else:
+    from live_ice_sun import IceSun
+    from live_moves import motion_key
+    from live_throw import positioned
+    from pgm import A, C, DOWN, LEFT, RIGHT, UP
+
+
+def _team(s, c, m):
+    if ((s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte")) != (5, 7, 3)
+            or s.get("section_signal") not in (5, 6) or s.get("boss") or s.get("second_boss") or s.get("exit_hint")
+            or any(c.get(k, {}).get("hp") for k in (38, 39))):
+        return False
+    for slot, role, hero, weapon in ((36, 5, 5, "0x024D"), (37, 13, 11, "0x0243")):
+        p = (s.get("players") or {}).get(slot-35, {})
+        actor = c.get(slot, {})
+        if (not actor.get("hp") or actor.get("role") != role or actor.get("form") != role
+                or not positioned(m.get(slot, {})) or p.get("character_id") != hero
+                or p.get("weapon_id_hint") != weapon or p.get("open_panel") or p.get("form_hint")):
+            return False
+    return True
+
+
+class FanPalace:
+    def __init__(self):
+        self.pin = self.cats = None
+
+    def poll(self, f, s, c, m):
+        if c.get(28, {}).get("role") == 9:
+            if not hasattr(self, "sun"):
+                self.sun = IceSun()
+                self.sun.covered = getattr(self, "volley", None) is not None
+            return self.sun.poll(f, s, c, m)
+        if not _team(s, c, m):
+            return
+        a, b = m[36], m[37]
+        if self.pin is None and a["mode"] == b["mode"] == 2:
+            for k in range(28, 35):
+                e = m.get(k, {})
+                if (c.get(k, {}).get("role") == 53 and 0 < (c[k].get("hp") or 0) <= 20
+                        and positioned(e) and e["mode"] == 3 and not e["vertical_offset"]
+                        and 0 < e["world_x"]-a["world_x"] < 46 and 0 < b["world_x"]-e["world_x"] < 40
+                        and max(abs(e["world_y"]-h["world_y"]) for h in (a, b)) <= 10):
+                    self.pin, self.enemy = f, k
+                    break
+        if self.pin is not None and 0 <= f-self.pin < 48 and c.get(self.enemy, {}).get("hp"):
+            return (RIGHT | C, LEFT | (A if (f-self.pin) % 10 < 4 else 0)), "殿前刀兵夹在两席之间，孔明挡正面，血赵云从背后打断"
+
+        cats = [m[k] for k in range(28, 35) if c.get(k, {}).get("role") == 69 and c[k].get("hp")
+                and positioned(m.get(k, {}))]
+        if self.cats is None:
+            if (len(cats) < 2 or not all(h["mode"] == 1 for h in cats)
+                    or not any(h["world_y"] >= 238 for h in cats)
+                    or not any(h["world_y"] <= 189 for h in cats)
+                    or not 1750 <= a["world_x"] <= 1785 or not 184 <= a["world_y"] <= 195
+                    or not 1790 <= b["world_x"] <= 1815 or not 200 <= b["world_y"] <= 215
+                    or a["mode"] != 2 or b["mode"] != 2):
+                return
+            self.cats, self.storm = f, None
+        if getattr(self, "fire", None) is not None:
+            return self._spear_cover(f, s, m, cats, a, b)
+        age = f-self.cats
+        if not 0 <= age < (960 if getattr(self, "early", False) else 745) or self.storm is None and (not cats or age >= 285):
+            return
+        if self.storm is None:
+            if b["world_x"] > 1620:
+                return (0, LEFT | DOWN), "豹群同时出门，孔明避开下线，血赵云左下绕过扑击"
+            if b["world_y"] > 207:
+                return (0, UP), "避开第二只豹的落点，血赵云回到中线"
+            # If the fan is still near the right gate and the leading cat
+            # has lined up, waiting for the fourth to get closer loses the cast.
+            rush = a["world_x"] > 1760 and any(
+                h["world_x"] >= 1500 and abs(h["world_y"]-a["world_y"]) <= 10 for h in cats)
+            rear, front = (1380, 1460) if rush else (1410, 1500)
+            if (len(cats) == 4 and min(h["world_x"] for h in cats) >= rear
+                    and sum(h["world_x"] >= front for h in cats) >= 2 and all(h["mode"] == 2 for h in cats)):
+                gauge = s["players"][1].get("gauge_full") or 0
+                if (gauge == 1 and (s["players"][2].get("gauge_full") or 0) >= 4
+                        and a["mode"] == b["mode"] == 2 and not s.get("pause_combat")
+                        and all(h["world_x"] < b["world_x"] for h in cats)):
+                    self.fire, self.volley, self.last_cover = f, None, f-1
+                    return self._spear_cover(f, s, m, cats, a, b)
+                if a["mode"] != 2 or gauge < 2:
+                    return
+                self.early = s.get("section_signal") == 5 and b["world_x"] < 1616
+                self.storm = f
+                self.targets = tuple(k-27 for k in range(28, 35) if k in m and any(m[k] is h for h in cats))
+            elif any(h["mode"] == 3 for h in cats):
+                return
+            else:
+                return (0, 0), "等四只豹回身靠拢，保留一格气"
+        step = f-self.storm
+        if step < 12:
+            self.last_storm = f
+            return (motion_key("46B", RIGHT, step) or 0, 0), "普通孔明一次落雷术清豹，保留一格气"
+        if step < 85:
+            return (0, 0), "等落雷术收招，别冲回门口"
+        if step < 150:
+            return (LEFT | DOWN, LEFT | DOWN), "避开中线喷火口，双人去左下截最后一只豹"
+        early = getattr(self, "early", False)
+        if cats or step < 245:
+            if cats and early and step >= 245:
+                self.last_cat = f
+            phase = step+5 if early else step
+            return tuple(LEFT | (A if (phase+5*j) % 10 < 4 else 0) for j in range(2)), "冰扇和长枪交错封住下线"
+        if early and getattr(self, "last_cat", f) < f-1 and a["world_y"] >= 236:
+            # Turn back towards the left edge of the fire lane after the last kill.
+            if a["world_x"] >= 1555:
+                self.aligned = True
+            key = RIGHT if not getattr(self, "aligned", False) else LEFT if a["world_x"] > 1548 else 0
+            return (key, 0), "豹群退场，两人留在下沿，普通孔明占住喷火口左侧"
+        return (0, 0), "等喷火结束和孙权出现"
+
+    def _spear_cover(self, f, s, m, cats, a, b):
+        """Keep Zhuge Liang's last charge for Sun Quan."""
+        if self.last_cover != f-1 or f-self.fire > 1450:
+            return
+        self.last_cover = f
+        step = f-self.fire
+        if step == 0:
+            self.cover_targets = tuple(k-27 for k in range(28, 35) if any(m.get(k) is h for h in cats))
+        if step < 84:
+            return (0, motion_key("41236B", LEFT, step) or 0), "血赵云面左放火弓阵，压住中线的豹"
+        if step < 145:
+            return (LEFT | DOWN, LEFT | DOWN), "两人错开喷火口，进下沿"
+        if self.volley is None:
+            if not cats or step > 650:
+                return
+            # The last leopard drops in behind the pair. Turn together on the next attack.
+            flanked = (step % 10 == 0 and len(cats) >= 3 and any(h["mode"] == 1 for h in cats)
+                       and all(h["world_x"] > max(a["world_x"], b["world_x"])
+                               and h["world_y"] >= b["world_y"]-32 for h in cats))
+            if not flanked:
+                return tuple(LEFT | (A if (step+5*j) % 10 < 4 else 0) for j in range(2)), "沿下线分开站，交替截住豹群"
+            if b["mode"] not in (2, 3) or (s["players"][2].get("gauge_full") or 0) < 2:
+                return
+            self.volley = f
+            self.cover_targets = tuple(k-27 for k in range(28, 35) if any(m.get(k) is h for h in cats))
+        if cats:
+            first, second = tuple(RIGHT | (A if (step+5*j) % 10 < 4 else 0) for j in range(2))
+            if f-self.volley < 110:
+                second = motion_key("82B", RIGHT, f-self.volley) or 0
+                return (first, second), "末豹从背后扑下，血赵云向右出长枪阵"
+            return (first, second), "枪扇向右，压住残豹"
+        first = LEFT if a["world_x"] > 1548 else 0
+        second = LEFT if b["world_x"] > 1430 else 0
+        return (first, second), "豹群已清，留在下沿等孙权"

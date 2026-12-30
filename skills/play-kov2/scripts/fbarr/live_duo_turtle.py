@@ -1,0 +1,286 @@
+"""A paired upper corridor, turtle feeding and the hanging iron chests."""
+if __package__:
+    from . import live_items as items, reactions
+    from .live_huarong import _Seal
+    from .live_moves import motion_key
+    from .live_throw import bag, positioned
+    from .live_corridor import upper_sign
+    from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from .solo_nanjun import ICE, Nanjun, walk
+else:
+    import live_items as items
+    import reactions
+    from live_huarong import _Seal
+    from live_moves import motion_key
+    from live_throw import bag, positioned
+    from live_corridor import upper_sign
+    from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from solo_nanjun import ICE, Nanjun, walk
+
+
+def _nearby(s, c):
+    """A defeated bridge guard can keep stale health until the next section."""
+    visible = {e.get("slot") for e in (*s.get("enemies", ()), *s.get("edge_attacks", ()))}
+    return [j for j in range(28, 36) if c.get(j, {}).get("hp")
+            and (c[j].get("role") != 56 or j-27 in visible)]
+
+
+def _paired_chests(s):
+    """In a fast pair the section counter can still be 3 when the first reel lands."""
+    if s.get("chests") or s.get("section_signal") != 3:
+        return s
+    camera = s.get("camera") or {}
+    cx, cy = camera.get("x"), camera.get("y")
+    if type(cx) is not int or type(cy) is not int or not 0 <= cx <= 98:
+        return s
+    boxes = {(x+cx+w//2, y+cy, w, h, tag) for x, y, w, h, pal, flip, tag in s.get("sprites", ())
+             if pal == 8 and flip == 0}
+    if not all((x, 148, 48, 25, 0x779F93) in boxes for x in (124, 400)):
+        return s
+    targets = {"first": (150, 178), "lower_left": (104, 231), "upper_right": (390, 186),
+               "third": (143, 205), "center": (257, 201)}
+    return dict(s, chests=[dict(style="iron", source=k) for k, (x, y) in targets.items()
+                           if (x, y-20, 64, 29, 0x77A066) in boxes])
+
+
+class Turtle:
+    def __init__(self):
+        self.room = Nanjun()
+        self.sign = self.start = self.lotus = self.arrow = None
+        self.tried = self.give_up = False
+
+    def poll(self, f, s, c, m):
+        phase = s.get("phase_byte")
+        p, other = s["players"][1], s["players"][2]
+        cabinet = self.room
+        if phase == 8:
+            return self._prize(f, s, c, m)
+        if cabinet.returned:
+            return
+        # The turtle may have already eaten the herb before a snapshot.
+        if (phase == 2 and (s.get("camera") or {}).get("x") == 576
+                and not p.get("open_panel") and not other.get("open_panel")
+                and any((w, h, pal, flip, tag) == (48, 49, 7, 0, 0x56819A)
+                        for u, v, w, h, pal, flip, tag in s.get("sprites", ()))):
+            cabinet.follow = True
+        if phase == 2 and cabinet.follow:
+            if getattr(self, "arrow", None) is None:
+                self.arrow = f
+            if f-self.arrow < 195:
+                return (DOWN, DOWN), "跟着吃草后的龟向下进密室"
+            return
+        if cabinet.cast is None and (p.get("weapon_id_hint") == ICE
+                                     or (bag(p) or {}).get(items.HERB) != 1):
+            return
+        if phase == 1:
+            cover = self._eagles(f, s, c, m, p)
+            if cover is not None:
+                return cover
+            if p.get("open_panel") or s.get("section_signal") not in (2, 3, 4):
+                return
+            exit_seen = upper_sign(s)
+            nearby = _nearby(s, c)
+            if nearby:
+                camera_x = (s.get("camera") or {}).get("x")
+                if (not exit_seen and self.sign is None or type(camera_x) is not int or camera_x < 1510
+                        or s.get("enemies") or s.get("edge_attacks")
+                        or not all(c[j].get("role") == 70 and positioned(m.get(j, {}))
+                                   and m[j]["mode"] == 2 and m[j]["world_x"] < camera_x-220 for j in nearby)):
+                    return
+            if exit_seen:
+                self.sign = f
+            if self.sign is not None and f-self.sign < 200:
+                return tuple(UP if m[k]["world_x"] >= 1900 else RIGHT for k in (36,37)), "沿上箭头进长廊喂龟"
+            return
+        if self.start is None:
+            self.start = f
+        if f-self.start > 2200 or self.give_up:
+            return
+        a, b = m[36], m[37]
+        snakes = [j for j in range(28, 36) if c.get(j, {}).get("role") == 72 and c[j].get("hp")]
+        x, y = a["world_x"], a["world_y"]
+        xx, yy = b["world_x"], b["world_y"]
+        if not 0 <= x <= 1050 or not 0 <= xx <= 1050:
+            return
+        if self.lotus is not None:
+            return self._throw(f, s, other, b)
+        volley = getattr(self, "volley", None)
+        if volley is not None and 0 < f-volley < 95:
+            if (getattr(self, "last", None) != f-1 or p.get("open_panel") or other.get("open_panel")
+                    or s.get("pause_combat") or b["mode"] not in (2, 6)):
+                self.volley = None
+                return
+            self.last = f
+            return (0, motion_key("82B", RIGHT, f-volley) or 0), "血赵云长枪阵挡住蛇群，普通孔明等路口清开"
+        # In this dry corridor a wheel needs a much earlier start than
+        # a readied bomb. Never open it once the snakes are in reach.
+        stock = bag(other) or {}
+        ready = bool(stock.get("0x022B") and items.item_ready(s, 2, "0x022B", stock["0x022B"]))
+        can_act = (not self.tried and snakes and a["mode"] == b["mode"] == 2
+                   and not p.get("open_panel") and not other.get("open_panel")
+                   and not s.get("pause_combat") and reactions.face_left(s, other) is False)
+        early = (224 <= x < 246 and abs(xx-x) <= 48 and 165 <= yy <= 202
+                 and all(positioned(m.get(j, {})) and abs(m[j]["world_x"]-xx) > 140 for j in snakes))
+        code = "0x022B" if ready or stock.get("0x022B") and early else "0x022D"
+        begin_throw = 224 if code == "0x022B" and not ready else 256 if other.get("hud_item_id") == code else 327
+        # In the earlier wave the rear pair are still out of reach at the doorway.
+        late_wave = s.get("section_signal") == 2 and not stock.get("0x022B") and len(snakes) >= 4
+        volley_x = 305 if late_wave else 290
+        if (can_act and volley_x <= x <= 310 and not ready and len(snakes) >= 3
+                and other.get("gauge_full") == 5 and other.get("weapon_id_hint") == "0x0243"
+                and abs(xx-x) <= 42 and not a["vertical_offset"] and not b["vertical_offset"]
+                and all(positioned(m.get(j, {})) for j in snakes)):
+            self.tried = True
+            self.volley = self.last = f
+            self.targets = tuple(j-27 for j in snakes)
+            return (0, UP), "血赵云满气，长枪阵拦蛇，普通孔明留气"
+        if can_act and begin_throw <= x < 480 and stock.get(code):
+            self.lotus = _Seal(f, code, stock[code], once=True)
+            return self._throw(f, s, other, b)
+        if cabinet.cast is not None:
+            if f-cabinet.cast > 750 or s.get("timer_hint") in (1, 2):
+                self.give_up = True
+                return (RIGHT | UP, RIGHT | UP), "未见下箭头，两人从长廊上侧出门"
+            return (0, LEFT if xx > 765 else 0), "血赵云向左让位，等龟吃草，不抢地面道具"
+        if cabinet.corner is None:
+            if x > 900 and xx > 950:
+                cabinet.corner = f
+                return (0, 0), "长廊尽头放开方向，观察蛇群"
+            return (RIGHT | (UP if y > 195 else 0), RIGHT | (UP if yy > 195 else 0)), "两人跑到长廊右侧，保住乌龟"
+        if snakes:
+            cabinet.corner = f
+            hit = LEFT | (A if (f-self.start) % 9 < 4 else 0)
+            return (hit if x > 964 else RIGHT, hit if xx > 962 else RIGHT), "到右墙转身近打，清完蛇再投草"
+        if f-cabinet.corner <= 20:
+            return (0, 0), "双人等清蛇后收招"
+        val = cabinet.herb.choose(f, s, p, items.HERB)
+        if val is None or f-cabinet.corner > 245:
+            self.give_up = True
+            return (C if p.get("open_panel") else 0, 0), "薤叶芸香无法确认，收盘离开"
+        if val is not True:
+            return (val, 0), "孔明确认唯一一份薤叶芸香"
+        if x > 846 or x < 832:
+            return (walk(x, y, 841, 201, 4, 3), 0), "普通孔明靠左站，血赵云守右边稳住画面"
+        if reactions.face_left(s, p) is not False:
+            return (RIGHT, 0), "普通孔明面右对准喂龟落点"
+        if a["mode"] == 2 and not a["vertical_offset"]:
+            cabinet.cast = f
+            return (B | C, 0), "普通孔明投薤叶芸香引龟"
+        return (0, 0), "投草前等普通孔明站稳"
+
+    def _eagles(self, f, s, c, m, p):
+        """Wait for the last bird to enter before committing the single thunder cast."""
+        foes = _nearby(s, c)
+        if (s.get("section_signal") not in (2, 3) or p.get("open_panel") or not foes
+                or any(c[j].get("role") != 70 or not positioned(m.get(j, {})) for j in foes)):
+            return
+        a, b = m[36], m[37]
+        if getattr(self, "flight", None) is None:
+            # Below the usual approach the first three can fall to normal
+            # attacks before the full flock is ever in formation.
+            if (len(foes) <= 2 and p.get("weapon_id_hint") == "0x0262"
+                    and s["players"][2].get("weapon_id_hint") == "0x0243"
+                    and not s["players"][2].get("open_panel") and not upper_sign(s)):
+                if (getattr(self, "low_flight", None) is None and len(foes) == 2
+                        and s.get("section_signal") == 2 and min(a["world_y"], b["world_y"]) > 340
+                        and all(900 <= h["world_x"] <= 1560 for h in (a, b))
+                        and all(m[j]["vertical_offset"] < 0 for j in foes)):
+                    self.low_flight = f
+                if getattr(self, "low_flight", None) is not None and 0 <= f-self.low_flight <= 340:
+                    return self._last_birds(f, m, foes)
+            if (len(foes) < 5 or not p.get("gauge_full") or p.get("weapon_id_hint") != "0x0262"
+                    or a["mode"] != 2 or b["mode"] != 2 or not 1320 <= a["world_x"] <= 1660
+                    or not 255 <= a["world_y"] <= 340):
+                return
+            self.flight = f
+            self.lightning = self.spear = None
+        if self.lightning is None:
+            if len(foes) <= 2:
+                # A spear can already defeat three before the rear birds finish diving.
+                if (self.spear is not None and 0 < f-self.spear <= 340
+                        and not s["players"][2].get("open_panel") and not upper_sign(s)):
+                    return self._last_birds(f, m, foes)
+                return
+            if f-self.flight >= 165:
+                return
+            spread = [m[j]["world_x"] for j in foes]
+            if any(m[j]["mode"] == 1 for j in foes) or max(spread)-min(spread) > 352:
+                dive = any(m[j]["mode"] == 6 and abs(m[j]["world_x"]-b["world_x"]) <= 135
+                           and abs(m[j]["world_y"]-b["world_y"]) <= 20 for j in foes)
+                if self.spear is None and dive and b["mode"] == 2 and f-self.flight >= 37:
+                    self.spear = f
+                key = 0 if self.spear is None else motion_key("28A", LEFT, f-self.spear) or 0
+                return (0, key), "血赵云用大鹏展翅拦俯冲，普通孔明等末两只鹰靠近"
+            if s.get("section_signal") == 2 and self.spear is None and b["mode"] == 2:
+                if (len(foes) == 5 and s["players"][2].get("weapon_id_hint") == "0x0243"
+                        and any(abs(m[j]["world_x"]-b["world_x"]) <= 68
+                                and abs(m[j]["world_y"]-b["world_y"]) <= 12 for j in foes)):
+                    self.spear = f
+            if (s.get("section_signal") == 2 and self.spear is not None
+                    and (f-self.spear < 8 or max(spread)-min(spread) > 304)):
+                key = motion_key("28A", LEFT, f-self.spear) or 0
+                return (0, key), "血赵云先用大鹏展翅，等两端的鹰全部进入落雷范围"
+            if a["mode"] != 2 or not p.get("gauge_full"):
+                return
+            self.lightning = f
+        if f-self.lightning < 108:
+            return (motion_key("46B", LEFT, f-self.lightning) or 0,
+                    0 if s.get("section_signal") == 2 else UP if b["world_y"] > 255 else 0), "五鹰合拢，普通孔明用一次落雷术，血赵云让出攻击线"
+
+    def _last_birds(self, f, m, foes):
+        if not hasattr(self, "lifts") or self.last_lift != f-1:
+            self.lifts = {}
+        self.last_lift = f
+        keys = []
+        for j in (36, 37):
+            h = m[j]
+            x, y = h["world_x"], h["world_y"]
+            if j in self.lifts:
+                at, side = self.lifts[j]
+                key = motion_key("28A", side, f-at)
+                if key is not None:
+                    keys.append(key)
+                    continue
+                self.lifts.pop(j)
+            near = min(foes, key=lambda k: abs(m[k]["world_x"]-x) + 3*abs(m[k]["world_y"]-y))
+            dx, dy = m[near]["world_x"]-x, m[near]["world_y"]-y
+            side, lane = RIGHT if dx > 0 else LEFT, DOWN if dy > 0 else UP
+            if h["mode"] == 2 and not h["vertical_offset"] and abs(dx) <= 95 and abs(dy) <= 18:
+                self.lifts[j] = f, side
+                keys.append(DOWN)
+            else:
+                keys.append((lane if abs(dy) > 6 else 0) | (side if abs(dx) > 95 else 0))
+        return tuple(keys), "鹰群只剩一两只，跟脚线用上挑截俯冲，保留落雷术"
+
+    def _throw(self, f, s, other, body):
+        name = "火焰弹" if self.lotus.code == "0x022B" else "铁莲花"
+        key = self.lotus.poll(f, s, 2, other, body)
+        if self.lotus.done:
+            self.lotus, self.tried = None, True
+        return (0, key), f"血赵云面右投一枚{name}，普通孔明保留薤叶芸香"
+
+    def _prize(self, f, s, c, m):
+        if ((s.get("camera") or {}).get("x") == 576
+                and any(m[j]["mode"] == 1 and m[j]["world_y"] >= 230 for j in (36, 37))):
+            return tuple(0 if m[j]["mode"] == 1 else DOWN | (RIGHT if m[j]["world_x"] < 825 else 0)
+                         for j in (36, 37)), "同伴已下到龟房，另一人向右对准入口再往下"
+        p = s["players"][1]
+        if (self.room.entry is None and p.get("weapon_id_hint") == ICE
+                and not p.get("open_panel") and not (bag(p) or {}).get(ICE)):
+            self.room.returned = True
+            return (RIGHT, RIGHT), "已持天罡劈水扇，两人离开龟房"
+        step = self.room.decide(f, _paired_chests(s), c, m)
+        if step is None:
+            return
+        key, label = step
+        mate = m[37]
+        x, y = mate["world_x"], mate["world_y"]
+        if self.room.used is not None or "离开" in label:
+            second = RIGHT
+        elif "third" in self.room.found:
+            second = walk(x, y, 254, 202, 6, 5)
+            if not second and key == DOWN | B:
+                second = DOWN | B
+        else:
+            second = 0
+        return (key, second), label

@@ -106,6 +106,182 @@ class Xinye(unittest.TestCase):
         with self.assertRaises(ValueError):
             live_duo.Controller("unknown")
 
+    def test_armory_time_pressure_needs_a_stalled_box_and_a_free_door(self):
+        self.s.update(prompt=None, phase_byte=6, timer_hint=9,
+                      chests=[dict(world_x=399, world_y=193)])
+        self.m[36].update(world_x=390, world_y=193)
+        self.m[37].update(world_x=226, world_y=192)
+        self.one.update(center_x=350, lane_y=160)
+        self.two.update(center_x=370, lane_y=160)
+        for f in range(60):
+            self.go(f)
+        self.s["chests"][0]["world_x"] -= 20
+        for f in range(60, 180):
+            self.go(f)
+        self.assertFalse(self.ai.leaving_box)
+        self.assertEqual(self.go(180), (pgm.LEFT, pgm.DOWN))
+        self.assertTrue(self.ai.leaving_box)
+        self.s["timer_hint"] = None
+        self.assertEqual(self.go(181), (pgm.LEFT, pgm.DOWN))
+        self.assertIsNone(self.ai._vault(182, self.s, self.m[36], self.m[37], [object()]))
+        self.s.update(phase_byte=0, chests=[])
+        self.go(183)
+        self.assertFalse(self.ai.leaving_box)
+        self.assertIsNone(self.ai.last_box)
+
+    def test_raised_corner_needs_actual_stalled_feet_before_stepping_sideways(self):
+        foot = dict(mode=2, vertical_offset=0, world_x=407, world_y=167)
+        def step(frame):
+            self.ai.last_frame = frame
+            return self.ai._dragon_step(foot, False)
+        self.assertEqual([step(f) for f in range(3)], [pgm.UP, pgm.UP, pgm.LEFT])
+        foot["world_x"] -= 2
+        self.assertEqual(step(3), pgm.UP)
+        self.assertEqual(step(5), pgm.UP)
+        foot["vertical_offset"] = -5
+        self.assertEqual(step(6), pgm.UP)
+        foot.update(vertical_offset=0, world_y=161, world_x=179)
+        self.assertEqual(step(7), 0)
+        self.assertEqual(self.ai.dragon_feet, {})
+
+    def test_ground_armory_hits_only_a_confirmed_closed_mouth_after_combat(self):
+        self.s.update(phase_byte=6, prompt=None, chests=[])
+        def heads(left, right):
+            self.s["sprites"] = [(70, 30, 32, 32, 19, 0, left),
+                                 (315, 30, 32, 32, 19, 0, right)]
+        def play(f):
+            return self.ai._vault(f, self.s, self.m[36], self.m[37], [])
+        self.ai.vault_at = self.ai.lock_at = 0
+        heads(0x7A3AED, 0x7A5DA5)
+        self.assertEqual(play(0), (pgm.RIGHT, pgm.LEFT))
+        self.assertEqual(play(17), (0, pgm.A))
+        self.assertEqual(play(21), (0, 0))
+        heads(0x7A4171, 0x7A5721)
+        self.assertEqual(play(53), (pgm.A, 0))
+        heads(0x7A4171, 0x7A5DA5)
+        self.assertEqual(play(89), (0, 0))
+        self.assertEqual(play(255), (pgm.A, 0))
+        self.assertEqual(self.ai.opened, 255)
+        self.ai._reset_vault()
+        self.assertFalse(self.ai.partial_lock)
+
+    def test_ground_armory_both_books_do_not_unlock_a_guarded_exit(self):
+        stack(self.one, "0x0228")
+        stack(self.two, "0x0225")
+        self.ai.vault_at = self.ai.lock_at = self.ai.opened = 0
+        self.ai.vault_box = 310
+        self.m[36]["world_x"], self.m[37]["world_x"] = 260, 228
+        def play(f, targets):
+            return self.ai._vault(f, self.s, self.m[36], self.m[37], targets)
+        self.assertIsNone(play(328, [object()]))
+        self.assertIsNone(play(355, [object()]))
+        self.assertEqual(play(356, []), (pgm.DOWN, pgm.DOWN))
+        self.assertEqual(play(450, []), (pgm.LEFT, pgm.DOWN))
+
+    def test_retry_only_a_stalled_crate_and_cancel_for_new_fighters(self):
+        self.s.update(phase_byte=6, chests=[dict(world_x=399, world_y=193)], timer_hint=15)
+        one, two = self.m[36], self.m[37]
+        one.update(world_x=398, world_y=193, mode=2, vertical_offset=0)
+        two.update(world_x=356, world_y=205, mode=2, vertical_offset=0)
+        for f in range(75):
+            self.assertIsNone(self.ai._vault(f, self.s, one, two, []))
+        self.assertEqual(self.ai._vault(75, self.s, one, two, []), (pgm.LEFT, pgm.UP))
+        one["world_x"] = 355
+        two["world_y"] = 193
+        self.assertEqual(self.ai._vault(76, self.s, one, two, []), (pgm.RIGHT, pgm.RIGHT | pgm.A))
+        two["vertical_offset"] = -9
+        self.assertEqual(self.ai._vault(77, self.s, one, two, [])[1], 0)
+        self.assertIsNone(self.ai._vault(78, self.s, one, two, [object()]))
+        self.assertIsNone(self.ai.last_box)
+        self.ai.strict_vault = True
+        for f in range(79, 205):
+            self.assertIsNone(self.ai._vault(f, self.s, one, two, []))
+
+    def test_clock_alone_never_cancels_the_lock_and_failures_yield_to_fighters(self):
+        s = dict(chests=[dict(world_x=399, world_y=193)], timer_hint=0)
+        self.ai.vault_at = 0
+        for f in range(180):
+            self.assertFalse(self.ai._stalled_box(f, s, []))
+        self.ai._reset_vault()
+        for f in range(180):
+            self.assertFalse(self.ai._stalled_box(f, dict(s, timer_hint=None), []))
+        self.assertFalse(self.ai._stalled_box(180, s, [object()]))
+        self.assertFalse(self.ai._stalled_box(181, s, []))
+        self.ai.vault_issue = "武器库两侧龙嘴未开"
+        self.assertIsNone(self.ai._vault(182, self.s, self.m[36], self.m[37], [object()]))
+        self.assertEqual(self.ai._vault(183, self.s, self.m[36], self.m[37], []),
+                         (pgm.LEFT, pgm.LEFT))
+
+    def test_street_trap_is_continuous_and_each_seat_must_be_free_to_walk(self):
+        self.s.update(section_signal=1, pause_combat=True, prompt=None)
+        for p in (self.one, self.two):
+            p.update(position_valid=False, clipped_edge="bottom", center_x=None, lane_y=None)
+        for f in range(59):
+            self.assertEqual(self.go(f), (0, 0))
+        self.m[37]["mode"] = 6
+        self.assertEqual(self.go(59), (pgm.UP, 0))
+        self.m[37].update(mode=2, vertical_offset=-6)
+        self.assertEqual(self.go(60), (pgm.UP, 0))
+        self.m[37].update(vertical_offset=0)
+        self.assertEqual(self.go(61), (pgm.UP, pgm.UP))
+        self.assertEqual(self.go(65), (0, 0))
+        self.s["position_suspended"] = True
+        for f in range(66, 130):
+            self.assertEqual(self.go(f), (0, 0))
+        self.s.update(position_suspended=False)
+        self.assertEqual(self.go(130), (0, 0))
+        self.two["open_panel"] = True
+        self.go(131)
+        self.assertEqual(self.ai.street_trap, 0)
+
+    def test_outer_deck_scholar_returns_only_when_feet_are_clipped_and_pad_is_idle(self):
+        s, c, m = self.s, self.c, self.m
+        s.update(chapter=4, phase_byte=7, prompt=None, pause_combat=True)
+        s["players"].pop(2)
+        c[37]["hp"] = 0
+        self.one.update(clipped_edge="bottom", position_valid=False, weapon_id_hint="0x0248",
+                        lives_with_current=1, panel_closed=True)
+        m[36].update(mode=2, vertical_offset=0, world_y=257)
+
+        def walk(keys=(0, 0)):
+            return self.ai._street_recovery(s, c, m, keys)
+
+        self.assertEqual(walk(), (pgm.UP, 0))
+        self.assertEqual(walk((pgm.C, 0)), (pgm.C, 0))
+        for row, key, value in ((s, "phase_byte", 10), (s, "boss", {"name": "甘宁"}),
+                                (s, "pause_combat", False), (self.one, "weapon_id_hint", "0x024C"),
+                                (self.one, "position_valid", True), (c[37], "hp", 5),
+                                (m[36], "world_y", 283), (m[36], "mode", 8)):
+            old, row[key] = row[key], value
+            self.assertEqual(walk(), (0, 0), key)
+            row[key] = old
+
+    def test_stern_recovers_clipped_feet_and_ignores_real_transfer(self):
+        s, c, m = self.s, self.c, self.m
+        s.update(chapter=4, chapter_signal=4, phase_byte=10, section_signal=3,
+                 prompt=None, pause_combat=True, boss={"name": "甘宁"})
+        for i, p in s["players"].items():
+            p.update(clipped_edge="bottom", position_valid=False)
+            m[i+35].update(mode=2, vertical_offset=0, world_y=347)
+        def walk():
+            return self.ai._street_recovery(s, c, m, (0, 0))
+        self.assertEqual(walk(), (0, 0))
+        s["camera"]["y"] = 23
+        m[36]["world_y"] = m[37]["world_y"] = 247
+        m[37]["mode"] = 6
+        self.assertEqual(walk(), (pgm.UP, 0))
+        self.one.update(clipped_edge=None, position_valid=True)
+        s["pause_combat"] = False
+        m[37]["mode"] = 2
+        self.assertEqual(walk(), (0, pgm.UP))
+        self.ai.reaction[2] = pgm.C
+        self.assertEqual(walk(), (0, 0))
+        self.ai.reaction.clear()
+        self.one["open_panel"] = True
+        self.assertEqual(walk(), (0, 0))
+        self.one["open_panel"] = False
+        self.assertEqual(walk(), (0, 0))
+
     def test_closed_or_unknown_roof_keeps_both_seats_on_the_street(self):
         self.ai = live_duo.Controller("roof")
         self.ai.opening_seen = True
@@ -440,6 +616,85 @@ class Control(unittest.TestCase):
         self.s.update(prompt="dialogue", pause_combat=True)
         self.assertEqual(self.go(3), (pgm.A, 0))
         self.assertFalse(self.ai.plans)
+
+    def test_spear_opening_uses_both_last_lives_on_entry_only(self):
+        ai = self.ai.special
+        self.s.update(chapter=3, phase_byte=1, section_signal=4)
+        self.c[28].update(role=32, form=32, hp=704)
+        for i in (1, 2):
+            self.p[i].update(character_id=live_duo.CHARACTER[i], lives_with_current=1)
+            self.c[i+35].update(role=live_duo.ROLE[i], form=live_duo.ROLE[i], hp=32)
+        self.c[36]["hp"] = 41
+        ai.begin(1, self.s, self.c, self.m)
+        self.c[36]["hp"] = 10
+        ai.begin(2, self.s, self.c, self.m)
+        self.assertFalse(ai.low_pair)
+        ai.begin(5, self.s, self.c, self.m)
+        self.assertTrue(ai.low_pair)
+        self.p.pop(1)
+        ai.begin(6, self.s, self.c, self.m)
+        self.assertTrue(ai.low_pair)
+        self.c[28]["hp"] = 1
+        ai.begin(7, self.s, self.c, self.m)
+        self.assertFalse(ai.low_pair)
+        self.c[28]["hp"] = 704
+        ai.begin(10, self.s, self.c, self.m)
+        self.assertFalse(ai.low_pair)
+
+    def test_safe_spear_opening_excludes_other_seats_and_rooms(self):
+        for scenario in ("extra_life", "wrong_hero", "wrong_room", "wrong_enemy", "third", "no_actor"):
+            with self.subTest(scenario=scenario):
+                s, c, m = pair()
+                s.update(chapter=3, phase_byte=1)
+                c[28].update(role=32, form=32, hp=704)
+                for i in (1, 2):
+                    s["players"][i].update(character_id=live_duo.CHARACTER[i], lives_with_current=1)
+                    c[i+35].update(role=live_duo.ROLE[i], form=live_duo.ROLE[i], hp=20)
+                if scenario == "extra_life":
+                    s["players"][2]["lives_with_current"] = 2
+                if scenario == "wrong_hero":
+                    s["players"][1]["character_id"] = 14
+                if scenario == "wrong_room":
+                    s["phase_byte"] = 5
+                if scenario == "wrong_enemy":
+                    c[28]["role"] = 41
+                if scenario == "third":
+                    s["players"][3] = {}
+                if scenario == "no_actor":
+                    c.pop(36)
+                self.ai.special.begin(20, s, c, m)
+                self.assertFalse(self.ai.special.low_pair)
+
+    def test_wu_only_at_the_red_cliffs_vote(self):
+        self.s.update(chapter=4, chapter_signal=4, phase_byte=1, section_signal=1,
+                      prompt="choice", choice_marks={"A": 0, "B": 0}, pause_combat=True)
+        self.assertFalse(self.ai.tactics.recruit_zhang_he)
+        self.assertEqual(self.go(20), (pgm.B, 0))
+        self.s["choice_marks"]["B"] = 1
+        self.assertEqual(self.go(39), (0, pgm.B))
+        self.s["choice_marks"]["B"] = 2
+        self.assertEqual(self.go(40), (0, 0))
+        self.ai = live_duo.Controller(side="wei", recruit_zhang_he=True)
+        self.assertTrue(self.ai.tactics.recruit_zhang_he)
+        self.s["choice_marks"]["B"] = 0
+        self.assertEqual(self.go(44), (pgm.A, 0))
+        for field in ("chapter", "phase_byte", "section_signal"):
+            other = dict(self.s, **{field: 3})
+            self.assertEqual(live_duo.election(other, 0), (pgm.A, 0))
+        with self.assertRaises(ValueError):
+            live_duo.Controller(side="either")
+
+    def test_survivor_advances_without_adding_a_credit(self):
+        self.s["players"].pop(1)
+        self.s.update(prompt="dialogue", pause_combat=True)
+        self.assertEqual(self.go(10), (pgm.A, 0))
+        self.assertEqual(live_duo.election(self.s, 0, survivor=True), (0, pgm.A))
+        self.s.update(prompt="surrender", choice_marks={"B": 0})
+        self.assertEqual(self.go(11), (0, pgm.B))
+        self.s["choice_marks"]["B"] = 1
+        self.assertEqual(self.go(12), (0, 0))
+        self.s["players"].clear()
+        self.assertEqual(live_duo.election(self.s, 0), (0, 0))
 
     def test_votes(self):
         self.s.update(prompt="surrender", pause_combat=True)

@@ -3,7 +3,8 @@ if __package__:
     from . import live_items as items, live_pack, live_well
     from .live_armory import held, walk
     from .live_combo import can_spend
-    from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
+    from .live_moves import motion_key
+    from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
     from .reactions import face_left, ready
 else:
     import live_items as items
@@ -11,7 +12,8 @@ else:
     import live_well
     from live_armory import held, walk
     from live_combo import can_spend
-    from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
+    from live_moves import motion_key
+    from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
     from reactions import face_left, ready
 
 SPEAR = live_pack.SPEAR
@@ -75,8 +77,270 @@ class Edge:
         return LEFT, "镜头停住，从右边退回中场"
 
 
+class Formation:
+    """Spend one bar of a full meter on incoming riders, once per approach."""
+
+    sidestep = 0
+    flank = None
+    covered = convoy = cart_guard = None
+
+    def __init__(self):
+        self.active = self.frame = self.pressed = None
+        self.cover_until = self.retry = 0
+
+    @staticmethod
+    def targets(s, combat, motion, x, y, side):
+        # Several horsemen can be in live slots while still outside the camera.
+        # Count the same body only once, even where an edge warning overlaps it.
+        group = {}
+        for e in (*s.get("enemies", ()), *s.get("edge_attacks", ())):
+            slot = e.get("slot")
+            if type(slot) is not int or not 1 <= slot <= 8 or e.get("is_boss"):
+                continue
+            body, foe = motion.get(27+slot, {}), combat.get(27+slot, {})
+            u, v, z = (body.get(k) for k in ("world_x", "world_y", "vertical_offset"))
+            if (foe.get("role") != 53 or (foe.get("hp") or 0) <= 0 or body.get("mode") != 1
+                    or type(u) is not int or type(v) is not int or type(z) is not int):
+                continue
+            dx = u-x if side == RIGHT else x-u
+            if -90 <= dx <= 145 and abs(v-y) <= 20 and -100 <= z <= 0:
+                group[slot] = dx, z, foe["hp"]
+        # Start as the lead rider descends. The rear rider will cross the
+        # spear user's feet during the startup. A high jump alone is too early.
+        if (len(group) >= 2 and sum(hp for _, _, hp in group.values()) >= 120
+                and any(dx >= 40 and z >= -80 for dx, z, _ in group.values())):
+            return tuple(sorted(group))
+
+    @staticmethod
+    def ground_wave(s, combat, motion, x, y, side, *, confirm=False):
+        """Riders charging on the ground need more lead than a landing group."""
+        riders, upper, approach = {}, {}, {}
+        front = pinned = None
+        ally = motion.get(36, {})
+        visible = {e.get("slot") for e in s.get("enemies", ()) if not e.get("is_boss")}
+        split = (s.get("section_signal") == 1 and len(visible) == 2 and not s.get("road_carts")
+                 and 0 < (combat.get(37, {}).get("hp") or 0) <= 8 and ally.get("mode") == 3
+                 and ally.get("vertical_offset") == 0 and type(ally.get("world_x")) is int
+                 and type(ally.get("world_y")) is int)
+        for e in (*s.get("enemies", ()), *s.get("edge_attacks", ())):
+            slot = e.get("slot")
+            if type(slot) is not int or not 1 <= slot <= 8 or e.get("is_boss"):
+                continue
+            body, foe = motion.get(27+slot, {}), combat.get(27+slot, {})
+            u, v = body.get("world_x"), body.get("world_y")
+            if (foe.get("role") != 52 or (foe.get("hp") or 0) <= 0
+                    or body.get("mode") not in (1, 2, 3, 8) or body.get("vertical_offset") != 0
+                    or type(u) is not int or type(v) is not int):
+                continue
+            dx, dy = (u-x if side == RIGHT else x-u), abs(v-y)
+            # One hit can finish the spear. While Kongming pins the rear
+            # rider, cover the opposite lane instead of turning into his combo.
+            if split and slot in visible and dy <= 36:
+                if (body["mode"] == 8 and -112 <= dx < 0 and abs(u-ally["world_x"]) <= 72
+                        and abs(v-ally["world_y"]) <= 16):
+                    pinned = slot
+                if body["mode"] in (2, 3) and 96 <= dx <= 160 and foe["hp"] >= 32:
+                    front = slot
+            if body["mode"] == 8:
+                continue
+            if slot in visible and 68 <= dx <= 148 and dy <= 16 and foe["hp"] >= 70:
+                approach[slot] = body["mode"]
+            if 0 <= dx <= 160 and dy <= 36 and body["mode"] != 1:
+                riders[slot] = dx, dy, foe["hp"]
+            # The first upper-lane charge can have one horse still entering
+            # from the margin. The fire-arrow input itself backs up the spear.
+            if (s.get("section_signal") == 1 and foe["hp"] >= 70
+                    and 96 <= dx <= (192 if confirm else 176)
+                    and 28 <= y-v <= (72 if confirm else 64)):
+                upper[slot] = y-v, body["mode"]
+        if front and pinned:
+            return "41236B", (front, pinned), 0
+        if (len(upper) >= 3 and visible.intersection(upper)
+                and sum(mode != 1 for _, mode in upper.values()) >= (len(upper) if confirm else 2)
+                and min(dy for dy, _ in upper.values()) <= (56 if confirm else 48)
+                and ally.get("mode") == 2 and ally.get("vertical_offset") == 0
+                and type(ally.get("world_y")) is int and 0 <= y-ally["world_y"] <= 32):
+            return "41236B", tuple(sorted(upper)), DOWN
+        slots = tuple(sorted(riders))
+        on_screen = len(visible.intersection(slots))
+        # On the last life, waiting for all three horses can leave no
+        # time to start the spear formation. Verify two fresh, aligned
+        # riders twice, then check again before committing B in poll().
+        p = (s.get("players") or {}).get(2, {})
+        if (s.get("section_signal") == 2 and not s.get("road_carts")
+                and p.get("lives_with_current") == 1 and p.get("weapon_id_hint") == SPEAR
+                and 0 < (combat.get(37, {}).get("hp") or 0) <= 10
+                and len(approach) == 2 and set(approach.values()) == {1, 2}):
+            return "82B", tuple(sorted(approach)), 0
+        if len(slots) < 3 or not on_screen:
+            return
+        distance = [dx for dx, _, _ in riders.values()]
+        if (on_screen >= 2 and min(distance) >= 96
+                and all(hp >= 70 and dy <= 24 for _, dy, hp in riders.values())):
+            return "41236B", slots, 0
+        # A returning charge closes about six pixels per frame. Reassess
+        # the shorter distance on the third frame before pressing B.
+        if (min(distance) >= (20 if confirm else 40) and (58 if confirm else 70) <= max(distance) <= 110
+                and sum(dy <= 16 for _, dy, _ in riders.values()) >= 2
+                and sum(hp for _, _, hp in riders.values()) >= 140):
+            return "82B", slots, 0
+
+    @staticmethod
+    def avoid_short_cart(s, combat, motion):
+        """Follow the spear's clear lower lane before the short cart reaches the fan."""
+        carts = s.get("road_carts") or ()
+        if (s["section_signal"] != 2 or len(carts) != 1 or combat[36]["hp"] > 20
+                or s.get("enemies") or s.get("edge_attacks")
+                or any(not ready(p) or not p.get("panel_closed") for p in s["players"].values())):
+            return False
+        cart = carts[0]
+        box, lane = cart.get("xywh") or (), cart.get("world_y")
+        x = s["players"][1].get("center_x")
+        if (not cart.get("position_valid") or len(box) != 4 or box[2] != 192
+                or any(type(v) is not int for v in (x, lane, box[0]))
+                or not 16 <= box[0]-x <= 112):
+            return False
+        fan, spear = motion.get(36, {}), motion.get(37, {})
+        return (all(m.get("mode") == 2 and m.get("vertical_offset") == 0
+                    and type(m.get("world_y")) is int for m in (fan, spear))
+                and 6 <= fan["world_y"]-lane <= 18 and spear["world_y"]-lane >= 20)
+
+    def _convoy(self, f, s, combat, motion, reaction, identity):
+        """An archer leaps off the lower cart before two more lanes fill."""
+        life, weapon, hp, section = identity
+        carts = s.get("road_carts") or ()
+        bars = s["players"][2].get("gauge_full")
+        if (section != 3 or life != 1 or weapon != SPEAR or not 0 < hp <= 10
+                or not carts or any(p.get("open_panel") for p in s["players"].values())
+                or not (bars == 5 or bars == 4 and identity[:3] == self.covered)):
+            return
+        if 2 in reaction:
+            if self.convoy is None or reaction[2] != RIGHT | C:
+                return
+            # Two taps of C open the wheel. After a short first guard,
+            # keep moving on the second approach instead of tapping again.
+            guard = self.cart_guard
+            if guard and guard[1] == f-1:
+                self.cart_guard = guard[0], f
+                return
+            if not guard or guard[1]-guard[0] >= 3 or not 1 < f-guard[1] <= 28:
+                self.cart_guard = f, f
+                return
+        cx = (s.get("camera") or {}).get("x")
+        fan, spear = motion.get(36, {}), motion.get(37, {})
+        x = spear.get("world_x")
+        if type(x) is not int or type(cx) is not int:
+            return
+        long_carts = [(v["xywh"][0], v.get("world_y")) for v in carts
+                      if len(v.get("xywh") or ()) == 4 and v["xywh"][2] == 288
+                      and type(v["xywh"][0]) is int]
+        if self.convoy is None:
+            # The archer can be hidden by his cart. Require the airborne
+            # body in the same lane as the lower cart already behind us.
+            if (not 350 <= x-cx <= 440 or not all(b.get("mode") == 2 and not b.get("vertical_offset")
+                    and type(b.get("world_y")) is int for b in (fan, spear))
+                    or not any(y == 235 and 288 <= x-cx-u <= 380 for u, y in long_carts)):
+                return
+            archer = any(combat.get(i, {}).get("role") == 60 and combat[i].get("hp")
+                         and b.get("mode") == 1 and b.get("world_y") == 235
+                         and type(b.get("world_x")) is int and 96 <= x-b["world_x"] <= 180
+                         and type(b.get("vertical_offset")) is int and -40 <= b["vertical_offset"] < 0
+                         for i, b in motion.items() if 28 <= i <= 35)
+            if not archer:
+                return
+            self.convoy = f, UP if fan["world_y"] > 200 else DOWN | RIGHT
+            self.cart_guard = None
+        start, first = self.convoy
+        if not 0 <= f-start < 75 or any(y == 170 and x-cx-u >= 64 for u, y in long_carts):
+            self.convoy = None
+            return
+        return "弓兵跃下，错开三路冲车", reaction.get(1, first), DOWN | RIGHT
+
+    def poll(self, f, s, combat, motion, reaction):
+        active = self.active if self.frame == f-1 else None
+        self.frame, self.active = f, None
+        if (s.get("chapter") != 3 or s.get("phase_byte") != 1 or s.get("section_signal") not in (1, 2, 3)
+                or set(s.get("players") or {}) != {1, 2}
+                or any(s.get(k) for k in ("boss", "second_boss", "well", "exit_hint", "prompt",
+                                          "transition", "position_suspended", "pause_combat"))
+                or any(combat.get(i, {}).get("role") != role or combat[i].get("form") != role
+                       or not combat[i].get("hp") for i, role in ((36, 5), (37, 13)))
+                or any(a.get("hp") and (a.get("role") or 0) < 50
+                       for i, a in combat.items() if 28 <= i <= 35)):
+            return
+        p, me = s["players"][2], motion.get(37, {})
+        before = p.get("lives_with_current"), p.get("weapon_id_hint"), combat[37]["hp"], s["section_signal"]
+        if self.pressed:
+            sent, identity = self.pressed
+            if 0 < f-sent <= 18 and before == identity and p.get("gauge_full") == 4:
+                self.cover_until = f + 60
+                self.covered = before[:3]
+                self.pressed = None
+            elif before != identity or f-sent > 18:
+                self.pressed = None
+        if not active and s.get("road_carts"):
+            escape = self._convoy(f, s, combat, motion, reaction, before)
+            if escape is not None:
+                return escape
+        if (not active and not reaction and p.get("weapon_id_hint") == SPEAR
+                and self.avoid_short_cart(s, combat, motion)):
+            return "短冲车逼近，普通孔明向右下方错线", RIGHT | DOWN, RIGHT
+        finishing = active and self.pressed and active[2] == "41236B" and me.get("mode") == 6
+        if (2 in reaction or not ready(p) or p.get("character_id") != 11 or not p.get("panel_closed")
+                or s["players"][1].get("open_panel")
+                or p.get("gauge_full") != 5 or before[1] not in ("0x0242", SPEAR)
+                or (not finishing and me.get("mode") != 2) or me.get("vertical_offset") != 0
+                or type(me.get("world_x")) is not int or type(me.get("world_y")) is not int):
+            return
+        if not active:
+            if f < self.retry or not s.get("sprites"):
+                return
+            left = face_left(s, p)
+            if left is None:
+                return
+            side = LEFT if left else RIGHT
+            slots = self.targets(s, combat, motion, me["world_x"], me["world_y"], side)
+            move, family, self.sidestep = "82B", 53, 0
+            if not slots:
+                order = self.ground_wave(s, combat, motion, me["world_x"], me["world_y"], side)
+                if not order:
+                    return
+                move, slots, self.sidestep = order
+                if len(slots) == 2:
+                    previous, self.flank = self.flank, (f, side, slots, before)
+                    if previous != (f-1, side, slots, before):
+                        return
+                family = 52
+            active = f, side, move, slots, (before, family)
+            self.retry = f + 90
+        start, side, move, slots, (identity, family) = active
+        if before != identity or not any(combat.get(27+j, {}).get("role") == family
+                                         and combat[27+j].get("hp") for j in slots):
+            return
+        if f-start == (12 if move == "41236B" else 3):
+            # A guard can turn into a jump if the approach is interrupted.
+            if family == 52:
+                order = self.ground_wave(s, combat, motion, me["world_x"], me["world_y"], side, confirm=True)
+                fresh = order[1] if order and order[0] == move else ()
+            else:
+                fresh = self.targets(s, combat, motion, me["world_x"], me["world_y"], side)
+            if not fresh or not set(fresh).intersection(slots):
+                return
+        key = motion_key(move, side, f-start)
+        if key is not None:
+            self.active = active
+            if key & B:
+                self.pressed = f, identity
+            note = "血赵云满气用长枪阵拦截骑兵" if move == "82B" else "血赵云满气用火弓阵拦截骑兵"
+            if self.sidestep and 1 not in reaction:
+                note = "普通孔明向下错线 / " + note
+            return note, reaction.get(1, self.sidestep), key
+
+
 class Changban:
     """Only the current 1P 普通孔明 and 2P 血赵云 pair can start this weapon route."""
+
+    doorway_leader = None
 
     def __init__(self):
         self.plan = self.elder = self.attack = self.entry = self.inside = None
@@ -88,10 +352,12 @@ class Changban:
         self.well = live_well.Well()
         self.gift_counts = {}
         self.cavalry = self.return_from_well = None
-        self.rescue = self.adou_score = self.adou_saved = None
+        self.survivor = None
+        self.rescue = self.rescuer = self.adou_score = self.adou_saved = None
         self.cast = self.pearl = self.ground = self.received = self.upgrade = None
         self.leave = self.outside = self.issue = None
         self.edge = Edge()
+        self.formation = Formation()
 
     def report(self):
         return dict(planned_at=self.plan, elder_seen_at=self.elder, elder_left_at=self.departed,
@@ -194,6 +460,9 @@ class Changban:
                 if answer:
                     note, first, second = answer
                     return note, first, reaction.get(2, second) if 2 in pair else 0
+        task = self.formation.poll(f, s, combat, motion, reaction)
+        if task is not None:
+            return task
         task = self.well.poll(f, s, combat, motion, reaction)
         if self.well.saved is not None:
             self.adou_saved = self.well.saved
@@ -201,20 +470,62 @@ class Changban:
             # A second stack can be interrupted by the well dialogue. Wait
             # until both of Kongming's moving boxes have shed their cargo.
             if (s.get("phase_byte") == 5 and self.well.opened is not None
-                    and self.well.leave is None and "stream_2" in self.well.chests):
+                    and self.well.leave is None and not self.well.changing_fan()
+                    and "stream_2" in self.well.chests):
                 # One wheel at a time. The upper chest needs an inventory
                 # slot for the book even when the armor goes straight on.
                 if not self.partner_bag.item:
                     use = self.supplies.poll(f, s, combat, motion, reaction, after_drift=True)
                     if use is not None:
                         return use[0], use[1], task[2]
-                if not self.supplies.item:
+                book_needed = (live_well.BOOK not in self.well.receipts
+                               and not self.well.book_to_first(s["players"]))
+                if not self.supplies.item and (self.partner_bag.item or book_needed):
                     use = self.partner_bag.poll(f, s, combat, motion, reaction, after_drift=True)
                     if use is not None:
                         return use[0], task[1], use[2]
             return task
         if s.get("phase_byte") == 1 and self.well.outside is None:
             return self.supplies.poll(f, s, combat, motion, reaction)
+
+    def follow_at_door(self, f, s, combat, motion, guarded):
+        """The first entrant can disappear before the camera reaches X=1024."""
+        if (s.get("chapter") != 3 or s.get("phase_byte") != 0 or s.get("section_signal") != 1
+                or self.elder is None or self.inside is not None or self.outside is not None
+                or any(s.get(k) for k in ("transition", "prompt", "pause_combat",
+                                           "position_suspended", "boss", "second_boss"))
+                or self.entry is not None and (self.doorway_leader is None or f - self.entry >= 640)):
+            return
+        timer, cam = s.get("timer_hint"), (s.get("camera") or {}).get("x")
+        players = s.get("players") or {}
+        if (type(timer) is not int or not 0 <= timer <= 11 or type(cam) is not int or cam < 960
+                or any(p.get("open_panel") or p.get("form_hint") for p in players.values())
+                or not set(players) <= {1, 2}):
+            return
+        for i, role in ((36, 5), (37, 13)):
+            actor, body = combat.get(i, {}), motion.get(i, {})
+            if (actor.get("role") != role or actor.get("form") != role or not actor.get("hp")
+                    or type(body.get("world_x")) is not int or type(body.get("world_y")) is not int):
+                return
+        for i in (1, 2):
+            if self.doorway_leader not in (None, i):
+                continue
+            point, other = motion[35+i], motion[38-i]
+            partner = players.get(3-i)
+            if (not 1150 <= point["world_x"] <= 1235 or not 156 <= point["world_y"] <= 164
+                    or not ready(partner) or 3-i in guarded
+                    or partner.get("character_id") != (11 if i == 1 else 5)):
+                continue
+            if self.entry is None:
+                # The HUD of the first entrant may have disappeared already.
+                # Do not assume that the two players have changed rooms.
+                if 2 in players and not items.capacity(players[2], SPEAR):
+                    return
+                self.entry, self.doorway_leader = f, i
+            dx = 1180 - other["world_x"]
+            step = UP if abs(dx) <= 5 else (RIGHT if dx > 0 else LEFT)
+            return ("队友已到草垛入口，另一席跟进", 0, step) if i == 1 else (
+                "队友已到草垛入口，另一席跟进", step, 0)
 
     def poll(self, f, s, combat, motion, pair):
         phase = s.get("phase_byte")
@@ -246,7 +557,14 @@ class Changban:
                     return LEFT
                 return (RIGHT if f % 30 < 4 else 0) | (A if f % 8 < 4 else 0)
             return "骑兵来袭，退到中下方迎击", cover(one, 230), cover(two, 285)
-        if self.entry is None and cam["x"] >= 1024 and len(pair) == 2:
+        # The escort can end with the camera locked just before the hut.
+        # Enter while a mounted pursuer is still alive. Clearing that wave
+        # can freeze the clock for the elder's reward and close the door.
+        mounted = any(v.get("role") in (54, 60) and (v.get("hp") or 0) > 0
+                      for i, v in combat.items() if 28 <= i <= 35)
+        near_hut = (cam["x"] >= 950 and self.thanked is None and mounted
+                    and all(1000 <= m["world_x"] <= 1350 for m in (one, two)))
+        if self.entry is None and (near_hut or cam["x"] >= 1024) and len(pair) == 2:
             if not items.capacity(pair[2], SPEAR):
                 self.issue = "血赵云没有可确认的空格，保留原有物品"
                 return
@@ -315,29 +633,30 @@ class Changban:
             cx = s["camera"]["x"]
             return "保护老人向左撤离", walk(one, cx+327, 226, 8), walk(two, cx+355, 206, 7)
 
-    def _rescue(self, f, s, well, left, pair, motion):
+    def _rescue(self, f, s, well, left, pair, motion, seat):
         # With a left arrow and stragglers, a jump can land back outside.
         # A is enough in this situation. Do not spend a bar or drop an item.
         kid = well.get("adou") or {}
-        if (s["section_signal"] != 4 or s.get("enemies") or 1 not in pair
+        if (s["section_signal"] != 4 or s.get("enemies") or seat not in pair
                 or not kid.get("position_valid") or not (well.get("rim") or {}).get("position_valid")):
             return
-        hero = motion.get(36, {})
-        value = pair[1].get("score")
+        hero = motion.get(35+seat, {})
+        value = pair[seat].get("score")
         if (hero.get("world_x") is None or hero.get("world_y") is None
                 or hero.get("mode") != 2 or hero.get("vertical_offset") or value is None):
             return
-        if self.rescue is None:
+        if self.rescuer != seat:
             if not left or abs(hero["world_x"] - kid["world_x"]) > 100:
                 return
-            self.rescue, self.adou_score = f, value
+            self.rescue, self.rescuer, self.adou_score = f, seat, value
         if f - self.rescue >= 128:
             return
+        name = "普通孔明" if seat == 1 else "血赵云"
         if well.get("adou_notice") and value == self.adou_score + 600000:
             self.adou_saved = self.return_from_well = f
-            return "普通孔明救起阿斗，确认增加 600000 分", LEFT, LEFT if 2 in pair else 0
-        key = walk(hero, kid["world_x"], kid["world_y"], 7)
-        return "普通孔明靠近阿斗，确认拾取分数", key or (A if (f-self.rescue) % 12 < 4 else 0), 0
+            return f"{name}救起阿斗，确认增加 600000 分", LEFT if 1 in pair else 0, LEFT if 2 in pair else 0
+        key = walk(hero, kid["world_x"], kid["world_y"], 7) or (A if (f-self.rescue) % 12 < 4 else 0)
+        return f"{name}靠近阿斗，确认拾取分数", key if seat == 1 else 0, key if seat == 2 else 0
 
     def regroup(self, f, s, combat, pair, motion, targets):
         # The remaining pursuers can be a screen away, outside the target list.
@@ -350,19 +669,29 @@ class Changban:
             self.return_from_well = None
             return
         well = s.get("well") or {}
-        if (well.get("entry_arrow")
-                or not any(v.get("role") in (56, 58, 59, 60) and (v.get("hp") or 0) > 0
-                           for i, v in combat.items() if 28 <= i <= 34)):
+        left = any(tuple(sprite) in GO_LEFT for sprite in s.get("sprites", ()))
+        # Once a partner has left, the next wave can be entirely absent
+        # until the survivor follows the blinking arrow back to the bridge.
+        solo = next(iter(pair)) if len(pair) == 1 and pair.keys() == s["players"].keys() else None
+        if solo and (combat.get(35+(3-solo), {}).get("hp") or s["section_signal"] != 4
+                     or s.get("position_suspended") or s.get("pause_combat")
+                     or s.get("edge_attacks") or s.get("hit_lanes")):
+            solo = None
+        returning = solo and (left or self.return_from_well is not None or self.rescuer == solo)
+        pursuers = any(v.get("role") in (56, 58, 59, 60) and (v.get("hp") or 0) > 0
+                       for i, v in combat.items() if 28 <= i <= 35)
+        if well.get("entry_arrow") or not (pursuers or returning):
             self.return_from_well = None
             return
-        left = any(tuple(sprite) in GO_LEFT for sprite in s.get("sprites", ()))
         if well.get("adou"):
             self.return_from_well = None
             # The pickup graphic can stay over the ground for a few more
             # frames. Wait for it to clear before both seats turn back.
             if self.adou_saved is None:
-                return self._rescue(f, s, well, left, pair, motion)
+                return self._rescue(f, s, well, left, pair, motion, solo or 1)
             return
+        if solo and left and not pursuers:
+            self.survivor = solo
         feet = {i: motion.get(35+i, {}) for i in pair}
         ready_feet = {i: p.get("world_x") for i, p in feet.items()
                       if p.get("mode") == 2 and p.get("world_x") is not None}
@@ -375,7 +704,7 @@ class Changban:
             self.return_from_well = f
         if not ready_feet or f - self.return_from_well >= 245:
             return
-        return ("井口仍有追兵，回头检查左侧",
+        return ("按回程箭头离开井口" if returning else "井口仍有追兵，回头检查左侧",
                 LEFT if 1 in ready_feet else 0, LEFT if 2 in ready_feet else 0)
 
     def switching(self):
@@ -395,6 +724,20 @@ class Changban:
             self.leave = f
             return self._run(f)
         return self.upgrade.note, 0, key
+
+    @staticmethod
+    def scholar_alone(s, combat, motion):
+        """Kongming may cross the threshold just as the spear's owner is eliminated."""
+        p = s.get("players", {}).get(1)
+        actor, body = combat.get(36, {}), motion.get(36, {})
+        return (s.get("chapter") == 3 and s.get("chapter_signal") == 3 and s.get("phase_byte") == 6
+                and s.get("section_signal") in (1, 2) and set(s.get("players", {})) == {1}
+                and not any(s.get(k) for k in ("pause_combat", "prompt", "transition", "boss",
+                                               "second_boss", "position_suspended"))
+                and ready(p) and p.get("character_id") == 5
+                and actor.get("role") == actor.get("form") == 5 and (actor.get("hp") or 0) > 0
+                and not any(combat.get(k, {}).get("hp") for k in (37, 38, 39))
+                and all(type(body.get(k)) is int for k in ("world_x", "world_y", "mode", "vertical_offset")))
 
     def _room(self, f, s, combat, one, two):
         p = s["players"]

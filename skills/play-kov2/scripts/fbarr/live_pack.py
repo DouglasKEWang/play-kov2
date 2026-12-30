@@ -65,10 +65,14 @@ def rank(players, *, fire=False, turtle=False, required=()):
 class Upgrade:
     """Re-read the menu and hand before each irreversible action. Never retry D or B+C."""
 
-    def __init__(self, f, seat, player):
+    def __init__(self, f, seat, player, *, confirmed_selection=False):
+        self.confirmed_selection = confirmed_selection
         self.start, self.seat = f, seat
         self.longban = seat == 2 and player.get("character_id") == 11
-        self.hero, self.old, self.new = (11, "0x0242", SPEAR) if self.longban else UPGRADES[seat]
+        if seat == 1 and player.get("character_id") == 5:
+            self.hero, self.old, self.new = 5, "0x0248", "0x024C"
+        else:
+            self.hero, self.old, self.new = (11, "0x0242", SPEAR) if self.longban else UPGRADES[seat]
         self.before = self.bag(player)
         self.direction = None
         self.done = self.failure = None
@@ -91,10 +95,17 @@ class Upgrade:
         if (not p or p.get("character_id") != self.hero or p.get("form_hint")
                 or p.get("inventory_slot_count") != len(self.bag(p))
                 or s.get("transition") or s.get("prompt")
-                or s.get("chapter") != (3 if self.longban else 2)
-                or self.longban and s.get("phase_byte") != 6):
+                or s.get("chapter") != (3 if self.longban or self.hero == 5 else 2)
+                or self.longban and s.get("phase_byte") != 6
+                or self.hero == 5 and (s.get("phase_byte") != 5 or s.get("enemies")
+                                       or s.get("boss") or s.get("second_boss")
+                                       or s.get("players", {}).get(2, {}).get("open_panel"))):
             return self.stop("无法确认席位或库存")
         hand = p.get("weapon_id_hint")
+        if self.confirmed_selection:
+            # A wheel previously closed on the desired item. Check the HUD
+            # and inventory again after a short neutral input.
+            return self._confirm(f, s, p, hand, age - 6)
         if age < 25:
             return 0
         if age < 28:
@@ -115,15 +126,20 @@ class Upgrade:
             if age == 62 and not any(v["selected"] and v["id"] == self.new for v in p.get("panel_slots", ())):
                 return self.stop("目标格未高亮")
             return C
-        if age == 80:
-            if (self.used is not None or self.direction is None or hand != self.old
+        return self._confirm(f, s, p, hand, age - 80)
+
+    def _confirm(self, f, s, p, hand, since_use):
+        if since_use == 0:
+            if (self.used is not None or hand != self.old
+                    or not self.confirmed_selection and self.direction is None
+                    or self.confirmed_selection and not replaceable(self.hero, self.old, self.new)
                     or not items.item_ready(s, self.seat, self.new, 1)
                     or self.bag(p) != self.before or (self.old, 1) in self.before):
                 return self.stop("收盘后选中物或手持不符")
             self.used = f
             self.note = f"{self.seat}P 换上{NAMES[self.new]}"
             return D
-        if age == 115:
+        if since_use == 35:
             if self.used is None or self.swapped is not None:
                 return self.stop("切换记录不完整或重复，保留整包")
             swapped = self.before.copy()
@@ -135,7 +151,7 @@ class Upgrade:
             self.swapped = f
             self.note = f"{self.seat}P 确认手持{NAMES[self.new]}，丢出初始{NAMES[self.old]}"
             return B | C
-        if age >= 141:
+        if since_use >= 61:
             keep = [row for row in self.before if row[0] != self.new]
             if self.swapped is None or hand != self.new or self.bag(p) != keep:
                 return self.stop("未确认腾出一格或其余物品发生变化")

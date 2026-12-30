@@ -50,6 +50,16 @@ class SuppliesTests(unittest.TestCase):
         self.assertIn("天亮后", description(p, FIRE))
         self.assertNotIn("复起", description(p, WATER))
 
+    def test_collision_runner_takes_the_first_bottle_unless_stock_is_known(self):
+        for seats in ((1, 2), (4, 3)):
+            with self.subTest(seats=seats):
+                p = run(seats=seats)
+                self.assertEqual(jobs(p, WATER)[0]["seat"], seats[1])
+                self.assertIn(f"{seats[0]}P 空手才接第二瓶", description(p, WATER))
+                p = run(f"{seats[0]}:神龙古水:1", seats=seats)
+                self.assertEqual(jobs(p, WATER)[0]["seat"], seats[0])
+                self.assertNotIn("取首瓶", description(p, WATER))
+
     def test_real_seats_not_roster_indices(self):
         p = run("3:神农古水:1", "1:火焰弹:4", seats=(3, 1), goals=("张郃",), offers=("张郃",))
         self.assertEqual(reserve(p, WATER)[0]["seat"], 3)

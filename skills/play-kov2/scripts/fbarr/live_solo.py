@@ -6,12 +6,14 @@ if __package__:
     from .live_field import Field
     from .live_special import BossSpecial
     from .live_deity import Summons
-    from .live_tactics import Tactics
+    from . import solo_intercept, solo_road
     from .solo_fire import Fire
     from .solo_xinye import Xinye
     from .solo_changban import Changban
     from .solo_well import Well
     from .solo_counsel import Counsel
+    from .solo_spacing import Spacing
+    from .breakout import Attempt
     from .solo_duel import Duel
     from . import solo_campaign, solo_jiangling, solo_yiling
     from .solo_nanjun import Nanjun
@@ -34,12 +36,15 @@ else:
     from live_field import Field
     from live_special import BossSpecial
     from live_deity import Summons
-    from live_tactics import Tactics
+    import solo_intercept
+    import solo_road
     from solo_fire import Fire
     from solo_xinye import Xinye
     from solo_changban import Changban
     from solo_well import Well
     from solo_counsel import Counsel
+    from solo_spacing import Spacing
+    from breakout import Attempt
     from solo_duel import Duel
     import solo_campaign
     import solo_jiangling
@@ -80,7 +85,7 @@ class Pilot:
         self.well = Well()
         self.duel = Duel()
         self.route = None
-        self.tactics = Tactics(mission=True, recruit_zhang_he=False)
+        self.tactics = solo_intercept.SoloTactics(mission=True, recruit_zhang_he=False)
         self.field = Field()
         self.exit = reactions.StreetExit()
         self.labels = {}
@@ -354,7 +359,9 @@ class Pilot:
             self.cast = None
             return 0, "核对耗气"
         panel = s.get("boss") or s.get("second_boss")
-        if (f < self.next_cast or not e.get("is_boss") or not panel
+        bridge = (f >= self.next_cast and self.tactics.bridge_fight
+                  and solo_intercept.can_cast(s, p, combat, motion, slot, dx, dy))
+        if not bridge and (f < self.next_cast or not e.get("is_boss") or not panel
                 or (role in (9, 20) and p.get("weapon_id_hint") == "0x0255")
                 or (role == 13 and (enemy["role"] == 32 or p.get("weapon_id_hint") not in SPEARS))
                 or (s.get("chapter") == 1 and not self.rematch and enemy["hp"] < 175)
@@ -400,6 +407,161 @@ class Pilot:
                 return RIGHT | DOWN, "试走下侧"
             return RIGHT | UP, "试走上侧"
         return RIGHT | (UP if y > 188 else DOWN if y < 147 else 0), "分线前进"
+
+    def _hold_gate(self, f, s, c, m):
+        # When the last gate is behind the player a vertical sidestep may
+        # run into the barrier. Prefer the sidestep when there is room.
+        dam, camera = s.get("dam") or {}, s.get("camera") or {}
+        hero = m[36]
+        box = dam.get("xywh")
+        if (s.get("chapter") != 2 or dam.get("stage") != 2 or type(camera.get("x")) is not int
+                or not isinstance(box, (tuple, list)) or not box or type(box[0]) is not int
+                or not _body(hero) or hero["mode"] != 2 or hero["vertical_offset"]
+                or abs(hero["world_x"] - box[0] - camera["x"]) > 48):
+            return
+        wave = self.guard.close.wave
+        for n, (_, y) in wave.lanes.items():
+            if c.get(n, {}).get("role") != 26 or not c[n].get("hp") or not _body(m.get(n, {})):
+                continue
+            gap = hero["world_x"] - m[n]["world_x"]
+            if not (75 <= gap <= 265 and abs(hero["world_y"] - y) <= 24):
+                continue
+            # Verify the direction of travel. The first few pixels of
+            # ascent and the last few of descent share the same heights.
+            previous = getattr(self, "gate_arc", None)
+            altitude = m[n]["vertical_offset"]
+            self.gate_arc = f, n, altitude
+            falling = previous and previous[:2] == (f - 1, n) and previous[2] < altitude
+            if self.guard_keys[1] in (UP, DOWN):
+                self.guard_keys[1] = LEFT | C
+                self.guard.reasons[1] = "应变守住闸前脚线"
+                return
+            # A hop landing next to a second attacker can connect despite
+            # holding guard. If the feet are stuck, tap A+B once and let
+            # the normal escape controller verify the cost and recovery.
+            last = wave.steps.get(1)
+            escape = self.guard.escape
+            hp = c[36]["hp"]
+            if (falling and self.route is not None and self.city.gate and self.city.gate[1] == 2
+                    and escape and last and last[0] == f and last[2] == n and f - last[1] >= 5
+                    and gap <= 205 and m[n]["mode"] == 3 and -24 <= altitude < 0
+                    and hp > 24 and 1 not in escape.attempts
+                    and not self.cast and not self.duel.cast and not self.tactics.items.active
+                    and not self.special.active and not self.chains.active):
+                for e in s.get("enemies", ()):
+                    if type(e.get("slot")) is not int or not 1 <= e["slot"] <= 8:
+                        continue
+                    j = 27 + e["slot"]
+                    b = m.get(j, {})
+                    if (j != n and c.get(j, {}).get("hp") and _body(b)
+                            and b["mode"] in (2, 3, 6) and abs(b["vertical_offset"]) < 12
+                            and abs(hero["world_x"] - b["world_x"]) <= 148
+                            and abs(hero["world_y"] - b["world_y"]) <= 18):
+                        escape.attempts[1] = Attempt(f, hp, 5)
+                        escape.recent[1] = f, hero["world_x"], hero["world_y"]
+                        self.guard_keys[1] = A | B
+                        self.guard.reasons[1] = "应变闸前受阻，点按 A+B"
+                        return
+
+    def _landing_sweep(self, f, s, c, m, *, busy):
+        """Use the landing recovery to wind up a sweep if a sidestep is boxed in."""
+        old, self.landing_sweep = getattr(self, "landing_sweep", None), None
+        p = (s.get("players") or {}).get(1)
+        body, hero = m.get(36, {}), c.get(36, {})
+        if (not reactions.ready(p) or not p.get("panel_closed") or p.get("lives_with_current") != 1
+                or p.get("weapon_id_hint") != "0x0242" or hero.get("role") != 13 or hero.get("form") != 13
+                or not hero.get("hp") or reactions.identified_players(s).get(1, (None, None))[1] != 13
+                or not _body(body) or body["mode"] != 2 or not s.get("sprites")
+                or any(s.get(k) for k in ("prompt", "transition", "position_suspended", "pause_combat",
+                                          "horse_race", "boss", "second_boss"))):
+            return
+        bars = p.get("gauge_full")
+        if type(bars) is not int or not 2 <= bars <= 5:
+            return
+        identity = s["chapter"], s["phase_byte"], hero["hp"], bars
+        if body["vertical_offset"] < 0 and 1 in self.tactics.jump.active:
+            self.landing_sweep = f, identity, None, 0, None
+            return
+        if (busy or not old or old[:2] != (f-1, identity) or body["vertical_offset"]
+                or self.guard_keys.get(1) not in (UP, DOWN)):
+            return
+        _, _, facing, age, prior = old
+        left = reactions.face_left(s, p)
+        if left is None or facing is not None and left != facing:
+            return
+        nearby, strikes = set(), set()
+        for e in s.get("enemies", ()):
+            slot = e.get("slot")
+            if type(slot) is not int or not 1 <= slot <= 8:
+                continue
+            actor, foe = c.get(27+slot, {}), m.get(27+slot, {})
+            if (actor.get("role") != 53 or not actor.get("hp") or not _body(foe)
+                    or foe["mode"] not in (2, 3) or foe["vertical_offset"]):
+                continue
+            dx, dy = foe["world_x"] - body["world_x"], foe["world_y"] - body["world_y"]
+            if not 4 <= abs(dx) <= 110 or abs(dy) > 18:
+                continue
+            nearby.add(slot)
+            if (foe["mode"] == 3 and abs(dy) <= 14 and reactions.face_left(s, e) == (dx > 0)
+                    and e.get("shape") in (0x4A0635, 0x4A080A, 0x4A0AC8, 0x4A0D14, 0x4A0FBF)):
+                strikes.add((slot, dx < 0))
+        # Both original attackers must still be swinging on opposite sides.
+        if prior:
+            strikes &= prior
+        if len(nearby) < 3 or len({side for _, side in strikes}) < 2:
+            return
+        key = motion_key("236B", LEFT if left else RIGHT, age)
+        if not key & B:
+            self.landing_sweep = f, identity, left, age + 1, strikes
+        return key, "应变落地遭两侧夹击，日月双华"
+
+    def _river_charge(self, f, s, c, m):
+        """Read Cao Ren's grounded rush, including a strike from behind the dam."""
+        dam = (s.get("dam") or {}).get("stage")
+        p, hero, actor = s["players"][1], m.get(36, {}), c.get(36, {})
+        if (dam not in (1, 2, 3) or not s.get("sprites") or not reactions.ready(p)
+                or p.get("weapon_id_hint") != "0x0242" or not p.get("panel_closed")
+                or actor.get("role") != 13 or not actor.get("hp")
+                or reactions.identified_players(s).get(1, (None, None))[1] != 13
+                or not _body(hero) or hero["mode"] != 2 or hero["vertical_offset"]
+                or any(s.get(i) for i in ("prompt", "transition", "position_suspended",
+                                          "pause_combat", "horse_race"))):
+            return
+        for e in s.get("enemies", ()):
+            slot = e.get("slot")
+            if (type(slot) is not int or not 1 <= slot <= 8 or e.get("shape") not in
+                    (0x255A4C, 0x2609AB, 0x260E53, 0x2612E5, 0x2617F0)):
+                continue
+            foe, body = c.get(27 + slot, {}), m.get(27 + slot, {})
+            if (foe.get("role") != 26 or not foe.get("hp") or not _body(body)
+                    or body["mode"] != 6 or body["vertical_offset"]):
+                continue
+            dx, dy = body["world_x"] - hero["world_x"], body["world_y"] - hero["world_y"]
+            if (not 85 <= abs(dx) <= 248 or abs(dy) > 38
+                    or reactions.face_left(s, e) != (dx > 0)):
+                continue
+            if dam == 3:
+                if self.route is not None:
+                    return
+                if abs(dy) >= 32:
+                    return 0, "应变避开冲刺后保持脚线"
+                return (UP if body["world_y"] > 185 else DOWN), "应变错开曹仁冲刺"
+            # At the lower gate blocking does not stop this charge. A+B can hit
+            # the barrier first. Only re-arm on a new stage without any HP cost.
+            hp, escape = actor["hp"], self.guard.escape
+            cam = (s.get("camera") or {}).get("x")
+            if (not escape or self.route is None or not self.city.gate or self.city.gate[1] != dam
+                    or type(cam) is not int or hero["world_x"] - cam < 375
+                    or (p.get("lane_y") or 0) < 194 or hp <= 16 or dx > 0 or abs(dy) > 18):
+                return
+            last = escape.attempts.get(1)
+            if last and (last.confirmed or last.recovering or last.hp != hp or dam != 2
+                         or getattr(self, "gate_press", None) != (last.start, slot, 1)):
+                return
+            escape.attempts[1] = Attempt(f, hp, 13)
+            escape.recent[1] = f, hero["world_x"], hero["world_y"]
+            self.gate_press = f, slot, dam
+            return A | B, "应变闸边受阻，点按 A+B 躲冲刺"
 
     def _act(self, f, s, combat, motion):
         p = s.get("players", {}).get(1)
@@ -533,8 +695,43 @@ class Pilot:
             action = self._meter(f, s, p, combat, motion, e, targets)
             if action is not None:
                 return action
+        deferred = getattr(self, "deferred_attack", None)
+        if (deferred and deferred == self.spacing.step and self.spacing.last == f - 1
+                and not self._exact_active()):
+            return 0, "完成让线后再出手"
         action = self.chains.engage(s, combat, motion, 1, e, crowded=len(targets) >= 3)
         return action or _approach(f, 1, p, e, s, motion)
+
+    def _exact_active(self):
+        # Do not erase a match from the log. If it was one failed opening
+        # guard with no follow-up in the whole chapter, allow live spacing
+        # again. A new exact action always takes priority.
+        return bool(self.counsel.current or self.counsel.uses and (
+            self.counsel.uses != 1 or not getattr(self, "missed_guard", False)))
+
+    def _watch_opening(self, f, s, combat, role):
+        if (s.get("chapter") != 1 or self.counsel.uses != 1
+                or role not in (5, 13) or self.counsel.mode != "N"
+                or self.counsel.training or not self.counsel.enable
+                or set(s.get("players") or ()) != {1}
+                or combat.get(36, {}).get("role") != role
+                or reactions.identified_players(s).get(1, (None, None))[1] != role
+                or s.get("transition") or s.get("pause_combat")):
+            return
+        hp = combat[36].get("hp")
+        if type(hp) is not int or hp <= 0:
+            return
+        action = self.counsel.current
+        if (action and self.counsel.picked in ("前挡", "后挡", "左挡", "右挡")
+                and action[1] == f-1):
+            self.first_guard = (role, action[1], action[4], action[6])
+        saved = getattr(self, "first_guard", None)
+        # The guard lasts 23 frames. Observe one more such interval after
+        # release. Later hits and an eight-pixel escape are inconclusive.
+        if (saved and saved[0] == role and 0 < f - saved[1] <= 46
+                and saved[3] == s["players"][1].get("lives_with_current")
+                and type(saved[2]) is int and saved[2] - hp > 8):
+            self.missed_guard = True
 
     def _exclusive(self, key, label):
         # These inputs bypass begin()/poll(). Keep their in-flight actions
@@ -569,16 +766,38 @@ class Pilot:
         if self.previous != f-1 or scene != self.last_scene:
             self.last_x = self.loot = self.cast = self.retreat = self.closing_bomb = None
             self.next_retreat = f
+            self.deferred_attack = None
             self.exit = reactions.StreetExit()
             self.stuck, self.next_cast, self.rematch = f, f, False
         self.previous, self.last_scene = f, scene
         self.field.observe(f, s, combat, motion)
         self.chains.begin(f, s, combat, motion)
         self.special.begin(f, s, combat, motion)
-        self.guard_keys = self.guard.poll(f, s, combat, motion, rematch=self.rematch)
+        road = solo_road.eligible(s, combat, self.counsel)
+        self.guard_keys = self.guard.poll(f, s, combat, motion, rematch=self.rematch, road_cart=road)
         self.exit_keys = self.exit.poll(s)
         protect_herb = protect_lotus = False
         role = combat.get(36, {}).get("form")
+        self._watch_opening(f, s, combat, role)
+        responsive = (s.get("chapter") in (2, 3, 4, 5, 6) and role in (5, 13)
+                      and set(s.get("players") or ()) == {1}
+                      and self.counsel.mode == "N" and self.counsel.enable
+                      and not self.counsel.training and not self._exact_active())
+        self.tactics.bridge_fight = responsive and solo_intercept.eligible(s, combat)
+        wave = False
+        if responsive:
+            owner = (s.get("players") or {}).get(1)
+            actor = combat.get(36, {})
+            if (reactions.ready(owner) and actor.get("role") == role and actor.get("hp")
+                    and reactions.identified_players(s).get(1, (None, None))[1] == role
+                    and not any(s.get(k) for k in ("transition", "prompt", "position_suspended",
+                                                     "pause_combat", "horse_race"))):
+                previous = self.guard.reasons.get(1)
+                self.guard.close.wave.poll(f, s, combat, motion, {1: owner}, self.guard_keys,
+                                           self.guard.reasons, block_stalled=True)
+                wave = previous != self.guard.reasons.get(1)
+                if wave and role == 5 and self.guard_keys.get(1) in (UP, DOWN, LEFT | C):
+                    self._hold_gate(f, s, combat, motion)
         expert = self.counsel.mode == "R"
         self.city.eagle_approach = role in (6, 17) and self.counsel.mode in ("N", "R")
         city_actors = self.counsel.xinye_actors(s, combat, motion)
@@ -591,7 +810,7 @@ class Pilot:
                 self.route = self.well.decide(f, s, combat, motion)
             if self.route is None:
                 self.route = self.changban.decide(f, s, combat, motion, mode=self.counsel.mode,
-                                                  guarded=1 in self.guard_keys)
+                                                  guarded=1 in self.guard_keys, protect_spear=responsive)
         elif s.get("chapter") == 4:
             actors = self.counsel.ship_actors(s, combat, motion)
             self.ship, self.route = solo_campaign.board(getattr(self, "ship", None), s, actors, motion)
@@ -728,6 +947,7 @@ class Pilot:
             adjust = self.lower_bank.leave(f, s, combat, motion)
             if adjust is not None:
                 key, label = adjust
+        committed = False
         if scene != (2, 4):
             busy = (protect_fire or advice is not None or 1 in moves or self.guard_keys or self.cast
                     or self.exit_keys is not None or self.tactics.items.active or self.chains.active
@@ -735,12 +955,14 @@ class Pilot:
             release = self.starter_release.decide(f, s, combat, motion, blocked=bool(busy),
                                                  dock=self.ship == RIGHT and key == (RIGHT | DOWN))
             if release is not None:
+                committed = True
                 key, label = release
         if role in (5, 16) and scene[0] == 4 and scene[1] in (2, 3, 5, 18):
             if not hasattr(self, "sword_path"):
                 self.sword_path = ChiFeng()
             mission = self.sword_path.decide(f, s, self.counsel.sword_actors(s, combat, motion), motion)
             if mission is not None:
+                committed = True
                 key, label = mission
                 self.duel.cast = None
                 self.counsel.current = self.counsel.sample = self.counsel.picked = None
@@ -753,7 +975,66 @@ class Pilot:
                        or self.exit_keys is not None or key & ~(UP | DOWN | LEFT | RIGHT | C))
             supply = self.shore_supply.decide(f, s, combat, motion, blocked=bool(blocked), expert=expert)
             if supply is not None:
+                committed = True
                 key, label = supply
+        if responsive and not self._exact_active():
+            if not hasattr(self, "spacing"):
+                self.spacing = Spacing(self.field)
+            guarded = 1 in self.guard_keys
+            # Before the first direction reaches the pad, a two-sided
+            # attack can still cancel a planned crowd skill.
+            pending = self.duel.cast and self.duel.cast[0] == f
+            blocked = (wave or committed or advice is not None or self.summons.active
+                       or protect_lotus or protect_herb
+                       or protect_fire or self.route is not None or 1 in moves or self.exit_keys is not None
+                       or self.tactics.items.active or self.cast or self.special.active
+                       or not guarded and self.duel.cast and not pending)
+            response = self.spacing.decide(f, s, combat, motion, key, role=role, uses=self._exact_active(),
+                                           lock=blocked, guarded=guarded)
+            if response is not None:
+                if pending:
+                    self.duel.cast = None
+                    self.deferred_attack = self.spacing.step
+                key, label = response
+            if role == 5:
+                hit = self.spacing.intercept(f, s, combat, motion, key,
+                                             busy=blocked or guarded or self.duel.cast)
+                if hit:
+                    key, label = hit
+            elif role == 13 and s["chapter"] == 2 and s.get("phase_byte") in (0, 5):
+                sweep = self._landing_sweep(f, s, combat, motion,
+                                            busy=blocked or self.duel.cast or self.chains.active)
+                if sweep:
+                    key, label = sweep
+            elif (role == 13 and (s["chapter"], s.get("phase_byte")) == (2, 2)
+                  and not (guarded or wave or committed or advice is not None or 1 in moves
+                           or self.exit_keys is not None or self.summons.active or self.tactics.items.active
+                           or self.cast or self.duel.cast or self.special.active or self.chains.active)):
+                charge = self._river_charge(f, s, combat, motion)
+                if charge:
+                    key, label = charge
+        if road and responsive and not self.counsel.uses and advice is None:
+            if not hasattr(self, "road"):
+                self.road = solo_road.Road()
+            busy = (committed or self.summons.active or self.route is not None or self.cast
+                    or self.duel.cast or self.special.active
+                    or self.chains.active and not (role == 5 and s.get("section_signal") == 2)
+                    or self.tactics.items.active or self.tactics.items.pending
+                    or 1 in moves and 1 not in self.tactics.jump.active)
+            cover = self.road.poll(f, s, combat, motion, key, busy=busy,
+                                   guarded=1 in self.guard_keys, retreat=self.retreat)
+            if cover is not None:
+                key, label = cover
+                if 1 in self.chains.active:
+                    self.chains.cancel(1, "落雷术反制骑兵夹击")
+                escape = self.guard.escape
+                if key == A | B:
+                    hero, hp = motion[36], combat[36]["hp"]
+                    escape.attempts[1] = Attempt(f, hp, role)
+                    escape.recent[1] = f, hero["world_x"], hero["world_y"]
+                elif self.guard_keys.get(1) == A | B:
+                    # The committed crowd command replaced this attempt.
+                    escape.forget(1)
         self.tactics.finish(f, (key,))
         if self.cast and label != self.cast[-1]:
             self.cast = None
