@@ -476,6 +476,20 @@ class SharedDefense(unittest.TestCase):
         self.s["sprites"] = [(80, 122, 48, 7, 4, 0, 0x4EC759)]
         self.assertEqual(self.poll(15), {1: pgm.LEFT | pgm.C})
 
+    def test_solo_rechecks_a_fresh_charge_after_the_lane_clears(self):
+        rider = (210, 62, 176, 100, 4, 1, 0x495745)
+        for gap in (2, 7):
+            for recheck in (True, False):
+                self.ai = reactions.Defense(recheck_rider=recheck)
+                self.s["sprites"] = [rider]
+                for f in range(8):
+                    self.assertEqual(self.poll(f), {1: pgm.RIGHT | pgm.C})
+                self.s["sprites"] = []
+                for f in range(8, 8 + gap):
+                    self.assertEqual(self.poll(f), {})
+                self.s["sprites"] = [rider]
+                self.assertEqual(self.poll(8 + gap), {1: pgm.RIGHT | pgm.C if recheck else 0})
+
     def test_same_side_arrow_interrupts_cart_recovery(self):
         self.s["sprites"] = [(180, 97, 192, 73, 8, 1, 0x780330)]
         for f in range(10):

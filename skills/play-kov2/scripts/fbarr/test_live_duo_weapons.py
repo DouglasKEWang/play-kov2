@@ -40,6 +40,55 @@ def at_stern():
 
 
 class WeaponTests(unittest.TestCase):
+    def test_keep_basic_supplies_if_a_spare_blocks_a_second_weapon(self):
+        s, c, m = game(phase=18)
+        p, r = s["players"][1], route.WeaponRoutes()
+        codes = ("0x022A", "0x0248", "0x021B", "0x021E", "0x021F", "0x023A", "0x0226", "0x0228")
+        p.update(inventory_slot_count=8, item_candidates=[
+            dict(id=code, slot=i, count=1) for i, code in enumerate(codes, 1)])
+        self.assertIsNone(r._space(10, s, p, m[36]))
+        self.assertIsNone(r.mail)
+
+    def test_one_drop_only_after_swap_and_matching_slot_then_leave_together(self):
+        s, c, m = game(phase=18)
+        p, r = s["players"][1], route.WeaponRoutes()
+        t = r.treasure
+        t.lids, t.used, t.picked, t.enter = [], 100, 71, 8
+        p.update(weapon_id_hint=route.SWORD, hud_item_id=route.FAN, inventory_slot_count=2,
+                 item_candidates=[dict(id=route.FAN, slot=1, count=1),
+                                  dict(id="0x021B", slot=2, count=1)])
+        def keys(f):
+            return r._boxes(f, s, c, m, p)[0]
+
+        self.assertNotEqual(keys(129)[0], B | C)
+        self.assertEqual(keys(130), (B | C, 0))
+        self.assertEqual(keys(131), (0, 0))
+        self.assertFalse(t.leave)
+        p.update(inventory_slot_count=1, item_candidates=[dict(id="0x021B", slot=1, count=1)])
+        self.assertEqual(keys(132), (0, 0))
+        self.assertFalse(t.leave)
+        self.assertEqual(keys(147), (0, 0))
+        self.assertTrue(t.leave)
+        self.assertEqual(keys(148), (LEFT | UP, LEFT | UP))
+
+    def test_no_fan_throw_on_incomplete_inventory_or_changed_selection(self):
+        for broken in ("size", "selection", "second_panel"):
+            with self.subTest(broken=broken):
+                s, c, m = game(phase=18)
+                p, r = s["players"][1], route.WeaponRoutes()
+                t = r.treasure
+                t.lids, t.used, t.picked, t.enter = [], 100, 71, 8
+                p.update(weapon_id_hint=route.SWORD, hud_item_id=route.FAN,
+                         item_candidates=[dict(id=route.FAN, slot=1, count=1)])
+                if broken == "size":
+                    p["inventory_slot_count"] = 2
+                elif broken == "selection":
+                    p["hud_item_id"] = "0x021B"
+                else:
+                    s["players"][2]["open_panel"] = "items"
+                self.assertNotIn(B | C, r._boxes(130, s, c, m, p)[0])
+                self.assertIsNone(getattr(r, "after_drop", None))
+
     def test_sword_stern_only_on_lower_edge_with_meters_and_red_spear(self):
         s, c, m = at_stern()
         self.assertEqual(route.WeaponRoutes().poll(3, s, c, m)[0], (UP, UP))
@@ -135,12 +184,94 @@ class WeaponTests(unittest.TestCase):
     def test_reload_right_after_the_turtle_has_eaten_the_only_herb(self):
         s, c, m = game(chapter=5, phase=2)
         s.update(camera={"x": 576, "y": 16}, sprites=[(317, 170, 48, 49, 7, 0, 0x56819A)])
-        s["players"][1].update(item_candidates=[], inventory_slot_count=0, weapon_id_hint=route.SWORD)
+        s["players"][1].update(item_candidates=[], inventory_slot_count=0, weapon_id_hint=route.FAN)
         nav = route.WeaponRoutes()
         self.assertEqual(nav.poll(7, s, c, m)[0], (DOWN, DOWN))
         s["sprites"] = []
         self.assertEqual(nav.poll(8, s, c, m)[0], (DOWN, DOWN))
         self.assertIsNone(nav.poll(240, s, c, m))
+
+    def test_follow_partner_out_of_turtle_room_after_verified_discard(self):
+        s, c, m = game(chapter=5, phase=8)
+        s.update(camera={"x": 64, "y": 31}, section_signal=4)
+        del s["players"][2]
+        p = s["players"][1]
+        p.update(weapon_id_hint=turtle.ICE)
+        m[36].update(world_x=439)
+        m[37].update(world_x=589)
+        nav = route.WeaponRoutes()
+        self.assertIsNone(nav.poll(5, s, c, m))
+        nav.turtle.room.owner, nav.turtle.room.discarded = (5, 1), 4
+        self.assertEqual(nav.poll(5, s, c, m)[0], (RIGHT, 0))
+        for change in (dict(phase_byte=2), dict(chapter=4), dict(transition=True),
+                       dict(enemies=[dict(slot=1)]), dict(pause_combat=True)):
+            self.assertIsNone(nav.poll(6, dict(s, **change), c, m))
+        self.assertIsNone(nav.poll(162, s, c, m))
+        self.assertIsNone(nav.poll(7, s, {**c, 38: dict(hp=15)}, m))
+        self.assertIsNone(nav.poll(7, s, {**c, 37: dict(c[37], hp=0)}, m))
+        self.assertIsNone(nav.poll(7, s, c, {**m, 37: dict(m[37], world_x=500)}))
+        for change in (dict(weapon_id_hint=route.FAN), dict(open_panel="items"), dict(lives_with_current=2)):
+            self.assertIsNone(nav.poll(7, dict(s, players={1: dict(p, **change)}), c, m))
+
+    def test_chifeng_takes_upper_door_even_without_herb(self):
+        s, c, m = game(chapter=5, phase=1)
+        s.update(section_signal=3, camera={"x": 1550, "y": 72},
+                 sprites=[(327, 102, 48, 49, 7, 2, 0x56819A)])
+        s["players"][1].update(weapon_id_hint=route.SWORD, inventory_slot_count=0, item_candidates=[])
+        m[36].update(world_x=1902)
+        m[37].update(world_x=1880)
+        nav = route.WeaponRoutes()
+        self.assertEqual(nav.poll(10, s, c, m)[0], (UP, RIGHT))
+        self.assertNotIn("喂龟", nav.poll(11, s, c, m)[1])
+
+    def test_chifeng_clears_snakes_then_keeps_herb_even_if_down_arrow_is_visible(self):
+        s, c, m = game(chapter=5, phase=2)
+        s.update(camera={"x": 576, "y": 16}, sprites=[(317, 170, 48, 49, 7, 0, 0x56819A)])
+        s["players"][1]["weapon_id_hint"] = route.SWORD
+        m[37].update(world_x=968)
+        c[31] = dict(role=72, hp=10)
+        nav = route.WeaponRoutes()
+        self.assertEqual(nav.poll(0, s, c, m)[0], (0, 0))
+        self.assertEqual(nav.poll(1, s, c, m)[0], (LEFT | A, LEFT | A))
+        c[31]["hp"] = 0
+        for f in (2, 52, 92):
+            self.assertEqual(nav.poll(f, s, c, m)[0], (RIGHT | UP, RIGHT | UP))
+        self.assertIsNone(nav.turtle.room.cast)
+        self.assertFalse(nav.turtle.room.follow)
+
+    def test_only_verified_sword_in_kongming_bag_replaces_ice_route(self):
+        s, c, m = game(chapter=5, phase=2)
+        s.update(camera={"x": 576, "y": 16}, sprites=[(317, 170, 48, 49, 7, 0, 0x56819A)])
+        p = s["players"][1]
+        p["item_candidates"].append(dict(id=route.SWORD, count=1, slot=2))
+        self.assertEqual(route.WeaponRoutes().poll(0, s, c, m)[0], (DOWN, DOWN))
+        p.update(inventory_slot_count=2)
+        nav = route.WeaponRoutes()
+        self.assertEqual(nav.poll(1, s, c, m)[0], (RIGHT | UP, RIGHT | UP))
+        p.update(weapon_id_hint=None, item_candidates=[])
+        self.assertEqual(nav.poll(2, s, c, m)[0], (RIGHT | UP, RIGHT | UP))
+        p.update(weapon_id_hint=route.FAN, inventory_slot_count=0)
+        self.assertEqual(nav.poll(3, s, c, m)[0], (DOWN, DOWN))
+
+    def test_legacy_turtle_save_with_sword_finishes_entry_and_exits_without_ice(self):
+        s, c, m = game(chapter=5, phase=8)
+        p = s["players"][1]
+        p.update(weapon_id_hint=route.SWORD, item_candidates=[], inventory_slot_count=0)
+        nav = route.WeaponRoutes()
+        nav.turtle.room.follow = True
+        s.update(camera={"x": 576, "y": 34})
+        m[36].update(world_x=844, world_y=243, mode=1)
+        m[37].update(world_x=755, world_y=230)
+        self.assertEqual(nav.poll(1, s, c, m)[0], (0, RIGHT | DOWN))
+        self.assertFalse(nav.turtle.room.returned)
+        s.update(camera={"x": 0, "y": 0})
+        m[36].update(mode=2)
+        p.update(open_panel="items")
+        self.assertEqual(nav.poll(2, s, c, m)[0], (C, 0))
+        p.update(open_panel=None)
+        self.assertEqual(nav.poll(3, s, c, m)[0], (RIGHT, RIGHT))
+        self.assertTrue(nav.turtle.room.returned)
+        self.assertIsNone(nav.turtle.room.used)
 
     def test_resume_after_changing_weapons_does_not_repeat_the_puzzle(self):
         s, c, m = game(phase=5)
@@ -198,6 +329,72 @@ class WeaponTests(unittest.TestCase):
         p = s["players"][1]
         p["item_candidates"][0]["id"] = "0x021B"
         self.assertIsNone(route.WeaponRoutes().poll(0, s, c, m))
+
+    def test_full_pack_uses_the_herb_slot_for_ice_then_releases_only_the_old_weapon(self):
+        for old in ("0x0248", route.FAN):
+            with self.subTest(hand=old):
+                s, c, m = game(chapter=5, phase=2)
+                nav, p = route.WeaponRoutes(), s["players"][1]
+                keep = [dict(slot=i, id=k, count=n) for i, (k, n) in enumerate(
+                    (("0x022C", 4), ("0x0230", 3), ("0x0228", 1),
+                     ("0x022D", 6), ("0x0223", 1), ("0x022B", 2)), 1)]
+                last = dict(slot=8, id="0x021E", count=1)
+                p.update(weapon_id_hint=old, inventory_slot_count=8, selected_slot=8,
+                         item_candidates=keep + [last], spent_seals=[dict(slot=7, id="0x023A", count=0)])
+                s["camera"] = dict(x=576, y=16)
+                m[37].update(world_x=962)
+                self.assertEqual(nav.poll(1, s, c, m)[0], (0, 0))
+                m[36].update(world_x=841, world_y=201)
+                self.assertEqual(nav.poll(22, s, c, m)[0], (B | C, 0))
+                p.update(item_candidates=keep, inventory_slot_count=7, hud_item_id=None)
+                s["sprites"] = [(317, 170, 48, 49, 7, 0, 0x56819A)]
+                self.assertEqual(nav.poll(23, s, c, m)[0], (DOWN, DOWN))
+
+                s.update(phase_byte=8, camera=dict(x=0, y=0),
+                         drops=[dict(item_id=turtle.ICE, center_x=257, lane_y=201)])
+                m[36].update(world_x=257)
+                m[37].update(world_x=271)
+                self.assertEqual(nav.poll(27, s, c, m)[0], (A, 0))
+                s["drops"] = []
+                last["id"] = turtle.ICE
+                p.update(item_candidates=keep + [last], inventory_slot_count=8, hud_item_id=turtle.ICE)
+                self.assertEqual(nav.poll(28, s, c, m)[0], (0, 0))
+                self.assertEqual(nav.poll(35, s, c, m)[0], (D, RIGHT))
+                p["weapon_id_hint"], last["id"] = turtle.ICE, old
+                self.assertEqual(nav.poll(71, s, c, m)[0], (0, RIGHT))
+                p["hud_item_id"] = old
+                self.assertEqual(nav.poll(72, s, c, m)[0], (B | C, RIGHT))
+                self.assertEqual(nav.poll(73, s, c, m)[0], (0, RIGHT))
+                p.update(item_candidates=keep, inventory_slot_count=7, hud_item_id=None)
+                self.assertEqual(nav.poll(74, s, c, m)[0], (RIGHT, RIGHT))
+                self.assertEqual(nav.turtle.room.discarded, 74)
+
+    def test_no_ice_pickup_with_another_spare_a_spent_last_slot_or_a_partial_pack(self):
+        s, c, m = game(chapter=5, phase=8)
+        p = s["players"][1]
+        s.update(camera=dict(x=0, y=0), drops=[dict(item_id=turtle.ICE, center_x=250, lane_y=198)])
+        m[36].update(world_x=250)
+        rows = [dict(slot=i, id=code, count=1) for i, code in enumerate(
+            ("0x022C", "0x0230", "0x0228", "0x022D", "0x0223", "0x022B", "0x021B"), 1)]
+        spare = dict(slot=6, id="0x0248", count=1)
+        spent = dict(slot=8, id="0x023A", count=0)
+        for size, visible, seals in ((8, rows, []), (8, rows, [spent]), (6, rows[:5] + [spare], [])):
+            with self.subTest(size=size, spent=bool(seals)):
+                p.update(item_candidates=visible, spent_seals=seals, inventory_slot_count=size)
+                self.assertEqual(route.WeaponRoutes().poll(9, s, c, m)[0], (RIGHT, RIGHT))
+
+    def test_cross_route_hand_is_not_a_valid_ice_exchange(self):
+        s, c, m = game(chapter=5, phase=8)
+        s.update(camera=dict(x=0, y=0), drops=[dict(item_id=turtle.ICE, center_x=250, lane_y=198)])
+        m[36].update(world_x=250)
+        p = s["players"][1]
+        p.update(weapon_id_hint="0x0261", inventory_slot_count=0, item_candidates=[])
+        nav = route.WeaponRoutes()
+        self.assertEqual(nav.poll(9, s, c, m)[0], (RIGHT, RIGHT))
+        p.update(inventory_slot_count=1, item_candidates=[dict(slot=1, id=turtle.ICE, count=1)],
+                 hud_item_id=turtle.ICE)
+        self.assertEqual(nav.poll(10, s, c, m)[0], (RIGHT, RIGHT))
+        self.assertIsNone(nav.turtle.room.used)
 
     def test_enter_right_door_only_after_blast(self):
         s, c, m = game(phase=5)

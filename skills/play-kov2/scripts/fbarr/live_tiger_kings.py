@@ -33,7 +33,8 @@ def _opening(s, c, m):
         return
     supplies = bag(two) or {}
     cache = bag(one) or {}
-    if cache.get(_TIGER) and supplies.get("0x0212"):
+    if (cache.get(_TIGER) and supplies.get("0x0212")
+            or s.get("section_signal") == 8 and cache.get("0x0212") and supplies.get(_TIGER)):
         return  # Keep the existing twin-artifact opening.
     if (cache.get(XIAHOU_SEAL, 0) < 2 or supplies.get(_TIGER) != 1 or supplies.get(_BOOK) != 1
             or any(c[k]["hp"] != 704 or m[k]["mode"] != 2 or m[k]["vertical_offset"] for k in rulers)

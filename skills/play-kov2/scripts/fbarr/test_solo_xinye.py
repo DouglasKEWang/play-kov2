@@ -223,7 +223,7 @@ class XinyeTest(unittest.TestCase):
             q = route.Xinye()
             s, c, m = sample(char, 1)
             s.update(prompt="river_route", pause_combat=True, xinye_fire=True)
-            self.assertEqual(q.decide(9, s, c, m)[0], B if char in (3, 12) else A)
+            self.assertEqual(q.decide(9, s, c, m)[0], B if char == 3 else A)
             s["choice_marks"] = dict(A=1)
             self.assertEqual(q.decide(10, s, c, m)[0], 0)
             s["choice_marks"] = None
@@ -234,7 +234,7 @@ class XinyeTest(unittest.TestCase):
         for hero in (3, 12):
             s, c, m = sample(hero, 3, 1008, 175)
             s.update(section_signal=3, camera=dict(x=723, y=27))
-            q = route.Xinye()
+            q = route.Xinye(weapon_goal=route.BOW)
             c[28] = dict(role=62, hp=5)
             m[28] = dict(world_x=544, mode=2)
             self.assertIsNone(q.decide(1, s, c, m))
@@ -255,7 +255,7 @@ class XinyeTest(unittest.TestCase):
                 with self.subTest(hero=hero, reason=reason):
                     s, c, m = sample(hero, 3, 1131, 212)
                     s.update(section_signal=3, camera=dict(x=723, y=27))
-                    q = route.Xinye()
+                    q = route.Xinye(weapon_goal=route.BOW)
                     c[31] = dict(role=69, form=69, hp=112)
                     m[31] = dict(world_x=1243, world_y=200, mode=2, vertical_offset=0)
                     for f in range(1, 31):
@@ -264,7 +264,7 @@ class XinyeTest(unittest.TestCase):
                         c[i] = dict(role=68, form=68, hp=130)
                         m[i] = dict(world_x=x, world_y=181, mode=0, vertical_offset=0)
                     if reason == "new":
-                        q = route.Xinye()
+                        q = route.Xinye(weapon_goal=route.BOW)
                     elif reason == "moving":
                         m[31]["world_x"] -= 1
                     elif reason == "hurt":
@@ -294,7 +294,7 @@ class XinyeTest(unittest.TestCase):
         for hero in (3, 12):
             s, c, m = sample(hero, 3, 890, 244)
             s.update(section_signal=3, camera=dict(x=612, y=27))
-            q = route.Xinye()
+            q = route.Xinye(weapon_goal=route.BOW)
             c[28] = dict(role=62, hp=19)
             m[28] = dict(world_x=417, mode=8, vertical_offset=0)
             self.assertEqual(q.decide(10, s, c, m)[0], RIGHT | UP)
@@ -311,7 +311,7 @@ class XinyeTest(unittest.TestCase):
     def test_returning_bandit_requires_consecutive_live_observations_near_the_bank(self):
         s, c, m = sample(12, 3, 890, 244)
         s.update(section_signal=3, camera=dict(x=612, y=27))
-        q = route.Xinye()
+        q = route.Xinye(weapon_goal=route.BOW)
         c[28] = dict(role=62, hp=19)
         m[28] = dict(world_x=417, mode=8, vertical_offset=0)
         q.decide(10, s, c, m)
@@ -344,7 +344,7 @@ class XinyeTest(unittest.TestCase):
         for hero, skill in ((3, "追风劈月"), (12, "追魂劈")):
             x, y = (365, 204) if hero == 3 else (285, 208)
             s, c, m = sample(hero, 7, x, y)
-            q = route.Xinye()
+            q = route.Xinye(weapon_goal=route.BOW)
             s["chests"] = [dict(world_x=443, world_y=234, style="wood")]
             self.assertIsNone(q.decide(1, s, c, m))
             q.room_at = -200
@@ -365,7 +365,7 @@ class XinyeTest(unittest.TestCase):
         for interrupt in ("lid", "hurt", "air"):
             s, c, m = sample(12, 7, 285, 208)
             s["chests"] = [dict(source="baihe_bow", world_x=439, world_y=204, style="iron")]
-            q = route.Xinye()
+            q = route.Xinye(weapon_goal=route.BOW)
             q.decide(0, s, c, m)
             q.room_at = -200
             self.assertEqual([q.decide(f, s, c, m)[0] for f in (1, 2, 3)], [0, 0, A])
@@ -385,7 +385,7 @@ class XinyeTest(unittest.TestCase):
         s["chests"] = [dict(source="baihe_bow", world_x=439, world_y=204, style="iron")]
         c[28] = dict(role=62, hp=82)
         m[28] = dict(mode=1, world_x=310, world_y=187, vertical_offset=-145)
-        q = route.Xinye()
+        q = route.Xinye(weapon_goal=route.BOW)
         q.decide(2, s, c, m)
         q.room_at = -200
         self.assertIsNone(q.decide(3, s, c, m))
@@ -1329,7 +1329,7 @@ class SoloWeaponTest(unittest.TestCase):
     def test_bound_and_clear_before_discarding_anything(self):
         for char, basic, swap, old, new in self.observed:
             s, c, m = self.available(char, old, new)
-            q = route.Xinye()
+            q = route.Xinye(weapon_goal=new)
             pressed = []
             for f in range(49):
                 if f == 11:

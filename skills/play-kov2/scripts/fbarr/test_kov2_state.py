@@ -159,6 +159,38 @@ class Snapshot(unittest.TestCase):
         self.word(0xF5CC, 498)
         self.word(0xF5D2, 16)
 
+    def test_crane_approach_meal_follows_its_own_lane_for_any_party(self):
+        self.player(3)
+        self.data[0x145E0:0x145E3] = bytes((2, 2, 1))
+        self.data[0x13AD0:0x13AD2] = bytes((2, 6))
+        cur, lane = self.cur, self.lane
+        for section, slot in ((3, 0x175EC), (4, 0x1761E), (5, 0x175D8), (7, 0x175EC)):
+            self.word(0x13DC8, section)
+            for pal, tag, h in ((6, 0x5872EC, 17), (6, 0x587323, 32), (6, 0x587387, 28),
+                                (6, 0x5873DF, 29), (31, 0x58743A, 30), (6, 0x58743A, 30)):
+                self.cur, self.lane = cur, lane
+                self.draw(slot, 189, 190, 48, h, pal, tag, 229)
+                drop, = read_ram(self.data)["drops"]
+                self.assertEqual((drop["source"], drop["kind"], drop["observed_heal_pixels"],
+                                  drop["center_x"], drop["lane_y"], drop["item_id"]),
+                                 ("crane_approach", "food", 34, 213, 213, None))
+
+    def test_crane_approach_meal_rejects_lookalikes_and_other_rooms(self):
+        self.player()
+        self.data[0x13AD0:0x13AD2] = bytes((2, 6))
+        self.word(0x13DC8, 5)
+        cur, lane = self.cur, self.lane
+        self.draw(0x175EC, 200, 178, 48, 17, 6, 0x5872EC, 226)
+        for off, bad in ((0x13AD0, 4), (0x13AD1, 5), (0x13DC9, 6), (0x13DC9, 2), (0x13DC9, 8)):
+            old, self.data[off] = self.data[off], bad
+            self.assertEqual(read_ram(self.data)["drops"], [])
+            self.data[off] = old
+        for w, h, pal, tag in ((32, 17, 6, 0x5872EC), (48, 18, 6, 0x5872EC),
+                              (48, 17, 4, 0x5872EC), (48, 17, 6, 0x5872ED)):
+            self.cur, self.lane = cur, lane
+            self.draw(0x175EC, 200, 178, w, h, pal, tag, 226)
+            self.assertEqual(read_ram(self.data)["drops"], [])
+
     def test_tomb_meal_stays_visible_during_each_draw_phase_for_the_pair(self):
         self.player()
         self.player(2)

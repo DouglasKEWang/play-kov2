@@ -4,6 +4,7 @@ if __package__:
     from .live_armory import held, walk
     from .live_longban import GO_LEFT, elder_position
     from .live_moves import STYLES, motion_key
+    from .live_weapon_policy import may_seek
     from .solo_well import objectives
     from .pgm import A, B, DOWN, LEFT, RIGHT, UP
 else:
@@ -15,6 +16,7 @@ else:
     from live_armory import held, walk
     from live_longban import GO_LEFT, elder_position
     from live_moves import STYLES, motion_key
+    from live_weapon_policy import may_seek
     from solo_well import objectives
     from pgm import A, B, DOWN, LEFT, RIGHT, UP
 
@@ -39,7 +41,7 @@ def _choice(p, hp, mode="N"):
     if solo_spear.enabled(p["character_id"], mode):
         return A, "长坂坡救主，留气在桥头取丈八蛇矛"
     if hero == 4:
-        return A, "长坂坡救主，留意弓兵队长的青釭剑"
+        return A, "长坂坡救主，保留长剑的百鸟朝凤和兽咬"
     if hero == 5:
         return A, "长坂坡救主，先看井口是否安全"
     if hero == 7 and p.get("weapon_id_hint") == "0x0253" and items.WATER in objectives(p):
@@ -116,7 +118,10 @@ def _jiangxia(f, s, body):
 
 
 class Changban:
-    def __init__(self):
+    weapon_goal = None
+
+    def __init__(self, *, weapon_goal=None):
+        self.weapon_goal = weapon_goal
         self.previous = self.hero = self.vote = self.elder = None
         self.door = self.inside = self.received = self.leave = self.equip = None
         self.rescue = self.saved = self.returning = None
@@ -155,7 +160,7 @@ class Changban:
             # Room transitions can briefly hide 1P. Keep the visit, never a
             # pending button or menu action, over this short observation gap.
             entered = self.hero == hero and self.previous is not None and 0 < f-self.previous < 180 and self.entered
-            self.__init__()
+            self.__init__(weapon_goal=self.weapon_goal)
             self.entered = entered
         self.previous, self.hero = f, hero
         role = reactions.PLAYER_ROLES[hero]
@@ -164,7 +169,7 @@ class Changban:
             if (s.get("prompt") == "dialogue" or (s.get("well") or {}).get("adou")
                     or (type(body.get("world_x")) is int and body["world_x"] >= 1962)):
                 self.well_contact = True
-        if hero in (4, 13) and phase == 1:
+        if hero in (4, 13) and phase == 1 and self.weapon_goal == solo_sword.NEW:
             if getattr(self, "sword", None) is None:
                 self.sword = solo_sword.Sword()
             action = self.sword.decide(f, s, combat, motion, mode, guarded)
@@ -239,8 +244,7 @@ class Changban:
             # The camera follows the return step and can drop below 1024
             # before the hero reaches the door. Finish by world position.
             if (type(cx) is int and (1024 <= cx <= 1180 or self.door is not None) and "item_candidates" in p
-                    and items.capacity(p, SPEAR) and not held(p, SPEAR)
-                    and p.get("weapon_id_hint") != SPEAR
+                    and may_seek(p) and p.get("weapon_id_hint") in (None, PLAIN)
                     and (p["lives_with_current"] > 1 or actor["hp"] >= 15
                          or protect_spear and mode == "N" and hero == 11 and _meter_cover(s, p, actor["hp"]))):
                 if self.door is None:
@@ -409,7 +413,7 @@ class Changban:
             return LEFT, "红缨梨花枪已在包内，暂不切换"
         if self.received is not None or p.get("weapon_id_hint") == SPEAR:
             return None if enemies else (LEFT, "已取红缨梨花枪，向左出房")
-        if "item_candidates" not in p or not items.capacity(p, SPEAR):
+        if not may_seek(p):
             return None if enemies else (LEFT, "背包未确认有空位，向左出房")
         loot = next((d for d in s.get("drops", ()) if d.get("item_id") == SPEAR
                      and d.get("center_x") is not None and d.get("lane_y") is not None), None)

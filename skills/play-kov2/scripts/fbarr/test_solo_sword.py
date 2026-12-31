@@ -404,7 +404,10 @@ class SwordTest(unittest.TestCase):
         for hero in (4, 13):
             s, c, m, _ = scene(hero)
             c[28]["hp"] = 109
-            ai = solo_changban.Changban()
+            default = solo_changban.Changban()
+            default.decide(2, s, c, m, mode="R")
+            self.assertIsNone(getattr(default, "sword", None))
+            ai = solo_changban.Changban(weapon_goal=solo_sword.NEW)
             action = ai.decide(2, s, c, m, mode="R")
             self.assertEqual(action, (LEFT, "面向弓兵队长"))
             self.assertFalse(ai.sword.done)
@@ -452,7 +455,7 @@ class SwordTest(unittest.TestCase):
 
     def test_align_mirror_slide_and_yield_to_the_normal_chain(self):
         s, c, m, p = scene()
-        ai = solo_changban.Changban()
+        ai = solo_changban.Changban(weapon_goal=solo_sword.NEW)
         m[36]["world_y"] = 193
         self.assertEqual(ai.decide(0, s, c, m)[0], UP)
         m[36]["world_y"] = 187
@@ -472,7 +475,7 @@ class SwordTest(unittest.TestCase):
     def test_receipt_requires_slot_and_hand_and_never_discards_the_long_sword(self):
         for hero in (4, 13):
             s, c, m, p = scene(hero)
-            ai = solo_changban.Changban()
+            ai = solo_changban.Changban(weapon_goal=solo_sword.NEW)
             s.update(section_signal=3, drops=[dict(item_id="0x024A", kind="weapon",
                                                   center_x=405, lane_y=170)])
             self.assertIsNone(ai.decide(0, s, c, m))

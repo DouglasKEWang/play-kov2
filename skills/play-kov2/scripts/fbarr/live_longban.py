@@ -519,7 +519,7 @@ class Changban:
             if self.entry is None:
                 # The HUD of the first entrant may have disappeared already.
                 # Do not assume that the two players have changed rooms.
-                if 2 in players and not items.capacity(players[2], SPEAR):
+                if 2 in players and not items.weapon_room(players[2], SPEAR, first=True):
                     return
                 self.entry, self.doorway_leader = f, i
             dx = 1180 - other["world_x"]
@@ -565,7 +565,7 @@ class Changban:
         near_hut = (cam["x"] >= 950 and self.thanked is None and mounted
                     and all(1000 <= m["world_x"] <= 1350 for m in (one, two)))
         if self.entry is None and (near_hut or cam["x"] >= 1024) and len(pair) == 2:
-            if not items.capacity(pair[2], SPEAR):
+            if not items.weapon_room(pair[2], SPEAR, first=True):
                 self.issue = "血赵云没有可确认的空格，保留原有物品"
                 return
             self.issue = None
@@ -770,7 +770,7 @@ class Changban:
                      and d.get("center_x") is not None and d.get("lane_y") is not None), None)
         if loot:
             self.ground = self.ground or f
-            if not items.capacity(p[2], SPEAR):
+            if not items.weapon_room(p[2], SPEAR, first=True):
                 return self._abort(f, "背包无法确认空格，不丢弃其他物件")
             key = items.pickup(p[2], loot, age//4) if ready(p[2]) else 0
             return "已见红缨梨花枪，血赵云对准拾取", 0, key

@@ -1,15 +1,21 @@
 """China 204. Keep both weapons and save gauge on the approach to Zuo Ci."""
 if __package__:
+    from .live_chifeng_tomb import CraneSupplies, SwordCorridor, sword_pair
     from .live_moves import motion_key
+    from .live_reserve_corridor import CraneWard, ReserveCorridor, reserve_pair
+    from .live_spear_corridor import SpearCorridor, armoured_spear
     from .live_throw import bag, item_ready, positioned
     from .live_huarong import _Seal
-    from .live_tomb_pair import _pair
+    from .live_tomb_pair import _pair, sword_reserve
     from .pgm import A, B, C, D, LEFT, RIGHT, UP, DOWN
 else:
+    from live_chifeng_tomb import CraneSupplies, SwordCorridor, sword_pair
     from live_moves import motion_key
+    from live_reserve_corridor import CraneWard, ReserveCorridor, reserve_pair
+    from live_spear_corridor import SpearCorridor, armoured_spear
     from live_throw import bag, item_ready, positioned
     from live_huarong import _Seal
-    from live_tomb_pair import _pair
+    from live_tomb_pair import _pair, sword_reserve
     from pgm import A, B, C, D, LEFT, RIGHT, UP, DOWN
 
 
@@ -207,12 +213,17 @@ class TombEntry:
         section = s["section_signal"]
         if section in (3, 4, 5) and cx == 0 and last != f - 1:
             self.entrance = section
-        late = (weapon_id == "0x024D" and getattr(self, "entrance", None) == 4
+            self.spear_corridor = SpearCorridor() if section == 4 and armoured_spear(s["players"]) else None
+            self.reserve_path = ReserveCorridor() if section == 4 and reserve_pair(s["players"]) else None
+        spear_path = getattr(self, "spear_corridor", None) if weapon_id == "0x0262" else None
+        reserve = getattr(self, "reserve_path", None) if weapon_id == "0x0262" else None
+        late = ((weapon_id == "0x024D" or reserve or spear_path and spear_path.from_bridge)
+                and getattr(self, "entrance", None) == 4
                 and section in (4, 5))
         if late:
             section -= 1
-        fan = weapon_id in ("0x024C", "0x024D") and section in (3, 4)
-        if ((not fan and weapon_id != "0x024D") or s["players"][2].get("weapon_id_hint") != "0x0243"
+        river = weapon_id in ("0x024C", "0x024D", "0x0262") and section in (3, 4)
+        if ((not river and weapon_id != "0x024D") or s["players"][2].get("weapon_id_hint") != "0x0243"
                 or any(p.get("open_panel") for p in s["players"].values())):
             return
 
@@ -221,14 +232,15 @@ class TombEntry:
         foes = {}
         # A soldier allocated on the bridge can survive a room transition
         # in the actor list. Track only units first seen off the far edge.
-        old = getattr(self, "bridge", {}) if last == f-1 and fan else {}
+        old = getattr(self, "bridge", {}) if last == f-1 and river else {}
         self.bridge = {}
         for slot in range(28, 36):
             info, body = combat.get(slot, {}), motion.get(slot, {})
             if not info.get("hp"):
                 continue
             role = info.get("role")
-            if (fan and role in (48, 56, 59) and info.get("form") == role and positioned(body)
+            if (river and (role in (48, 56, 59) or role == 58 and spear_path)
+                    and info.get("form") == role and positioned(body)
                     and body["mode"] in (2, 8)
                     and not any(e.get("slot") == slot - 27 for e in (
                         *(s.get("enemies") or ()), *(s.get("edge_attacks") or ())))):
@@ -237,8 +249,10 @@ class TombEntry:
                 far = body["world_x"] - cx > 448
                 # For the ice fan, require the handover from the bank or
                 # an existing track. An unknown mid-room slot may be live.
-                bank = weapon_id == "0x024C" or section == 3 or cx == 0
+                bank = weapon_id in ("0x024C", "0x0262") or section == 3 or cx == 0
                 if (far and (bank or key in old)) or (key in old and f-old[key] >= 30):
+                    if role == 58 and cx == 0 and far:
+                        spear_path.from_bridge = True
                     self.bridge[key] = old.get(key, f)
                     continue
             if (cave and role == 66 and info.get("form") == role and positioned(body)
@@ -260,12 +274,43 @@ class TombEntry:
                 if w == 80 and 0x79E700 <= sprite < 0x79EE00:
                     weights.append((x + cx + 40, y + cy + h))
         if last != f - 1:
-            fire = fan and weapon_id == "0x024C"
+            fire = river and weapon_id in ("0x024C", "0x0262")
             self.seats = (_Seat(1, cave, fire), _Seat(2, cave, fire))
+            self.spear_guard = None
+            for seat in self.seats:
+                seat.sword_team = weapon_id == "0x0262"
+                seat.spear_path = spear_path
         self.last = f
         pair = [seat.act(f, section, cx, motion[35 + seat.i], foes, pins, weights)
                 for seat in self.seats]
-        if fan and weapon_id == "0x024D":
+        if river and weapon_id == "0x0262":
+            if reserve:
+                answer = reserve.poll(f, s["players"], cx, motion[36], motion[37], foes, pins, pair[1][0])
+                if answer:
+                    return answer
+            if spear_path:
+                answer = spear_path.snake(f, cx, motion[36], motion[37], foes)
+                if answer:
+                    return answer
+            if last != f - 1 or not hasattr(self, "sword_corridor"):
+                self.sword_corridor = SwordCorridor()
+            front = self.sword_corridor.front(f, s["players"], cx, motion[36], motion[37], foes)
+            if front is not None:
+                pair[0] = front
+            # The two falling snakes cross at different heights. Releasing
+            # the second guard when only the first one passes causes poison.
+            spear = motion[37]
+            guard = getattr(self, "spear_guard", None)
+            snakes = len(foes) == 2 and all(data[0] == 72 for data in foes.values())
+            if (guard is None and snakes and 0 <= cx < 160 and 320 <= spear["world_x"] <= 380
+                    and spear["mode"] == 2 and not spear["vertical_offset"]
+                    and any(0 < x - spear["world_x"] <= 120 and abs(y - spear["world_y"]) <= 40
+                            and -40 <= z < 0 for _, x, y, _, z in foes.values())):
+                guard = self.spear_guard = f
+            if (guard is not None and 0 <= f - guard < 66 and foes
+                    and all(data[0] == 72 for data in foes.values()) and spear["mode"] not in (8, 9, 10, 11, 12)):
+                return pair[0][1] + " / 血赵云持续格挡两条落蛇", pair[0][0], RIGHT | C
+        if river and weapon_id == "0x024D":
             if last != f - 1 or not hasattr(self, "corridor"):
                 self.corridor = _IceCorridor()
             if late and section == 3:
@@ -306,6 +351,140 @@ class CraneCover:
     # After the swordsman falls, a second window can open later. Do not
     # infer a hit from the manual being selected or a portrait disappearing.
     last_safe = since = target = throw = None
+
+    def _sword_tiger(self, f, s, c, m, keys, busy):
+        """Keep both close to the crane and save water for the next room."""
+        two = (s.get("players") or {}).get(2)
+        pick = getattr(self, "tiger", None)
+        if self.done or busy or s.get("phase_byte") != 2 or s.get("chapter") != 6 or s.get("second_boss"):
+            self.done = pick is not None
+            return
+        if pick is None:
+            one = (s.get("players") or {}).get(1) or {}
+            keep = (one.get("gauge_full") == 1 and (bag(one) or {}).get("0x0228") == 1
+                    and (bag(two or {}) or {}).get("0x021B") == 1)
+            limit = 500 if keep else 285
+            if (not _pair(s, c, m) or s.get("pause_combat") or keys[1] & D
+                    or s["players"][1].get("weapon_id_hint") != "0x0262"
+                    or two.get("weapon_id_hint") != "0x0243" or (bag(two) or {}).get("0x0213") != 1
+                    or one.get("gauge_full") != int(keep) or two.get("gauge_full") != 0
+                    or any(not p.get("panel_closed") or p.get("open_panel") for p in (one, two))):
+                return
+            spear = m[37]
+            target = [k for k in range(28, 36) if c.get(k, {}).get("role") == 44
+                      and c[k].get("form") == 44 and 1 < (c[k].get("hp") or 0) <= limit
+                      and positioned(m.get(k, {})) and m[k]["mode"] == 3
+                      and m[k]["vertical_offset"] < -45
+                      and abs(m[k]["world_x"]-spear["world_x"]) < 85
+                      and abs(m[k]["world_y"]-spear["world_y"]) <= 25]
+            if (len(target) != 1 or spear["mode"] != 2 or spear["vertical_offset"]
+                    or c[37]["hp"] > 24 or any(c.get(k, {}).get("role") == 65 and c[k].get("hp")
+                                              for k in range(28, 36))):
+                return
+            self.tiger_slot, self.save_bar = target[0], keep
+            self.tiger = pick = _Seal(f, "0x0213", 1, once=True)
+        elif f != self.last + 1:
+            self.done = True
+            return
+        self.last = f
+        foe = c.get(self.tiger_slot, {})
+        if (not two or not positioned(m.get(37, {})) or c.get(37, {}).get("role") != 13
+                or c[37].get("form") != 13 or not c[37].get("hp")):
+            if f < pick.retry:
+                return "等待血赵云的道具盘恢复", (keys[0], 0)
+            self.done = True
+            return
+        if (pick.sent is None and (foe.get("role") != 44 or foe.get("form") != 44
+                or not 1 < (foe.get("hp") or 0) <= (500 if self.save_bar else 285)
+                or m[37]["mode"] != 2 or m[37]["vertical_offset"])):
+            self.done = True
+            return "取消白虎神器", (keys[0], C if two.get("open_panel") == "items" else 0)
+        key = pick.poll(f, s, 2, two, m[37])
+        self.done = pick.done
+        return "血赵云用白虎神器迎击近身的左慈", (keys[0], key)
+
+    def _sword_manual(self, f, s, c, m, keys, busy):
+        """Save the last bar for the two rulers without spending the spear's water."""
+        if (busy or s.get("chapter") != 6 or s.get("phase_byte") != 2 or s.get("second_boss")
+                or self.tiger.sent is None or s.get("transition") or s.get("prompt")):
+            return
+        one = (s.get("players") or {}).get(1) or {}
+        hero, foe = m.get(36, {}), c.get(self.tiger_slot, {})
+        flying = m.get(self.tiger_slot, {})
+        if not positioned(hero) or c.get(36, {}).get("role") != 5 or not c[36].get("hp"):
+            return
+        pick = getattr(self, "manual", None)
+        target = (foe.get("role") == foe.get("form") == 44 and 1 < (foe.get("hp") or 0) <= 100)
+        if pick is None:
+            reserve = bag((s.get("players") or {}).get(2) or {})
+            if (not target or not _pair(s, c, m) or s.get("pause_combat") or hero["mode"] != 2
+                    or hero["vertical_offset"] or keys[0] & D or not positioned(flying)
+                    or abs(flying["world_x"] - hero["world_x"]) > 350
+                    or not one.get("panel_closed") or one.get("gauge_full") != 1
+                    or one.get("weapon_id_hint") != "0x0262" or (bag(one) or {}).get("0x0228") != 1
+                    or not reserve or reserve.get("0x0213") or reserve.get("0x021B") != 1):
+                return
+            self.manual = pick = _Seal(f, "0x0228", 1, once=True)
+        elif pick.done or f != self.last + 1:
+            pick.done = True
+            return
+        self.last = f
+        if not target and pick.sent is None:
+            pick.done = True
+            return "左慈已退，收起道具盘", (C if one.get("open_panel") == "items" else 0, keys[1])
+        return "留一格气给双王，普通孔明用道家密本", (pick.poll(f, s, 1, one, hero), keys[1])
+
+    def _spear_cover(self, f, s, c, m, keys, busy):
+        """Spend one naval order on a swordsman entering alongside the crane."""
+        players = s.get("players") or {}
+        two, spear = players.get(2), m.get(37, {})
+        pick = getattr(self, "troops", None)
+        if (busy or s.get("chapter") != 6 or s.get("chapter_signal") != 6
+                or s.get("phase_byte") != 2 or s.get("section_signal") not in (4, 5)
+                or any(s.get(k) for k in ("prompt", "position_suspended", "transition", "second_boss"))
+                or any(c.get(k, {}).get("hp") for k in (38, 39)) or keys[1] & D
+                or not positioned(spear) or c.get(37, {}).get("role") != 13
+                or c[37].get("form") != 13 or not c[37].get("hp") or not c.get(36, {}).get("hp")):
+            self.done = pick is not None
+            return
+        if pick is None:
+            if (not _pair(s, c, m) or s.get("pause_combat") or any(
+                    p.get("open_panel") or not p.get("panel_closed") for p in players.values())
+                    or players[1].get("weapon_id_hint") != "0x0262" or two.get("weapon_id_hint") != "0x0243"
+                    or not all(m[i]["mode"] == 2 and not m[i]["vertical_offset"]
+                               and m[i]["world_y"] >= 225 for i in (36, 37))
+                    or abs(spear["world_x"] - m[36]["world_x"]) > 80):
+                return
+            pair = {c[k]["role"]: k for k in range(28, 36)
+                    if c.get(k, {}).get("hp") and c[k].get("role") == c[k].get("form")
+                    and c[k].get("role") in (44, 65) and positioned(m.get(k, {}))
+                    and m[k]["mode"] == 1 and 0 < m[k]["world_x"] - spear["world_x"] <= 140
+                    and m[k]["world_y"] < spear["world_y"]}
+            count = (bag(two) or {}).get("0x0223")
+            if set(pair) != {44, 65} or m[pair[44]]["vertical_offset"] > -55 or not count:
+                return
+            self.targets = pair
+            self.troops = pick = _Seal(f, "0x0223", count, once=True)
+        elif self.last != f-1:
+            self.done = True
+            return
+        self.last = f
+        if not two:
+            if pick.sent is not None or f < pick.retry:
+                return "道具盘切换，等待血赵云的状态栏恢复", (keys[0], 0)
+            self.done = True
+            return
+        if pick.sent is None and (two.get("open_panel") not in (None, "items")
+                or spear["mode"] != 2 or spear["vertical_offset"]
+                or any(not c.get(k, {}).get("hp") or c[k].get("role") != r or c[k].get("form") != r
+                       for r, k in self.targets.items())):
+            self.done = True
+            if two.get("open_panel") == "items":
+                return "刀兵退开，收起血赵云的道具盘", (keys[0], C)
+            return
+        key = pick.poll(f, s, 2, two, spear)
+        self.done = pick.done
+        return "左慈与刀兵同时进场，血赵云核对水兵策", (keys[0], key)
 
     def cover(self, f, s, c, m, keys, *, busy):
         if (busy or s.get("section_signal") != 5 or not _pair(s, c, m)
@@ -425,10 +604,31 @@ class CraneCover:
         self.done = False
 
     def poll(self, f, s, c, m, keys, *, busy=False):
+        if getattr(self, "ward", None) is not None or reserve_pair(s.get("players") or {}):
+            if not hasattr(self, "ward"):
+                self.ward = CraneWard()
+            order = self.ward.poll(f, s, c, m, keys, busy=busy, valid=_pair(s, c, m))
+            if order is not None:
+                return order
+        if (getattr(self, "supplies", None) is not None or sword_pair(s.get("players") or {})):
+            if not hasattr(self, "supplies"):
+                self.supplies = CraneSupplies()
+            order = self.supplies.poll(f, s, c, m, keys, busy)
+            if order is not None:
+                return order
         if self.done:
+            if getattr(self, "save_bar", False):
+                return self._sword_manual(f, s, c, m, keys, busy)
             if self.wheel and self.wheel.sent is not None:
                 return self.cover(f, s, c, m, keys, busy=busy)
             return
+        if (getattr(self, "reserve", False) or (s.get("phase_byte") == 2 and sword_reserve(s, c)
+                and any(c.get(k, {}).get("role") == 44 and c[k].get("hp") for k in range(28, 36)))):
+            self.reserve = True
+            return self._sword_tiger(f, s, c, m, keys, busy)
+        if (getattr(self, "troops", None) is not None
+                or ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x0262"):
+            return self._spear_cover(f, s, c, m, keys, busy)
         # A flashing spear portrait can vanish for one sample while C
         # is still being released. Do not turn a blank HUD into a new input.
         if (self.wheel and not busy and self.last == f - 1 and f < self.wheel.retry
@@ -662,6 +862,16 @@ class _Seat:
 
     def cross(self, f, section, cx, x, y, pins):
         low = self.cave and section == 5
+        if self.i == 1 and getattr(self, "spear_path", None):
+            dash = self.spear_path.pins(f, cx, x, y, pins)
+            if dash:
+                return dash
+        if (getattr(self, "sword_team", False) and y >= 232
+                and any(15 <= u - x <= 88 and abs(v - y) <= 12 for u, v, _ in pins)):
+            # Both runners carry forward momentum. At the last marker it
+            # is already too late to stop by releasing the direction.
+            self.jump = f
+            return RIGHT | B, "从下路提前越过地刺"
         spike = max((tip for tx, ty, tip in pins if 26 <= tx - x <= 55 and abs(ty - y) <= 12), default=None)
         if spike is not None:
             # The last pin can enter the right edge already extended. A

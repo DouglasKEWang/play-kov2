@@ -4,16 +4,17 @@ Advance only on a visible deck ring, lit lamps, actors, intact chest lids
 and verified inventory. Return None to leave ordinary combat in control.
 """
 if __package__:
-    from . import live_items as items, reactions
+    from . import live_items as items, live_weapon_policy as weapons, reactions
     from .live_moves import motion_key
-    from .live_throw import positioned
+    from .live_throw import bag, positioned
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
     from .solo_nanjun import Select, count, walk
 else:
     import live_items as items
+    import live_weapon_policy as weapons
     import reactions
     from live_moves import motion_key
-    from live_throw import positioned
+    from live_throw import bag, positioned
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
     from solo_nanjun import Select, count, walk
 
@@ -291,6 +292,7 @@ class Treasure:
         self.waves = 0
         self.clear = self.leave = False
         self.panel = Select()
+        self.replaced = FAN
 
     def _spell(self, f, command):
         self.cast = f, command
@@ -398,19 +400,25 @@ class Treasure:
         return A, "开第%d个木箱" % (6-len(self.lids))
 
     def _equip(self, f, s, p, x, y, free):
+        old = getattr(self, "replaced", FAN)
+        name = "五火神焰扇" if old == FAN else "长剑"
         if self.drop is not None:
-            if f-self.drop < 2 and p.get("weapon_id_hint") == SWORD and items.item_ready(s, 1, FAN, 1):
-                return B | C, "丢弃五火神焰扇，只留赤峰剑"
+            if f-self.drop < 2 and p.get("weapon_id_hint") == SWORD and items.item_ready(s, 1, old, 1):
+                return B | C, "丢弃" + name + "，只留赤峰剑"
             if f-self.drop >= 42:
                 self.leave = True
             return 0, "复核赤峰剑仍在手，松开道具键"
         if self.used is not None:
             age = f-self.used
-            if age >= 45 and free:
-                if (p.get("weapon_id_hint") == SWORD and not count(p, SWORD)
-                        and count(p, FAN) == 1 and items.item_ready(s, 1, FAN, 1)):
+            # The duo separately confirms the freed inventory slot before
+            # moving. Give that check the end of the swap recovery window.
+            if age >= (30 if 2 in s.get("players", {}) else 45) and free:
+                stock = bag(p)
+                if (p.get("weapon_id_hint") == SWORD and stock and SWORD not in stock
+                        and stock.get(old) == 1 and items.item_ready(s, 1, old, 1)
+                        and weapons.discardable(p.get("character_id"), SWORD, old)):
                     self.drop = f
-                    return B | C, "确认赤峰剑在手，丢弃五火神焰扇"
+                    return B | C, "确认赤峰剑在手，丢弃" + name
                 self.leave = True
             if age > 78:
                 self.leave = True
@@ -422,12 +430,20 @@ class Treasure:
                 self.leave = True
                 return C if p.get("open_panel") else 0, "没有确认赤峰剑所在格，收手"
             if free and f-self.picked > 3:
-                action = self.panel.choose(f, s, p, SWORD)
+                # Once the wheel has closed with the sword actually selected,
+                # both heroes can resume sooner than a full cursor blink.
+                if (2 in s.get("players", {}) and f >= self.panel.wait - 2
+                        and items.item_ready(s, 1, SWORD, 1)):
+                    action = True
+                else:
+                    action = self.panel.choose(f, s, p, SWORD)
                 if action is True:
-                    if not items.item_ready(s, 1, SWORD, 1) or p.get("weapon_id_hint") != FAN:
+                    hand, stock = p.get("weapon_id_hint"), bag(p)
+                    if (not items.item_ready(s, 1, SWORD, 1) or hand not in (FAN, "0x0248")
+                            or weapons.best(p.get("character_id"), hand, stock) != SWORD):
                         self.leave = True
                         return 0, "切换条件不足，保留两把"
-                    self.used = f
+                    self.used, self.replaced = f, hand
                     return D, "换上赤峰剑"
                 return action or 0, "核对赤峰剑所在格"
             return 0, "赤峰剑已入包，等站稳"
@@ -435,6 +451,10 @@ class Treasure:
                       and d.get("kind") == "weapon" and type(d.get("center_x")) is int
                       and type(d.get("lane_y")) is int), None)
         if sword:
+            if not items.weapon_room(p, SWORD, first=True):
+                if any(weapons.is_weapon(k) for k in (bag(p) or {})):
+                    self.leave = True
+                return 0, "核对空格，不占第二个武器格"
             if self.found is None:
                 self.found = f
             key = items.pickup(p, sword, (f-self.found)//4) if free else 0

@@ -208,6 +208,12 @@ FOOD_DROPS = {(6, 0x587562, 48, 33): ("food", 38), (6, 0x587525, 48, 19): ("food
               (7, 0x5876EC, 32, 16): ("food", 24), (7, 0x587710, 32, 26): ("food", 24),
               (7, 0x587748, 32, 25): ("food", 24), (7, 0x58777E, 32, 24): ("food", 24),
               (31, 0x5877B2, 32, 25): ("food", 24)}
+# The meal before the crane uses five drawings. The last one also flashes.
+# Solo saves put the same food in 3 or 7 on different tomb layouts.
+CRANE_APPROACH_SECTIONS = (3, 4, 5, 7)
+CRANE_APPROACH_MEAL = {(6, 0x5872EC, 48, 17), (6, 0x587323, 48, 32),
+                       (6, 0x587387, 48, 28), (6, 0x5873DF, 48, 29),
+                       (31, 0x58743A, 48, 30), (6, 0x58743A, 48, 30)}
 SCORE_DROPS = {(7, 0x5879A6, 48, 13): 5000, (31, 0x5879A6, 48, 13): 5000,
                (7, 0x587AD1, 32, 14): 300000,
                (7, 0x5879D1, 48, 16): 8000, (7, 0x587A49, 64, 16): 30000,
@@ -2162,6 +2168,11 @@ def _scene(ram, rows, players, queue, labels):
         if early and not reward and (shadow is None or not armor):
             continue
         kind, heal = FOOD_DROPS.get(key, ("unknown", None))
+        # The slot and the landing coordinates vary with the preceding fight.
+        if ((chapter, phase) == (6, 2) and key in CRANE_APPROACH_MEAL
+                and struct.unpack_from(">H", ram, 0x13DC8)[0] in CRANE_APPROACH_SECTIONS):
+            kind, heal = "food", 34
+            item["source"] = "crane_approach"
         # Sun Quan's banquet: a single roast, four alternating drawings.
         # Both seats separately gained 40 actual HP from this reward.
         if (chapter, phase) == (7, 3) and key in (

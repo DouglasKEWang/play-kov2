@@ -315,7 +315,7 @@ class NanjunTest(unittest.TestCase):
         self.assertIsNone(self.n.decide(57, self.s, self.c, self.m))
 
     def test_item_cursor_and_equipped_weapon_are_separate(self):
-        self.p.update(hand(nan.ICE))
+        self.p.update(hand(nan.ICE), character_id=5, lives_with_current=1, weapon_id_hint=nan.SWORD)
         self.s.update(phase_byte=8, camera={"x": 0, "y": 6})
         self.assertEqual(self.key(1), 0)
         self.assertEqual(self.key(8), D)
@@ -326,6 +326,54 @@ class NanjunTest(unittest.TestCase):
         self.assertEqual(self.key(46), B | C)
         self.assertNotEqual(self.key(47), B | C)
         self.assertNotEqual(self.key(80), B | C)
+
+    def test_fire_fan_requires_both_swap_and_discard_receipts_solo_or_paired(self):
+        for hero, role, paired in ((5, 5, False), (14, 16, False), (5, 5, True)):
+            with self.subTest(hero=hero, paired=paired):
+                self.n = nan.Nanjun()
+                self.c[36].update(role=role, form=role)
+                self.s.update(phase_byte=8, camera={"x": 0, "y": 6})
+                if paired:
+                    self.s["players"][2] = dict(character_id=11, weapon_id_hint="0x0243")
+                self.p.update(hand(nan.ICE), character_id=hero, lives_with_current=1, weapon_id_hint=nan.FAN)
+                self.assertEqual(self.key(0), 0)
+                self.assertEqual(self.key(7), D)
+                self.p["weapon_id_hint"] = nan.ICE
+                self.assertNotEqual(self.key(43), B | C)
+                self.p.update(hand(nan.FAN))
+                self.p["hud_item_id"] = nan.SWORD
+                self.assertNotEqual(self.key(44), B | C)
+                self.p["hud_item_id"] = nan.FAN
+                self.assertEqual(self.key(45), B | C)
+                self.assertEqual(self.key(46), 0)
+                self.p.update(item_candidates=[], inventory_slot_count=0, hud_item_id=None)
+                self.assertEqual(self.key(47), RIGHT)
+                self.assertEqual(self.n.discarded, 47)
+
+    def test_do_not_replace_red_sword_or_guess_original_weapon(self):
+        self.p.update(character_id=5, lives_with_current=1, weapon_id_hint=nan.RED)
+        self.assertEqual(self.key(0), UP)
+        self.assertFalse(self.n.upper)
+        self.s.update(phase_byte=8, camera={"x": 0, "y": 6})
+        for weapon in (nan.RED, None, "0x024A"):
+            self.p.update(hand(nan.ICE), weapon_id_hint=weapon)
+            self.assertEqual(self.key(8), RIGHT)
+            self.assertIsNone(self.n.used)
+        self.p.update(weapon_id_hint=nan.FAN, inventory_slot_count=2)
+        self.p["item_candidates"].append(dict(slot=2, id=nan.RED, count=1))
+        self.assertEqual(self.key(10), RIGHT)
+        self.assertIsNone(self.n.used)
+
+    def test_no_exchange_when_companion_wheel_or_foe_interrupts(self):
+        self.p.update(hand(nan.ICE), character_id=5, lives_with_current=1, weapon_id_hint=nan.FAN)
+        self.s.update(phase_byte=8, camera={"x": 0, "y": 6})
+        self.assertEqual(self.key(1), 0)
+        self.s["players"][2] = dict(open_panel="items")
+        self.assertEqual(self.key(10), RIGHT)
+        self.s["players"][2].clear()
+        self.s["edge_attacks"] = [dict(slot=1)]
+        self.assertEqual(self.key(11), RIGHT)
+        self.assertIsNone(self.n.used)
 
     def test_wheel_rejects_ambiguous_counts_or_vanished_slot(self):
         self.p["item_candidates"][0].update(count=2)

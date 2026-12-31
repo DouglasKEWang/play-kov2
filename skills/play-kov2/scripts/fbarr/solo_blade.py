@@ -1,10 +1,12 @@
 """Follow a verified Xiahou Dun impact. Only a visible blade prompts collection."""
 if __package__:
     from . import live_items as items
+    from .live_weapon_policy import may_seek
     from .live_water import charge_keys
     from .pgm import A, LEFT, RIGHT
 else:
     import live_items as items
+    from live_weapon_policy import may_seek
     from live_water import charge_keys
     from pgm import A, LEFT, RIGHT
 
@@ -28,8 +30,7 @@ class Chase:
 
     def decide(self, f, s, p, hero, rider, hp, boss_hp, charge):
         if (p.get("character_id") not in (0, 9)
-                or items.quantity(p, BLADE) or p.get("weapon_id_hint") == BLADE
-                or not items.capacity(p, BLADE)):
+                or p.get("weapon_id_hint") not in (None, "0x023D") or not may_seek(p)):
             return
         bottle, blade = on_floor(s, items.WATER), on_floor(s, BLADE)
         if blade:

@@ -297,11 +297,21 @@ class Practice(unittest.TestCase):
         self.m[36]["vertical_offset"] = -15
         self.assertEqual([self.go(i)[0] for i in range(30, 41)], [0]*9 + [A, A])
 
+    def test_only_approach_a_weapon_with_a_free_spare_slot(self):
+        self.s.update(phase_byte=5, enemies=[], drops=[dict(item_id=roof.KNIFE, center_x=280, lane_y=165)])
+        self.two["weapon_id_hint"] = "0x0251"
+        stack(self.two, roof.items.WATER)
+        self.assertEqual(self.go(0), (0, LEFT))
+        self.assertFalse(self.ai.receipts)
+
     def test_no_receipt_for_partial_read_wrong_owner_or_floor(self):
         self.s.update(phase_byte=5, enemies=[], drops=[dict(item_id=roof.KNIFE, center_x=280, lane_y=165)])
+        self.two["weapon_id_hint"] = "0x0251"
         stack(self.two, roof.DAGGER)
         stack(self.one, roof.KNIFE)
-        self.assertEqual(self.go(0), (0, LEFT))
+        # The wrong owner's weapon still occupies this seat's only spare slot.
+        self.assertEqual(self.go(0), (0, 0))
+        self.assertIsNone(self.ai.chase)
         self.assertFalse(self.ai.receipts)
         stack(self.one, roof.DAGGER)
         self.one["inventory_slot_count"] = 2

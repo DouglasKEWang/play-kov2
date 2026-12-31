@@ -1,12 +1,13 @@
 """A single confirmed weapon exchange for a solo player in a clear room."""
 if __package__:
-    from . import live_items as items, live_pack, reactions
+    from . import live_items as items, live_pack, live_weapon_policy as weapons, reactions
     from .live_throw import bag, positioned
     from .solo_nanjun import Select
     from .pgm import B, C, D
 else:
     import live_items as items
     import live_pack
+    import live_weapon_policy as weapons
     import reactions
     from live_throw import bag, positioned
     from solo_nanjun import Select
@@ -153,7 +154,10 @@ class StarterRelease:
 class Exchange:
     """Only the wheel opened here may receive a direction. No blind D or discard."""
 
-    def __init__(self, *, quiet_frames=1):
+    weapon_goal = None
+
+    def __init__(self, *, quiet_frames=1, weapon_goal=None):
+        self.weapon_goal = weapon_goal
         self.quiet_frames = quiet_frames
         self.quiet = 0
         self.stage = self.previous = self.identity = None
@@ -183,10 +187,14 @@ class Exchange:
     def decide(self, f, s, combat, motion):
         p = s.get("players", {}).get(1) or {}
         hero = p.get("character_id")
-        if hero not in PAIRS:
+        if type(hero) is not int or hero not in PAIRS or set(s.get("players") or ()) != {1}:
+            self.stage = None
             return
         old, new = PAIRS[hero]
-        role = reactions.identified_players(s)[1][1]
+        if not weapons.prefer(hero, old, new) and self.weapon_goal != new:
+            self.stage = None
+            return
+        role = reactions.PLAYER_ROLES[hero]
         actor = combat.get(36, {})
         identity = (hero, p.get("lives_with_current"), actor.get("hp"), s.get("phase_byte"))
         if self.previous != f-1:
@@ -228,7 +236,7 @@ class Exchange:
                 return 0, "核对" + name + "换装结果"
             if self.swapped is None:
                 self.swapped = f
-            if not live_pack.replaceable(hero, old, new):
+            if not weapons.discardable(hero, new, old, protected=(self.weapon_goal,)):
                 self.stage = None
                 return 0, "已持" + name + "，保留" + live_pack.NAMES[old]
             # Equipping a blade puts its owner in mode 6. Wait for the
@@ -277,4 +285,109 @@ class Exchange:
         self.used = self.since = f
         self.stage = "receipt"
         return D, "换上" + name
+
+
+class WeaponSlot:
+    """Handle an incidental weapon after the room-specific controllers have yielded.
+
+    One transaction at a time. A switch needs a new reading of both hand and
+    inventory. Discarding the replaced item is always a separate decision.
+    """
+
+    def __init__(self):
+        self.last = self.stable = self.active = self.pressed = None
+        self.tried = set()
+        self.swapped = self.discarded = None
+
+    def _stop(self, p):
+        self.active = self.stable = None
+        if self.opened and p.get("open_panel") == "items":
+            return C, "停止换装，收起道具盘"
+
+    def _plan(self, hero, hand, stock, goal):
+        target = weapons.best(hero, hand, stock)
+        if not target or hand == goal and target != hand:
+            return
+        if target != hand:
+            return D, target
+        spare = next((code for code in stock
+                      if weapons.discardable(hero, hand, code, protected=(goal,))), None)
+        if spare is not None:
+            return B | C, spare
+
+    def decide(self, f, s, c, m, *, busy=False, weapon_goal=None):
+        players = s.get("players") or {}
+        p, actor = players.get(1) or {}, c.get(36, {})
+        hero, hand, lives = p.get("character_id"), p.get("weapon_id_hint"), p.get("lives_with_current")
+        room = s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal")
+        previous, self.last = self.last, f
+        if previous != f - 1:
+            self.active = self.stable = None
+        if (set(players) != {1} or s.get("chapter") not in range(1, 7) or type(hero) is not int
+                or not 0 <= hero < 18 or not lives or not actor.get("hp") or p.get("form_hint")
+                or actor.get("role") != actor.get("form") or actor.get("form") != reactions.PLAYER_ROLES[hero]
+                or s.get("transition") or s.get("prompt") or s.get("position_suspended")):
+            self.active = self.stable = None
+            return
+        owner = room, hero, lives, actor["hp"]
+        stock = bag(p)
+        if self.active and self.pressed is not None:
+            key, item = self.active
+            # No inference from the cursor. A new hit or room invalidates a
+            # pending receipt. Never repeat an irreversible key on timeout.
+            if self.owner == owner and stock == self.after and hand == self.expected:
+                if key == D:
+                    self.swapped = f, item
+                else:
+                    self.discarded = f, item
+                self.active = None
+            elif self.owner != owner or f - self.pressed > 42:
+                self.active = None
+            elif not busy and _clear(s, c, m, 1):
+                return 0, "核对手持武器和背包变动"
+            return
+        if (busy or not stock or not _clear(s, c, m, 1) or s.get("hit_lanes")
+                or s.get("drops") or s.get("chests") or s.get("horse_race")
+                or s.get("timer_hint") in range(7)):
+            self.stable = None
+            if self.active:
+                return self._stop(p)
+            return
+        plan = self._plan(hero, hand, stock, weapon_goal)
+        if self.active is None:
+            stamp = room, hero, lives, hand, plan
+            if (not plan or stamp in self.tried or not p.get("panel_closed") or p.get("open_panel")
+                    or s.get("pause_combat") or not reactions.ready(p)):
+                self.stable = None
+                return
+            evidence = owner, hand, stock, plan
+            if self.stable != evidence:
+                self.stable, self.since = evidence, f
+            if f - self.since < 8:
+                return
+            self.owner, self.hand, self.before, self.active = evidence
+            self.start, self.opened, self.select = f, False, Select()
+            self.stable = self.pressed = None
+            self.tried.add(stamp)
+            return 0, "清场后先松手，核对备用武器"
+        if (self.owner != owner or self.hand != hand or self.before != stock or self.active != plan
+                or f - self.start > 80 or p.get("open_panel") and not self.opened):
+            return self._stop(p)
+        key, item = plan
+        name = live_pack.NAMES[item]
+        selected = self.select.choose(f, s, p, item)
+        if selected is None:
+            return self._stop(p)
+        if selected is not True:
+            if selected == C and p.get("panel_closed"):
+                self.opened = True
+            return selected, "选择" + name
+        if not reactions.ready(p) or not items.item_ready(s, 1, item, 1):
+            return self._stop(p)
+        self.pressed, self.expected = f, item if key == D else hand
+        self.after = {code: n for code, n in stock.items() if code != item}
+        if key == D:
+            self.after[hand] = 1
+            return D, "换上" + name
+        return B | C, "已持" + live_pack.NAMES[hand] + "，丢出" + name
 

@@ -1,14 +1,17 @@
-"""Single-player Wu palace. Follow the signs and the actual falling boxes."""
+"""Wu palace. The turtle room and first player's exchange also serve a pair."""
 if __package__:
-    from . import live_items as items, reactions
+    from . import live_items as items, live_weapon_policy as weapons, reactions
+    from .live_throw import bag
     from .pgm import A, B, C, D, LEFT, RIGHT, UP, DOWN
 else:
     import live_items as items
+    import live_weapon_policy as weapons
     import reactions
+    from live_throw import bag
     from pgm import A, B, C, D, LEFT, RIGHT, UP, DOWN
 
 
-ICE, SWORD = "0x024D", "0x0248"
+ICE, SWORD, FAN, RED = "0x024D", "0x0248", "0x024C", "0x0262"
 # Player feet, not click positions. Stand below the two fixed wooden boxes.
 STRIKES = {"first": (214, 195, LEFT), "lower_left": (168, 236, LEFT),
            "upper_right": (329, 199, RIGHT), "third": (206, 211, LEFT),
@@ -22,6 +25,10 @@ def walk(x, y, tx, ty, rx=3, ry=3):
 
 def count(p, item):
     return items.quantity(p, item) if p.get("item_candidates") else 0
+
+
+def _has_red(p):
+    return p.get("weapon_id_hint") == RED or bool(count(p, RED))
 
 
 def _solo_weapon(s, role, p, weapon):
@@ -90,7 +97,7 @@ class Nanjun:
                        == (1877, 174, 48, 49, 7, 2, 0x56819A)
                        for u, v, w, h, color, flip, shape in s.get("sprites", ())):
                 return
-            self.upper = (role in (5, 16) and p.get("weapon_id_hint") != "0x0262"
+            self.upper = (role in (5, 16) and not _has_red(p)
                           and count(p, items.HERB) == 1
                           and not count(p, ICE) and p.get("weapon_id_hint") != ICE)
         if x < 1900:
@@ -106,6 +113,8 @@ class Nanjun:
         return UP | RIGHT, "从大殿右门继续"
 
     def _corridor(self, f, s, c, m, p, x, y):
+        if self.upper and _has_red(p) and self.cast is None:
+            self.upper = False
         if self.returned or self.used or self.upper is None:
             return RIGHT | UP, "从长廊上侧出门"
         direct = self.upper is False
@@ -190,9 +199,26 @@ class Nanjun:
         return 0, "核对手中仍为薤叶芸香"
 
     def _exchange(self, f, s, p):
+        hero, hand = p.get("character_id"), p.get("weapon_id_hint")
+        stock = bag(p)
+        if (hero not in (5, 14) or not p.get("lives_with_current") or p.get("form_hint")
+                or _has_red(p) or s.get("enemies") or s.get("edge_attacks") or s.get("hit_lanes")
+                or any(q.get("open_panel") for i, q in (s.get("players") or {}).items() if i != 1)):
+            return RIGHT, "换装条件已变，保留武器离开"
         if self.packed is None:
+            if (not stock or stock.get(ICE) != 1 or hand not in (SWORD, FAN)
+                    or weapons.best(hero, hand, stock) != ICE):
+                return RIGHT, "无法核对原武器和天罡劈水扇，离开密室"
             self.packed = f
+            self.previous_hand, self.owner = hand, (hero, p["lives_with_current"])
+            self.before = stock
+        old = getattr(self, "previous_hand", None)
+        if (not old or self.owner != (hero, p["lives_with_current"])
+                or not weapons.discardable(hero, ICE, old)):
+            return RIGHT, "无法核对原武器，离开密室"
         if self.used is None:
+            if stock != self.before or hand != old:
+                return C if p.get("open_panel") == "items" else RIGHT, "换装前背包或手持改变，停止操作"
             if f-self.packed < 7:
                 return 0, "确认天罡劈水扇入包"
             val = self.fan.choose(f, s, p, ICE)
@@ -204,23 +230,44 @@ class Nanjun:
             return D, "换上天罡劈水扇"
         if f-self.used < 36:
             return 0, "确认天罡劈水扇换手"
-        if self.dropped is None and p.get("weapon_id_hint") == ICE and not count(p, ICE):
-            if items.item_ready(s, 1, SWORD, 1):
+        after = {k: n for k, n in self.before.items() if k != ICE}
+        name = "五火神焰扇" if old == FAN else "长剑"
+        if self.dropped is None:
+            if hand == ICE and stock == {**after, old: 1} and items.item_ready(s, 1, old, 1):
                 self.dropped = f
-                return B | C, "确认已持天罡劈水扇，只丢初始剑"
-        if self.dropped is not None and f-self.dropped < 21:
-            return 0, "等初始剑离手"
-        return RIGHT, "带武器出密室"
+                return B | C, "确认天罡劈水扇在手，丢出" + name
+            if f - self.used < 56:
+                return 0, "复核天罡劈水扇与旧武器高亮"
+            return RIGHT, "未确认换装或原格高亮，保留武器离开"
+        if hand in (None, ICE) and stock == after:
+            # The hidden strategist shares an appearance with his original
+            # sword once the other fan leaves. Confirm the bag separately.
+            if getattr(self, "discarded", None) is None:
+                self.discarded = f
+            suffix = "带天罡劈水扇离开" if hand == ICE else "手持待复核"
+            return RIGHT, "已确认" + name + "离包，" + suffix
+        if f-self.dropped < 21:
+            return 0, "等" + name + "离包"
+        return RIGHT, "未确认旧武器离包，不重复投掷"
 
     def _boxes(self, f, s, p, x, y):
         if self.entry is None:
             self.entry = f
         self.returned = True
+        if _has_red(p):
+            return RIGHT, "已取得赤峰剑，离开密室"
         if count(p, ICE) == 1 or self.used is not None:
             return self._exchange(f, s, p)
+        if p.get("weapon_id_hint") == ICE:
+            return RIGHT, "已持天罡劈水扇，离开密室"
         camera = s["camera"]
         for obj in s.get("drops", ()):
             if obj.get("item_id") == ICE:
+                # Accept only a hand that _exchange can verify and release.
+                # A cross-route save can show 巫羽 even though this is Wu.
+                hand = p.get("weapon_id_hint")
+                if hand not in (SWORD, FAN) or not weapons.pickup(p.get("character_id"), hand, bag(p), ICE):
+                    return RIGHT, "无法为天罡劈水扇留出武器格，离开密室"
                 key = walk(x, y, obj["center_x"]+camera["x"], obj["lane_y"]+camera["y"], 13, 6)
                 return key or (A if f % 9 < 4 else 0), "拾取天罡劈水扇"
         if f-self.entry > 2150 or "center" in self.found and f-self.entry > 1800:
@@ -320,5 +367,5 @@ class Nanjun:
             return self._corridor(f, s, c, m, p, x, y)
         if s["camera"]["x"] > 98:
             return 0, "等密室镜头切换"
-        if a["role"] in (5, 16):
+        if a["role"] in (5, 16) and p.get("character_id") in (None, 5 if a["role"] == 5 else 14):
             return self._boxes(f, s, p, x, y)

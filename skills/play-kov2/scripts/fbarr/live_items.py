@@ -1,12 +1,13 @@
 """Per-seat decisions for visible loot and the chapter-one powder sites."""
 if __package__:
-    from . import live_duo_armor as armor
+    from . import live_duo_armor as armor, live_weapon_policy as weapons
     from .agent_game import VECTOR
     from .kov2_state import FIRE_POINTS, item_ready
     from .pgm import A, C, D, DOWN, LEFT, RIGHT, UP
     from .reactions import face_left
 else:
     import live_duo_armor as armor
+    import live_weapon_policy as weapons
     from agent_game import VECTOR
     from kov2_state import FIRE_POINTS, item_ready
     from pgm import A, C, D, DOWN, LEFT, RIGHT, UP
@@ -42,7 +43,23 @@ def capacity(p, code):
     slots = p.get("inventory_slot_count", len(items))
     if slots is None or slots != len(items) + len(p.get("spent_seals", ())):
         return False
+    if slots == 7 and p.get("weapon_id_hint") == "0x0262" and code not in (WATER, CAO_REN_SEAL):
+        # Keep the freed fan slot for recovery. Count it before matching:
+        # another hero may already carry a partial stack of this item.
+        return bool(quantity(p, code))
     return slots < 8 or bool(quantity(p, code))
+
+
+def weapon_room(p, code, *, first=False):
+    """Check before approaching a drop. capacity() also reads receipts after a pickup."""
+    if not weapons.may_seek(p) or not capacity(p, code):
+        return False
+    hero, hand = p.get("character_id"), p.get("weapon_id_hint")
+    # The starting weapon ID can first appear on the pickup frame. Only
+    # designated first upgrades get this exception. A swap still needs the ID.
+    if first and hand is None:
+        return weapons.rank(hero, code) > 1
+    return weapons.prefer(hero, hand, code)
 
 
 def allocate(players, drops, threats, *, powder=False):
@@ -79,6 +96,8 @@ def allocate(players, drops, threats, *, powder=False):
             candidates = [i for i in free if capacity(free[i], code)]
             if kind == "weapon" and code not in OWNERS:
                 continue
+            if weapons.is_weapon(code):
+                candidates = [i for i in candidates if weapon_room(free[i], code)]
             if code == WATER:
                 candidates = [i for i in candidates if not quantity(free[i], WATER)]
                 if 2 in candidates:

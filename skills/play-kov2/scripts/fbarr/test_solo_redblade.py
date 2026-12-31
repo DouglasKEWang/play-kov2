@@ -3,6 +3,7 @@ import unittest
 
 if __package__:
     from . import solo_redblade as blade
+    from .close_guard import Strike
     from .live_solo import Pilot
     from .solo_reserve import Reserve, banking, items
     from .solo_zuoci import ZuoCi
@@ -10,6 +11,7 @@ if __package__:
     from .pgm import A, B, C, D, LEFT, RIGHT, DOWN
 else:
     import solo_redblade as blade
+    from close_guard import Strike
     from live_solo import Pilot
     from solo_reserve import Reserve, banking, items
     from solo_zuoci import ZuoCi
@@ -28,6 +30,35 @@ def sword(gap=60, bars=1):
 
 
 class RedBlade(unittest.TestCase):
+    def test_reconsider_only_a_new_frontal_guard_with_an_airborne_tiger_behind(self):
+        s, c, m, p = sword()
+        plan = 50, Strike(1, 55, LEFT | C, 8, "近身", 25), 80
+        s.update(boss=None, phase_byte=4)
+        p.update(character_id=14, center_x=40, lives_with_current=1)
+        c[36].update(role=16, form=16)
+        c[28].update(role=55, form=55)
+        c[29] = dict(role=68, form=68, hp=130)
+        m[28].update(world_x=145, world_y=160, mode=3, vertical_offset=0)
+        m[29] = dict(world_x=360, world_y=162, vertical_offset=-23, mode=6)
+        s["sprites"].append([90, 116, 240, 71, 13, 1, 0x53C8C9])
+        s["enemies"].append(dict(slot=2, sprite_index=2, shape=0x53C8C9))
+        self.assertTrue(blade.flanked(50, s, c, m, plan))
+        self.assertFalse(blade.flanked(51, s, c, m, plan))
+        self.assertFalse(blade.flanked(50, s, c, m, None))
+        for values in (dict(mode=3), dict(world_y=198), dict(vertical_offset=0),
+                       dict(world_x=132), dict(world_x=470), dict(world_x=None)):
+            self.assertFalse(blade.flanked(50, s, c, {**m, 29: dict(m[29], **values)}, plan))
+        for values in (dict(hp=0), dict(role=55), dict(form=55)):
+            self.assertFalse(blade.flanked(50, s, {**c, 29: dict(c[29], **values)}, m, plan))
+        for values in (dict(players={1: p, 2: p}), dict(pause_combat=True), dict(enemies=[])):
+            self.assertFalse(blade.flanked(50, dict(s, **values), c, m, plan))
+        self.assertFalse(blade.flanked(50, s, {**c, 36: dict(c[36], hp=24)}, m, plan))
+        s["sprites"][2][5] = 0
+        self.assertFalse(blade.flanked(50, s, c, m, plan))
+        m[29]["world_x"], m[28]["world_x"], p["center_x"] = 10, 195, 409
+        plan = 52, Strike(1, 55, RIGHT | C, 8, "近身", 25), 80
+        self.assertTrue(blade.flanked(52, s, c, m, plan))
+
     def test_lamp_at_bridge_does_not_spend_last_bar_or_target_soldiers(self):
         s, c, m, p = sword(99, 2)
         s.update(camera={"x": 600}, phase_byte=0, boss=dict(name="孟优", slot=1, hp_pixels=700))

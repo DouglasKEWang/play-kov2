@@ -23,10 +23,12 @@ else:
     from pgm import A, B, C, LEFT, RIGHT, UP, DOWN
 
 TIGER, DRAGON = "0x0213", "0x0212"
+_KONGMING = ("0x0262", "0x024D")  # 赤峰剑、天罡劈水扇
 _ITEMS = {TIGER: "白虎神器", DRAGON: "青龙神器", WATER: "神龙古水",
           XIAHOU_SEAL: "夏侯惇令", CAO_REN_SEAL: "将军印（曹仁）"}
 _MOVES = {(5, "46B"): "普通孔明落雷术", (5, "236A"): "普通孔明迎风掸尘",
           (13, "28B"): "血赵云子龙朱雀", (13, "82B"): "血赵云长枪阵",
+          (13, "28A"): "血赵云大鹏展翅",
           (13, "236A"): "血赵云梨花刺", (29, "28B"): "夏侯惇翻天斩", (26, "236B"): "曹仁天马行空"}
 
 
@@ -65,6 +67,16 @@ class _Partner:
         p = s["players"].get(i) or {}
         me, role = motion[35 + i], combat[35 + i]["role"]
         if self.wheel:
+            if getattr(pair, "moving_start", False):
+                # With the caster in front, a simultaneous second wheel
+                # can delay the dragon until the incoming sword hits him.
+                first = pair.team[0].wheel
+                if i == 2 and first and first.sent is None:
+                    return 0, "让普通孔明先确认道具"
+                if self.wheel.sent is None and p.get("open_panel") == "items":
+                    # A visible panel is already a valid observation. The
+                    # wheel still checks the selected item and count before D.
+                    self.wheel.retry = min(self.wheel.retry, f)
             code = self.wheel.code
             key = self.wheel.poll(f, s, i, p, me)
             if self.wheel.done:
@@ -96,6 +108,15 @@ class _Partner:
         slot = min(foes, key=cost)
         foe = motion[slot]
         x, y, side, axis = _range(me, foe)
+        # Do not walk into Cao Cao's grounded counter while he is within
+        # one attack. The two partners have different starting ranges.
+        if (len(foes) == 1 and combat[slot]["role"] == 22 and combat[slot]["hp"] <= 40
+                and combat[36]["role"] == 29 and foe["mode"] in (2, 3)
+                and not foe["vertical_offset"] and y <= 18):
+            if role == 29 and x <= 155:
+                return self._cast(f, "28B", side, slot, role)
+            if role == 13 and x <= 165:
+                return self._cast(f, "28A", side, slot, role)
         if role in (26, 29):
             reach, code = (105, "28B") if role == 29 else (153, "236B")
             if y > 16 or x > reach:
@@ -180,7 +201,10 @@ class _Partner:
 
 class TwinKings:
     """Spend the pair of artifacts only on a verified, live entrance."""
+
     def __init__(self):
+        self.moving_start = False
+        self.approach_sun = None
         self.last = self.first = self.seen = self.slots = None
         self.approach = 0
         self.turn = self.cover = self.drunk = self.summoned = self.charged = False
@@ -195,6 +219,9 @@ class TwinKings:
 
     def quiet_frame(self, f, s, combat):
         """A team skill can blank both portraits for one sample in the same fight."""
+        if hasattr(self, "bagua") and self.bagua.quiet_frame(f, s, combat):
+            self.last = f
+            return
         if hasattr(self, "dry") and self.dry.quiet_frame(f, s, combat):
             self.last = f
             return
@@ -221,17 +248,18 @@ class TwinKings:
             return k, actor["hp"], body["world_x"], body["world_y"]
 
     def _reversed(self, s, c, m, rulers, first, f):
-        """The fan has Azure Dragon. Open both wheels as the camera reaches the upper pair."""
+        """Kongming holds Azure Dragon. Approach and camera state decide when to open the wheels."""
         sun, cao = rulers
         a, b = s["players"][1], s["players"][2]
-        if (s.get("section_signal") != 7 or not first.get(XIAHOU_SEAL)
-                or a.get("weapon_id_hint") != "0x024D" or b.get("weapon_id_hint") != "0x0243"
+        advance = s.get("section_signal") == 8
+        if (s.get("section_signal") not in (7, 8) or not first.get(XIAHOU_SEAL)
+                or a.get("weapon_id_hint") not in _KONGMING or b.get("weapon_id_hint") != "0x0243"
                 or any(p.get("gauge_full") != 0 or p.get("open_panel") or not p.get("panel_closed")
                        for p in (a, b))
                 or any(m[k]["mode"] != 2 or m[k]["vertical_offset"] for k in (*rulers, 36, 37))
-                or not 190 <= m[sun]["world_x"]-m[36]["world_x"] <= 250
-                or not 160 <= m[cao]["world_x"]-m[37]["world_x"] <= 260
-                or not 0 <= m[37]["world_x"]-m[36]["world_x"] <= 42
+                or not 190 <= m[sun]["world_x"]-m[36]["world_x"] <= (320 if advance else 250)
+                or not 160 <= m[cao]["world_x"]-m[37]["world_x"] <= (300 if advance else 260)
+                or not 0 <= m[37]["world_x"]-m[36]["world_x"] <= (115 if advance else 42)
                 or m[36]["world_y"] > 185 or abs(m[36]["world_y"]-m[37]["world_y"]) > 28):
             return
         # Unlike the far-spaced formation, both heroes are on the upper
@@ -242,7 +270,18 @@ class TwinKings:
         if type(x) is int and x < 360:
             self.bridge = {mark for k in range(28, 36) if (mark := self._inactive(s, c, m, k))
                            and mark[2] < m[36]["world_x"] - 150}
-        if type(x) is not int or not 360 <= x <= 396:
+        if advance:
+            # The screen can scroll over both standing rulers for a long
+            # time. Wait for two consecutive steps towards the party.
+            old = getattr(self, "approach_sun", None)
+            sx = m[sun]["world_x"]
+            steps = old[2] + 1 if old and old[0] == f-1 and 0 < old[1]-sx <= 10 else 0
+            self.approach_sun = f, sx, steps
+            if (steps < 2 or sx - m[36]["world_x"] > 280 or type(x) is not int
+                    or not 220 <= x <= 396):
+                return
+            self.moving_start = True
+        elif type(x) is not int or not 360 <= x <= 396:
             return
         self.swapped = True
         self.slots = {sun: 9, cao: 22}
@@ -258,9 +297,9 @@ class TwinKings:
         if first.get(DRAGON) == second.get(TIGER) == 1 and not first.get(TIGER):
             self._reversed(s, c, m, rulers, first, f)
             return
-        for i, weapon, item in ((1, "0x024D", TIGER), (2, "0x0243", DRAGON)):
+        for i, weapons, item in ((1, _KONGMING, TIGER), (2, ("0x0243",), DRAGON)):
             p = s["players"][i]
-            if (p.get("weapon_id_hint") != weapon or p.get("open_panel")
+            if (p.get("weapon_id_hint") not in weapons or p.get("open_panel")
                     or p.get("gauge_full") != 0 or (bag(p) or {}).get(item) != 1):
                 return
         sun, cao = rulers
@@ -286,6 +325,11 @@ class TwinKings:
         self.team = _Partner(1, f, TIGER), _Partner(2, f, DRAGON)
 
     def poll(self, f, s, combat, motion):
+        # The sword pair can arrive a section earlier after the bear fight.
+        if s.get("section_signal") in (5, 6):
+            if not hasattr(self, "bagua"):
+                self.bagua = BaguaKings()
+            return self.bagua.poll(f, s, combat, motion)
         if (s.get("chapter") != 6 or s.get("chapter_signal") != 6 or s.get("phase_byte") != 8
                 or s.get("section_signal") not in (7, 8, 9)
                 or s.get("prompt") or s.get("transition") or not isinstance(s.get("players"), dict)
@@ -313,9 +357,11 @@ class TwinKings:
             waiting = self._start(f, s, combat, motion)
             if not self.team:
                 return waiting
+            self.weapon = s["players"][1]["weapon_id_hint"]
         # The portraits can blink when an item or a recruit enters play.
         # Combat slots must still identify the two original heroes independently.
-        for i, role, hero, gear in ((1, 5, 5, "0x024D"), (2, 13, 11, "0x0243")):
+        held = getattr(self, "weapon", "0x024D")
+        for i, role, hero, gear in ((1, 5, 5, held), (2, 13, 11, "0x0243")):
             body = combat.get(i + 35, {})
             p = (s.get("players") or {}).get(i) or {}
             ally = (i == 1 and XIAHOU_SEAL in self.team[0].tried and body.get("role") == 29

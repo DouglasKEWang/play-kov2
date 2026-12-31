@@ -4,6 +4,7 @@ if __package__:
     from . import live_items as items, reactions
     from .live_moves import motion_key
     from .live_throw import bag, positioned
+    from .live_weapon_policy import spare_room
     from .solo_equip import Exchange, _clear
     from .pgm import LEFT, RIGHT, UP
 else:
@@ -11,6 +12,7 @@ else:
     import reactions
     from live_moves import motion_key
     from live_throw import bag, positioned
+    from live_weapon_policy import spare_room
     from solo_equip import Exchange, _clear
     from pgm import LEFT, RIGHT, UP
 
@@ -36,9 +38,7 @@ def _eligible(s, combat, p, mode):
 
 
 def _room(p):
-    inv = bag(p)
-    return (inv is not None and len(inv) < 8 and not any(k in inv for k in (OLD, NEW))
-            and p.get("weapon_id_hint") in (None, OLD))
+    return spare_room(bag(p)) and p.get("weapon_id_hint") in (None, OLD)
 
 
 def reserve(s, combat, p, mode):

@@ -478,6 +478,140 @@ class RearBearTests(unittest.TestCase):
         for k in (36, 37):
             self.m[k]["world_y"] = 238
 
+    def opposite_edges(self, weapon="0x024D"):
+        self.s.update(section_signal=7, camera=dict(x=829, y=0))
+        self.s["players"][1].update(weapon_id_hint=weapon)
+        self.c[28]["hp"] = 140
+        self.c[29] = dict(role=67, form=67, hp=41)
+        self.m.update({28: body(790, 194), 29: body(1328, 230),
+                       36: body(1231, 218), 37: body(1245, 219)})
+
+    def last_wall(self):
+        self.s.update(section_signal=6, camera=dict(x=718, y=0))
+        self.m.update({28: body(734, 181, 8, -16),
+                       36: body(746, 180), 37: body(752, 193)})
+
+    def test_last_bear_at_wall_guard_and_rise_with_the_spear(self):
+        self.last_wall()
+        actor = Bears()
+        for t in range(8):
+            self.assertEqual(actor.poll(50+t, *self.case)[1:], (LEFT | C, DOWN if t < 4 else UP | A))
+            self.m[28].update(mode=2, vertical_offset=0)
+        self.m[37].update(mode=6, vertical_offset=-30)
+        self.assertEqual(actor.poll(58, *self.case)[1:], (LEFT | C, 0))
+        self.c[28]["hp"] = 0
+        self.assertIsNone(actor.poll(59, *self.case))
+
+    def test_wall_needs_a_single_bear_and_unbroken_observation(self):
+        self.last_wall()
+        for row, field, value in ((self.s, "pause_combat", True), (self.s, "section_signal", 8),
+                                  (self.m[28], "mode", 3), (self.m[37], "world_y", 210),
+                                  (self.m[36], "world_x", 725), (self.s["camera"], "x", 699),
+                                  (self.s["players"][1], "weapon_id_hint", "0x024D"),
+                                  (self.s["players"][2], "weapon_id_hint", "0x0242")):
+            save = row[field]
+            row[field] = value
+            self.assertIsNone(Bears().poll(1, *self.case), (field, value))
+            row[field] = save
+        actor = Bears()
+        self.assertIsNotNone(actor.poll(2, *self.case))
+        self.m[28].update(mode=3)
+        self.assertIsNone(actor.poll(4, *self.case))
+        self.c[29] = dict(self.c[28])
+        self.m[29] = body(768, 230)
+        self.assertIsNone(Bears().poll(5, *self.case))
+
+    def test_finish_the_weaker_flank_before_crossing_back(self):
+        for weapon in ("0x024D", "0x0262"):
+            self.opposite_edges(weapon)
+            actor = Bears()
+            self.assertEqual(actor.poll(12, *self.case)[1:], (RIGHT | A, RIGHT | A))
+            self.s["enemies"] = []
+            self.c[29]["hp"] = 1
+            self.assertEqual(actor.poll(13, *self.case)[1:], (RIGHT | A, RIGHT | A))
+            self.c[29]["hp"] = 0
+            self.assertEqual(actor.poll(14, *self.case)[1:], (LEFT | UP, LEFT | UP))
+            self.m[28].update(mode=3)
+            self.m[36].update(world_x=945, world_y=200)
+            self.m[37].update(world_x=948, world_y=200)
+            self.assertEqual(actor.poll(15, *self.case)[1:], (LEFT | DOWN, LEFT | DOWN))
+            self.m[28].update(mode=8, vertical_offset=-12)
+            self.m[36].update(world_x=898)
+            self.m[37].update(world_x=898)
+            key = LEFT | A if weapon == "0x024D" else LEFT
+            self.assertEqual(actor.poll(18, *self.case)[1:], (key, LEFT))
+            self.c[28]["hp"] = 0
+            self.assertIsNone(actor.poll(19, *self.case))
+
+    def test_only_bears_at_opposite_edges_and_in_reach_can_start_the_turn(self):
+        self.opposite_edges()
+        for row, key, val in ((self.c[28], "hp", 55), (self.c[29], "hp", 72),
+                              (self.m[28], "world_x", 848), (self.m[29], "world_x", 1260),
+                              (self.m[36], "world_x", 1210), (self.m[37], "world_y", 171),
+                              (self.m[28], "mode", 3), (self.s, "pause_combat", True),
+                              (self.s["players"][1], "weapon_id_hint", "0x024C"),
+                              (self.s["players"][2], "weapon_id_hint", "0x0242")):
+            old = row[key]
+            row[key] = val
+            self.assertIsNone(Bears().poll(1, *self.case), (key, val))
+            row[key] = old
+        self.c[28]["hp"], self.c[29]["hp"] = 34, 30
+        self.assertIsNotNone(Bears().poll(2, *self.case))
+
+    def test_lower_lane_stops_at_reach_and_recovers_from_a_prior_overlap(self):
+        actor = Bears()
+        self.assertEqual(actor.poll(1, *self.case)[1:], (LEFT, LEFT))
+        self.m[28].update(world_x=516, world_y=224, mode=8)
+        self.assertEqual(actor.poll(2, *self.case)[1:], (0, 0))
+        self.m[28].update(mode=2)
+        self.assertEqual(actor.poll(3, *self.case)[1:], (LEFT | A, LEFT | A))
+        self.m[28].update(world_x=600, world_y=229)
+        self.m[36]["world_x"], self.m[37]["world_x"] = 606, 598
+        for f in range(4, 23):
+            actor.poll(f, *self.case)
+        self.assertFalse(actor.separate)
+        self.assertEqual(actor.poll(23, *self.case)[1:], (RIGHT | UP, LEFT | UP))
+        self.s.update(boss=dict(name="曹操"))
+        self.assertIsNone(actor.poll(24, *self.case))
+
+    def raised_paw(self, weapon="0x0262"):
+        self.s.update(section_signal=6, camera=dict(x=781, y=0))
+        self.s["players"][1].update(weapon_id_hint=weapon)
+        self.c[36]["hp"], self.c[37]["hp"] = 34, 62
+        self.c[29] = dict(role=67, form=67, hp=19)
+        self.m.update({28: body(828, 246, 3), 29: body(1311, 199),
+                       36: body(942, 240), 37: body(996, 240)})
+
+    def test_guard_near_caster_and_interrupt_paw_when_spear_is_in_reach(self):
+        for weapon in ("0x024D", "0x0262"):
+            self.raised_paw(weapon)
+            actor = Bears()
+            self.assertEqual(actor.poll(8, *self.case)[1:], (LEFT | C, LEFT))
+            self.m[37]["world_x"] -= 9
+            for f in range(9, 17):
+                self.assertEqual(actor.poll(f, *self.case)[1:], (LEFT | C, DOWN if f < 13 else UP | A))
+            self.assertEqual(actor.poll(17, *self.case)[1:], (LEFT | C, 0))
+            self.m[28].update(mode=8, vertical_offset=-2)
+            self.assertIsNone(actor.poll(18, *self.case))
+
+    def test_never_preempt_nearby_second_bear_or_repeat_on_unchanged_attack(self):
+        self.raised_paw()
+        for row, key, val in ((self.m[28], "mode", 2), (self.m[28], "vertical_offset", -10),
+                              (self.m[37], "world_y", 210), (self.m[29], "world_x", 1100),
+                              (self.m[36], "mode", 3), (self.c[36], "hp", 70),
+                              (self.s["players"][2], "open_panel", "items")):
+            old = row[key]
+            row[key] = val
+            self.assertIsNone(Bears().poll(2, *self.case), (key, val))
+            row[key] = old
+        actor = Bears()
+        self.m[37]["world_x"] -= 9
+        self.assertEqual(actor.poll(0, *self.case)[1:], (LEFT | C, DOWN))
+        for f in range(1, 22):
+            actor.poll(f, *self.case)
+        for f in range(22, 30):
+            self.assertIsNone(actor.poll(f, *self.case))
+
     def test_bear_behind_us_and_frozen_bridge_unit_are_independent(self):
         self.c[32] = dict(role=48, form=48, hp=10)
         self.m[32] = body(1721, 195, 8, -67)

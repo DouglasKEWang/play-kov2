@@ -1,9 +1,10 @@
 """Read-only prioritisation and guarded first upgrades in Xinye and Changban."""
 if __package__:
-    from . import live_items as items, weapon_data as weapons
+    from . import live_items as items, live_weapon_policy, weapon_data as weapons
     from .pgm import B, C, D
 else:
     import live_items as items
+    import live_weapon_policy
     import weapon_data as weapons
     from pgm import B, C, D
 
@@ -43,7 +44,9 @@ def rank(players, *, fire=False, turtle=False, required=()):
     if turtle:
         protect.add(items.HERB)
     rows = []
+    small_party = len(players) in (1, 2)
     for seat, p in players.items():
+        hero, hand = p.get("character_id"), p.get("weapon_id_hint")
         for slot in list(p.get("item_candidates", ())) + list(p.get("spent_seals", ())):
             code = slot["id"]
             if code in protect:
@@ -52,7 +55,8 @@ def rank(players, *, fire=False, turtle=False, required=()):
                 level, why = 1, "未识别，保留核对"
             elif not slot["count"]:
                 level, why = 4, "零次令，先查军令状补充机会"
-            elif replaceable(p.get("character_id"), code, p.get("weapon_id_hint")):
+            elif (small_party and slot["count"] == 1 and live_weapon_policy.discardable(hero, hand, code)
+                  or not small_party and replaceable(hero, code, hand)):
                 level, why = 5, "新武器已在手且五组方向 B 可用，可腾格"
             elif code in ("0x022A", "0x022D", "0x022C", items.FIRE, items.HERB):
                 level, why = 3, "常用消耗品，优先使用或转交"

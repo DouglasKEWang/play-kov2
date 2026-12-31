@@ -66,6 +66,16 @@ class SplitRewards(unittest.TestCase):
         self.s["drops"] = [dict(item_id=BLADE, center_x=387, lane_y=188)]
         self.assertEqual(self.step(503, 2), A)
 
+    def test_first_fan_needs_a_free_weapon_slot_and_must_be_an_upgrade(self):
+        p = self.s["players"][1]
+        self.s["drops"] = self.s["drops"][1:]
+        p.update(inventory_slot_count=1, item_candidates=[dict(slot=1, id="0x0248", count=1)])
+        self.assertEqual(self.step(401, 1), 0)
+        p.update(inventory_slot_count=0, item_candidates=[], weapon_id_hint="0x0262")
+        self.assertEqual(self.step(402, 1), 0)
+        p["weapon_id_hint"] = None
+        self.assertEqual(self.step(403, 1), RIGHT)
+
     def test_armour_slot_must_be_read_before_picking_up(self):
         self.m[37]["world_x"] = 753
         del self.s["players"][2]["equipment_slot_count"]

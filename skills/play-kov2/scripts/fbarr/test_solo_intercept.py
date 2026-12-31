@@ -3,13 +3,13 @@ import unittest
 if __package__:
     from . import live_solo, live_throw as throw, solo_intercept as check
     from .test_live_chain import foot, scene
-    from .test_live_tactics import pack
+    from .test_live_tactics import pack, scene as supply_scene
 else:
     import live_solo
     import live_throw as throw
     import solo_intercept as check
     from test_live_chain import foot, scene
-    from test_live_tactics import pack
+    from test_live_tactics import pack, scene as supply_scene
 
 
 def encounter(role=5, gap=117):
@@ -22,6 +22,50 @@ def encounter(role=5, gap=117):
 
 
 class BridgeFight(unittest.TestCase):
+    def test_lone_hero_does_not_trade_the_meal_for_a_single_smoke_target(self):
+        s, c, m = supply_scene(throw.SMOKE, 14)
+        s.update(chapter=3, chapter_signal=3, phase_byte=1, section_signal=2,
+                 drops=[dict(kind="food", center_x=127, lane_y=145, observed_heal_pixels=24)])
+        pack(s["players"][1], (throw.SMOKE, 4))
+        c[28].update(role=53, form=53, hp=55)
+        for slot, gap in ((2, 240), (3, 262)):
+            s["enemies"].append(dict(slot=slot))
+            m[27+slot] = dict(m[28], world_x=133+gap)
+            c[27+slot] = c[28].copy()
+
+        def smoke(cls):
+            pilot = cls(mission=True)
+            pilot.items.terrain = {1: dict(ripple_frames=0, terrain="dry")}
+            return [aim for aim in pilot._options(100, s, c, m, {1}) if aim.code == throw.SMOKE]
+
+        self.assertEqual(len(smoke(check.Tactics)[0].slots), 1)
+        self.assertFalse(smoke(check.SoloTactics))
+        m[29]["world_x"] = 275
+        self.assertEqual(len(smoke(check.SoloTactics)[0].slots), 2)
+        c[30]["hp"] = 0
+        self.assertFalse(smoke(check.SoloTactics))
+
+    def test_solo_bomb_recovery_leaves_the_hero_exposed_to_sun_quan(self):
+        s, c, m = supply_scene(throw.FIRE, 14)
+        s.update(chapter=5, chapter_signal=7, phase_byte=3, section_signal=6,
+                 boss=dict(name="孙权", slot=1, hp_pixels=764, hp_width=1408))
+        s["enemies"][0].update(is_boss=True)
+        c[28].update(role=9, form=9, hp=764, fire64=74)
+        m[28]["world_x"] = 311
+        p = s["players"][1]
+
+        def bomb(cls):
+            pilot = cls(mission=True)
+            pilot.items.terrain = {1: dict(ripple_frames=0, terrain="dry")}
+            return [aim for aim in pilot._options(110, s, c, m, {1}) if aim.code == throw.FIRE]
+
+        pack(p, (throw.LOTUS, 2), (throw.FIRE, 2))
+        self.assertTrue(bomb(check.Tactics))
+        self.assertFalse(bomb(check.SoloTactics))
+        pack(p, (throw.LOTUS, 2), (throw.FIRE, 2), selected=2)
+        self.assertFalse(bomb(check.SoloTactics))
+        self.assertTrue(bomb(check.Tactics))
+
     def test_verified_enemies_only(self):
         for why in ("good", "wrong_scene", "prompt", "other_seat", "other_role", "dead", "wrong_foe", "changed"):
             s, c, m, p, e = encounter()

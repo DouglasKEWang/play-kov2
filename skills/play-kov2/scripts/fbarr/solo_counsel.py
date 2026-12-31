@@ -538,7 +538,24 @@ class Counsel:
         # Never try the next slash if the opening failed to lower this officer's bar.
         return previous == slot and (name != PURSUIT or age < 13 or hp < start)
 
-    def decide(self, f, s, c, m, *, hold_fire=False):
+    def _choice(self, f, meal):
+        name = self.lookup.get(self.sample)
+        if (name or self.training or not self.sample or self.mode != "N" or self.owner != 16
+                or not meal or not meal.receipt):
+            return name
+        # The same intercept works after the bun. Compare only decisions
+        # tested with the full heal, leaving the live sample and interrupt
+        # checks on actual HP, including during the Cao Ren transformation.
+        when, seat, before, after = meal.receipt
+        k = self.sample
+        if (when >= f or seat != 1 or after-before != 34 or meal.expected != (1, 16, after)
+                or k[0] != 6 or k[7] != 1 or not 0 < k[5] <= after or k[8] not in ("0x0262", "曹仁")
+                or not (k[1] == 2 and k[2] in (7, 8, 9) or k[1] == 8 and k[2] in (9, 10, 11))):
+            return
+        hp_before_bonus = k[5] - (after-before)
+        return self.lookup.get(k[:5] + (hp_before_bonus,) + k[6:])
+
+    def decide(self, f, s, c, m, *, hold_fire=False, meal=None):
         self.sample = self.picked = None
         if not self.enable:
             return
@@ -580,7 +597,7 @@ class Counsel:
                     return key, name
             self.current = None
         self.sample = self._key(s, c, m)
-        name = self.lookup.get(self.sample)
+        name = self._choice(f, meal)
         if name and (not hold_fire or name in EVASIVE):
             # Guard/attack cycles can also revisit several adjacent marks.
             # Check displacement from the first mark, not the last step.

@@ -1,22 +1,28 @@
-"""Sun Quan's left-side opening after the leopards at the Nanjun gate."""
+"""Sun Quan's left-side opening with either sword or ice fan."""
 if __package__:
     from .live_huarong import _Seal
     from .live_moves import motion_key
+    from .live_sun_dragon import DragonPress
+    from .live_sun_sword import SwordCover, SwordReturn, SwordRiver
     from .live_throw import bag, positioned
     from .pgm import A, C, D, DOWN, LEFT, RIGHT, UP
 else:
     from live_huarong import _Seal
     from live_moves import motion_key
+    from live_sun_dragon import DragonPress
+    from live_sun_sword import SwordCover, SwordReturn, SwordRiver
     from live_throw import bag, positioned
     from pgm import A, C, D, DOWN, LEFT, RIGHT, UP
 
 
 _BOOK = "0x0225"
+_SWORD = "0x0262"
+_DRAGON = "0x0212"
 
 
 def _match(s, c, m):
     if (s.get("chapter") != 5 or s.get("chapter_signal") != 7 or s.get("phase_byte") != 3
-            or s.get("section_signal") not in (5, 6, 7, 8) or s.get("second_boss") or s.get("exit_hint")
+            or s.get("section_signal") not in (4, 5, 6, 7, 8) or s.get("second_boss") or s.get("exit_hint")
             or (s.get("boss") and s["boss"].get("name") != "孙权")
             or any(c.get(k, {}).get("hp") for k in (38, 39))
             or any(c.get(k, {}).get("role") == 9 and c[k].get("hp") for k in range(29, 35))):
@@ -36,20 +42,24 @@ def _ground(h):
 
 def _opening(s, c, m):
     # The HUD boss entry can lag the active combat slot during a fast ascent.
-    early = s.get("section_signal") == 5 and not s.get("boss") and c[28].get("role") == 9
-    if (s.get("section_signal") not in (5, 6) or c[36]["role"] != 5
+    sword = (s.get("players") or {}).get(1, {}).get("weapon_id_hint") == _SWORD
+    early = s.get("section_signal") in (4, 5) and not s.get("boss") and c[28].get("role") == 9
+    if (s.get("section_signal") not in ((4, 5) if sword else (5, 6)) or c[36]["role"] != 5
             or (not early and (s.get("boss") or {}).get("name") != "孙权") or c[28]["hp"] != 1408
             or not _ground(m[28]) or not 1635 <= m[28]["world_x"] <= 1665 or s.get("pause_combat")):
         return False
-    for slot, hero, weapon in ((36, 5, "0x024D"), (37, 11, "0x0243")):
+    for slot, hero, weapon in ((36, 5, _SWORD if sword else "0x024D"), (37, 11, "0x0243")):
         p = (s.get("players") or {}).get(slot-35, {})
         h = m[slot]
         if (not _ground(h) or not 238 <= h["world_y"] <= 248 or not (1425 <= h["world_x"] <= 1550)
                 or p.get("character_id") != hero or p.get("weapon_id_hint") != weapon
                 or not p.get("gauge_full") or p.get("open_panel") or not p.get("panel_closed")):
             return False
-    return (m[36]["world_x"] > m[37]["world_x"]
-            and (bag(s["players"][2]) or {}).get(_BOOK, 0) > 0)
+    p, q = s["players"][1], s["players"][2]
+    stock = bag(q) or {}
+    can_restore = (sword and p.get("gauge_full") == 1 and q.get("gauge_full") == 3
+                   and max(c[36]["hp"], c[37]["hp"]) <= 45 and stock.get(_DRAGON) == 1)
+    return m[36]["world_x"] > m[37]["world_x"] and (stock.get(_BOOK, 0) > 0 or can_restore)
 
 
 def _align(h, x, y):
@@ -59,7 +69,9 @@ def _align(h, x, y):
 
 
 class IceSun:
-    early = covered = False
+    early = covered = sword = False
+    opening_item = _BOOK
+    sword_cover = river = press = None
     dragon = None
     fire = chase = None
 
@@ -90,7 +102,23 @@ class IceSun:
         self.done = True
 
     def poll(self, f, s, c, m):
-        if self.done or not _match(s, c, m):
+        if not _match(s, c, m):
+            return
+        # An effect may blank both portraits just after the upward strike.
+        # Reacquire the fight from a fresh stand-up, never a half-entered move.
+        if (self.press is None and self.opening_item == _DRAGON and self.sword and self.paid
+                and self.strike is not None and 35 <= f-self.strike <= 130
+                and DragonPress.ready(s, c, m)):
+            self.press = DragonPress(f, c)
+        if self.press is not None:
+            return self.press.poll(f, s, c, m)
+        if (self.river is None and self.opening_item == _BOOK and self.sword and self.sword_cover is None
+                and self.strike is not None and 75 <= f-self.strike <= 195
+                and SwordRiver.ready(s, c, m)):
+            self.river = SwordRiver(f, s["players"][1])
+        if self.river is not None:
+            return self.river.poll(f, s, c, m)
+        if self.done:
             return
         if not hasattr(self, "stages"):
             # Legacy mid-fight snapshots lack event history. Never repeat the book or a cast.
@@ -101,9 +129,14 @@ class IceSun:
             if not _opening(s, c, m):
                 return
             self.start = f
-            self.early = s.get("section_signal") == 5
+            self.sword = s["players"][1].get("weapon_id_hint") == _SWORD
+            self.early = self.sword or s.get("section_signal") == 5
             self.initial = s["players"][1]["gauge_full"]
-        elif (self.last != f-1 or f-self.start > 6600
+            if not (bag(s["players"][2]) or {}).get(_BOOK):
+                self.opening_item = _DRAGON
+        elif (self.last != f-1 and not (self.last == f-2 and self.sword_cover is not None
+                                       and self.sword_cover.after_militia(s))
+              or f-self.start > 6600
               or self.deadline is not None and f > self.deadline):
             return self._stop()
         self.last = f
@@ -127,48 +160,58 @@ class IceSun:
                     return self._stop()
                 return (0, 0), "等孙权实际浮起"
             self.lift = f
-            count = (bag(two) or {}).get(_BOOK, 0)
+            count = (bag(two) or {}).get(self.opening_item, 0)
             if (count < 1 or not two.get("gauge_full") or one.get("gauge_full") is None
                     or one["gauge_full"] >= self.initial):
                 return self._stop()
-            self.book = _Seal(f, _BOOK, count, once=True)
+            self.book = _Seal(f, self.opening_item, count, once=True)
         if self.tap is None:
             if (mode != 12 or f-self.lift > 260 or a["mode"] == 8 or b["mode"] == 8):
                 if two.get("open_panel") == "items":
                     self.done = True
                     return (0, C), "浮空已结束，收起道具盘"
                 return self._stop()
-            first = _align(a, x-(40 if self.covered else 44), y) if f-self.lift > 40 else 0
+            reach = 36 if self.opening_item == _DRAGON else 40 if self.covered else 44
+            first = _align(a, x-reach, y) if f-self.lift > 40 else 0
             if not self.book.done:
                 second = self.book.poll(f, s, 2, two, b)
+                if self.opening_item == _DRAGON:
+                    return (first, second), "确认孙权浮起，血赵云用一次青龙神器补气"
                 return (first, second), "确认孙权浮起，血赵云用一次孙子兵法"
             if not self.paid:
                 stock = bag(two)
-                if self.book.sent is None or stock is None or stock.get(_BOOK, 0) >= self.book.count:
+                if self.book.sent is None or stock is None or stock.get(self.opening_item, 0) >= self.book.count:
                     return self._stop()
                 self.paid = True
-            second = _align(b, x-(28 if self.covered else 30 if self.early else 39), y)
+            second = _align(b, x-(28 if self.covered else 30 if self.early else 39),
+                            y-6 if self.sword else y)
             stones = ((s.get("effects") or {}).get("bagua") or {}).get("stone_ticks")
             if (first or second or not _ground(a) or not _ground(b)
                     or not -32 <= height <= -10 or not 0 < (stones or 0) <= 165):
-                return (first, second), "两人站孙权左侧，等孙权落回扇面"
+                return (first, second), "两人站孙权左侧，等孙权落回攻击范围"
             self.tap, self.origin, self.health = f, x, c[28]["hp"]
         t = f-self.tap
         if self.launch is None:
             if t > 48:
                 return self._stop()
+            # At the sword's first contact, a fan-timed jump passes under
+            # Sun Quan. Wait until the actual knockback approaches its apex.
+            near, far = (60, 75) if self.sword else (24 if self.early else 18, 50)
             if (c[28]["hp"] < self.health and mode == 8 and -95 <= height < 0
-                    and (24 if self.early else 18) <= x-self.origin <= 50 and 0 < x-b["world_x"] <= 98
+                    and near <= x-self.origin <= far and 0 < x-b["world_x"] <= 98
                     and abs(y-b["world_y"]) <= 12 and _ground(b) and two.get("gauge_full")):
                 self.launch = f
             else:
-                return (RIGHT | A if t < 4 else 0, 0), "天罡劈水扇点一下，确认孙权掉血弹飞"
+                face = RIGHT if self.sword and t < 3 else 0
+                name = "赤峰剑" if self.sword else "天罡劈水扇"
+                return (RIGHT | A if t < 4 else 0, face), name + "点一下，确认孙权掉血弹飞"
         step = f-self.launch
         if step < 18:
             return (0, motion_key("28B", RIGHT, step) or 0), "血赵云接子龙朱雀，追孙权落点"
         first = RIGHT | (A if step >= 50 and (t+1) % 10 < 4 else 0)
         if t < 112:
-            return (first, 0), "子龙朱雀命中期间，普通孔明用天罡劈水扇补普通攻击"
+            name = "赤峰剑" if self.sword else "天罡劈水扇"
+            return (first, 0), "子龙朱雀出招期间，普通孔明用" + name + "补普通攻击"
         if self.strike is None:
             if t > (180 if self.covered else 162) or c[28]["hp"] >= self.health-220 or mode not in (8, 12):
                 return self._stop()
@@ -176,12 +219,27 @@ class IceSun:
                 self.strike = f
             else:
                 return (first, 0), "血赵云等孙权落回枪尖，留住最后一格气"
+        if self.sword and (self.sword_cover is not None or SwordCover.ready(s, c, m)):
+            if self.sword_cover is None:
+                self.sword_cover = SwordCover(f)
+            move = self.sword_cover.poll(f, s, c, m)
+            if move is None:
+                return self._stop()
+            return move
         if f-self.strike < 74:
             return (first, motion_key("28A", RIGHT, f-self.strike) or 0), "大鹏展翅追孙权落点"
         second = RIGHT | (A if t % 10 < 4 else 0)
         leopards = [m[k] for k in range(29, 35)
                     if c.get(k, {}).get("role") == 69 and c[k].get("hp") and positioned(m.get(k, {}))]
         left = any(h["world_x"] < a["world_x"] for h in leopards)
+        if self.sword and left and self.withdraw is None and SwordReturn.ready(s, c, m):
+            if not _ground(a) or height >= 0:
+                # Keep the attack direction until the sword is retracting.
+                if (t+1) % 10 < 8:
+                    return (first, second), "孙权起身，等他向左跃起再截击"
+                return (LEFT, LEFT), "赤峰剑收招，两人转身迎向孙权"
+            self.sword_cover = SwordReturn(f)
+            return self.sword_cover.poll(f, s, c, m)
         if self.withdraw is None:
             if (t >= 316 and x >= 1855 and mode == 8 and not height and y >= 234
                     and left):
@@ -189,7 +247,7 @@ class IceSun:
             elif t > 345:
                 return self._stop()
             else:
-                return (first, second), "孙权退到门边，保持扇尖距离压制"
+                return (first, second), "孙权退到门边，保持距离压制"
         if f-self.withdraw < 75:
             return (UP | LEFT, UP | LEFT), "孙权右下起身前，双人往左上避开冲锋"
         if self.covered:

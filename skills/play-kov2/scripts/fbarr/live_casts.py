@@ -35,6 +35,15 @@ def attempts(f, controller):
             if start is not None and 0 <= f-start and motion_key(move, side, f-start) is not None:
                 yield 2, start, side, move, name, palace.cover_targets
     sun = getattr(palace, "sun", None)
+    press = getattr(sun, "press", None)
+    if getattr(press, "last", None) == f:
+        for i, (move, name) in enumerate((("46B", "落雷术"), ("28B", "子龙朱雀"))):
+            cast = press.casts[i]
+            if cast and 0 <= f-cast[0] < 8:
+                yield i+1, cast[0], cast[1], move, name, press.targets if not i and cast[0] == press.start else (1,)
+    river = getattr(sun, "river", None)
+    if getattr(river, "last", None) == f and 0 <= f-river.launch < 8:
+        yield 2, river.launch, RIGHT, "28B", "子龙朱雀", (1,)
     if getattr(sun, "last", None) == f and sun.start is not None:
         for lift in (sun.start+12, sun.last_cast):
             if lift is not None and 0 <= f-lift < 6:
@@ -49,6 +58,24 @@ def attempts(f, controller):
             start = getattr(sun, field, None)
             if start is not None and 0 <= f-start and motion_key(command, LEFT, f-start) is not None:
                 yield 2, start, LEFT, command, name, (1,)
+        cover = getattr(sun, "sword_cover", None)
+        if cover is not None and not sun.done:
+            for seat, field, side, command, name in (
+                    (1, "storm", RIGHT, "46B", "落雷术"), (2, "rush", LEFT, "46B", "猛龙出闸"),
+                    (1, "cast", LEFT, "82B", "八阵图"), (2, "launch", LEFT, "28B", "子龙朱雀")):
+                start = getattr(cover, field, None)
+                if start is not None and f >= start and motion_key(command, side, f-start) is not None:
+                    targets = getattr(cover, "storm_targets", ()) if field == "storm" else (1,)
+                    if targets:
+                        yield seat, start, side, command, name, targets
+    duel = getattr(getattr(controller, "twin_kings", None), "dry", None)
+    if getattr(duel, "last", None) == f and getattr(duel, "scene", None) == "sword":
+        for i, seat, role, skill, title in (
+                (1, duel.fan, 26, "236B", "曹仁天马行空"), (2, duel.lance, 13, "46B", "猛龙出闸")):
+            if seat.move and seat.move[1] == skill and seat.move[3] == role:
+                start, _, side, _, target = seat.move
+                if f >= start and motion_key(skill, side, f-start) is not None:
+                    yield i, start, side, skill, title, (target-27,)
     kings = getattr(getattr(controller, "twin_kings", None), "bagua", None)
     if getattr(kings, "last", None) == f and not kings.done:
         targets = kings.sun - 27, kings.cao - 27
@@ -57,6 +84,11 @@ def attempts(f, controller):
         for at in (kings.launch, kings.repeat):
             if at is not None and 0 <= f-at < 8:
                 yield 2, at, RIGHT, "28B", "子龙朱雀", targets
+        move = getattr(getattr(kings, "press", None), "move", None)
+        if move:
+            at, cmd, side = move
+            name = {"28B": "子龙朱雀", "236B": "日月双华", "28A": "大鹏展翅"}[cmd]
+            yield 2, at, side, cmd, name, targets
         relief = getattr(kings, "relief", None)
         if relief and not relief.done and relief.last == f:
             spear = relief.actions[1]
@@ -66,23 +98,37 @@ def attempts(f, controller):
         if move and move[2] == "28B":
             yield 2, move[0], move[3], "28B", "子龙朱雀", (move[1]-27,)
     entry = getattr(controller, "tomb_entry", None)
+    reserve = getattr(entry, "reserve_path", None)
+    if (getattr(reserve, "last", None) == f and reserve.start is not None
+            and 0 <= f-reserve.start < 8):
+        yield 1, reserve.start, RIGHT, "46B", "落雷术", reserve.targets
     corridor = getattr(entry, "corridor", None)
     step = getattr(corridor, "step", None)
     if (getattr(entry, "last", None) == f and step is not None and 0 <= f-step
             and motion_key("46B", RIGHT, f-step) is not None and corridor.ambush):
         yield 1, step, RIGHT, "46B", "落雷术", tuple(sorted(k-27 for k in corridor.ambush[1]))
     mountain = getattr(controller, "mountain_gate", None)
+    reserve = getattr(mountain, "reserve_pass", None)
+    if getattr(reserve, "last", None) == f and reserve.storm is not None and 0 <= f-reserve.storm < 8:
+        yield 1, reserve.storm, RIGHT, "46B", "落雷术", reserve.targets
     if getattr(mountain, "active_frame", None) == f and 0 <= f-mountain.volley < 6:
         yield 2, mountain.volley, RIGHT, "82B", "长枪阵", mountain.targets
+    for plan in (getattr(mountain, "sword_gate", None), getattr(mountain, "spear_gate", None)):
+        if (getattr(plan, "last", None) == f and getattr(plan, "volley_targets", None)
+                and motion_key("46B", RIGHT, f-plan.volley) is not None):
+            yield 1, plan.volley, RIGHT, "46B", "落雷术", plan.volley_targets
     approach = getattr(route, "approach", None)
     if approach and approach.last == f and approach.casting:
         start, lane, targets = approach.casting
         if 0 <= f-start < 6:
             yield 2, start, RIGHT, "82B", "长枪阵", targets
-    turtle = getattr(route, "turtle", None)
-    if (getattr(turtle, "last", None) == f and getattr(turtle, "volley", None) is not None
-            and 0 <= f-turtle.volley < 6):
-        yield 2, turtle.volley, RIGHT, "82B", "长枪阵", turtle.targets
+    for guard in (getattr(route, "turtle", None), getattr(route, "wing", None)):
+        if (getattr(guard, "storm_last", None) == f and getattr(guard, "storm", None) is not None
+                and motion_key("46B", RIGHT, f-guard.storm) is not None):
+            yield 1, guard.storm, RIGHT, "46B", "落雷术", guard.storm_targets
+        if (getattr(guard, "last", None) == f and getattr(guard, "volley", None) is not None
+                and 0 <= f-guard.volley < 6):
+            yield 2, guard.volley, RIGHT, "82B", "长枪阵", guard.targets
     for room in ("stern", "gate"):
         battle = getattr(route, room, None)
         if battle is None or getattr(battle, "last", None) != f or battle.done:

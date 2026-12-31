@@ -83,6 +83,71 @@ class RoadVolleyTests(unittest.TestCase):
         s["players"][2]["lives_with_current"] = 2
         self.assertIsNone(SwordGate().poll(2, s, c, m))
 
+    def before_portrait(self):
+        s, c, m = staggered()
+        s.update(section_signal=0, boss=None)
+        s["players"][2].update(gauge_full=1)
+        c[37]["hp"] = 7
+        m[28].update(world_x=1553, world_y=210)
+        m[36].update(world_x=1377, world_y=192)
+        m[37].update(world_x=1375, world_y=216)
+        return s, c, m
+
+    def test_spear_makes_room_before_portrait_then_rechecks_charge(self):
+        s, c, m = self.before_portrait()
+        ctrl = SwordGate()
+        self.assertEqual(ctrl.poll(10, s, c, m)[0], (LEFT | UP,) * 2)
+        s.update(section_signal=1, boss=dict(name="周泰"))
+        m[28]["world_x"] = 1423
+        m[36].update(world_x=1309, world_y=172)
+        m[37].update(world_x=1312, world_y=195)
+        self.assertEqual(ctrl.poll(36, s, c, m)[0], (LEFT | UP,) * 2)
+        self.assertTrue(ctrl.short_pull)
+        m[36].update(world_x=1132, world_y=168)
+        m[37].update(world_x=1120, world_y=168)
+        m[28].update(world_x=1245, world_y=222)
+        self.assertEqual(ctrl.poll(37, s, c, m)[0], (0, 0))
+        self.assertIsNone(ctrl.turn)
+        m[28]["world_x"] = 1226
+        self.assertEqual(ctrl.poll(38, s, c, m)[0], (UP, 0))
+        self.assertEqual(ctrl.turn, 38)
+
+    def test_no_early_start_on_an_unverified_actor_or_different_reserves(self):
+        s, c, m = self.before_portrait()
+        for data, key, value in ((c[28], "form", 53), (c[28], "hp", 1000),
+                                 (m[28], "mode", 3), (m[28], "world_x", 1600),
+                                 (c[37], "hp", 38), (s["players"][2], "gauge_full", 2),
+                                 (s["players"][2], "inventory_slot_count", 0),
+                                 (s["players"][1], "gauge_full", 2)):
+            with self.subTest(key=key, value=value):
+                original = data[key]
+                data[key] = value
+                self.assertIsNone(SwordGate().poll(10, s, c, m))
+                data[key] = original
+
+    def test_the_last_ground_charge_needs_earlier_interception(self):
+        s, c, m = staggered()
+        ctrl = SwordGate()
+        ctrl.regroup = ctrl.high = ctrl.short_pull = True
+        ctrl.open, ctrl.since, ctrl.relay = 1, 400, 2
+        m[28].update(mode=3, world_x=1305, world_y=222)
+        m[36].update(world_x=1132, world_y=168)
+        m[37].update(world_x=1154, world_y=172)
+        self.assertEqual(ctrl.poll(460, s, c, m)[0], (UP, 0))
+        self.assertEqual(ctrl.turn, 460)
+
+    def test_a_stalled_entry_cannot_restart_the_retreat(self):
+        s, c, m = self.before_portrait()
+        ctrl = SwordGate()
+        self.assertIsNotNone(ctrl.poll(5, s, c, m))
+        self.assertIsNone(ctrl.poll(51, s, c, m))
+        s.update(section_signal=1, boss=dict(name="周泰"))
+        m[28]["world_x"] = 1423
+        m[36].update(world_x=1309, world_y=172)
+        m[37].update(world_x=1312, world_y=195)
+        self.assertIsNone(ctrl.poll(52, s, c, m))
+        self.assertFalse(ctrl.short_pull)
+
     def test_no_new_retreat_without_the_bolt_wave_and_the_water(self):
         s, c, m = staggered()
         m[28].update(world_x=1488, world_y=210)
@@ -256,6 +321,53 @@ class FloorChargeTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_high_pass_needs_an_upper_approach_and_room_for_both_seats(self):
+        s, c, m = arrival()
+        m[28].update(world_y=184)
+        v = SwordGate()
+        self.assertEqual(v.poll(1, s, c, m)[0], (LEFT | UP, LEFT | UP))
+        self.assertTrue(v.upper_entry)
+        m[28].update(world_x=1264, world_y=168)
+        m[36].update(world_x=1184, world_y=168)
+        m[37].update(world_x=1190, world_y=168)
+        self.assertEqual(v.poll(2, s, c, m)[0], (RIGHT, RIGHT))
+        self.assertFalse(v.regroup)
+
+    def test_second_upper_line_hold_checks_distance_damage_and_facing(self):
+        s, c, m = arrival()
+        v = SwordGate()
+        v.upper_entry, v.relay, v.turn, v.lift = True, 2, 100, 108
+        v.tap, v.where, v.hp = 288, 1237, 588
+        m[36].update(world_x=1210, world_y=221)
+        m[37].update(world_x=1210, world_y=218)
+        m[28].update(world_x=1237, world_y=221, mode=12, vertical_offset=-24)
+        self.assertEqual(v._low_return(294, s, c, m)[0][1], RIGHT)
+        m[28].update(mode=8, world_x=1264, vertical_offset=-74)
+        c[28]["hp"] = 576
+        self.assertEqual(v._low_return(317, s, c, m)[0][1], 0)
+        m[28].update(world_x=1297)
+        c[28]["hp"] = v.hp
+        self.assertEqual(v._low_return(327, s, c, m)[0][1], 0)
+        c[28]["hp"] = 576
+        self.assertEqual(v._low_return(328, s, c, m)[0][1], DOWN)
+        self.assertEqual(v.bird, 328)
+
+    def test_full_strength_regroup_requires_a_low_charge_and_water_or_third_bar(self):
+        s, c, m = arrival()
+        c[36].update(hp=74)
+        c[37].update(hp=61)
+        s["players"][1].update(gauge_full=3)
+        m[28].update(world_x=1508, world_y=233)
+        m[36].update(world_y=182)
+        m[37].update(world_y=195)
+        v = SwordGate()
+        self.assertFalse(v._can_regroup(s, c, m))
+        s["players"][2].update(item_candidates=[dict(slot=1, id="0x021B", count=1)], inventory_slot_count=1)
+        self.assertTrue(v._can_regroup(s, c, m))
+        self.assertTrue(v.high)
+        m[28].update(world_y=217)
+        self.assertFalse(SwordGate()._can_regroup(s, c, m))
+
     def test_turn_before_the_low_charge(self):
         s, c, m = arrival()
         v = SwordGate()

@@ -1,6 +1,6 @@
 """Mainland 204, solo N chapter 2. Navigation and gate only, no combat replay."""
 if __package__:
-    from . import live_items as items, reactions
+    from . import live_items as items, live_weapon_policy as weapons, reactions
     from .kov2_state import xinye_up_arrow
     from .live_moves import motion_key, STYLES
     from .live_squad import _target
@@ -9,6 +9,7 @@ if __package__:
     from .pgm import A, B, LEFT, RIGHT, UP, DOWN
 else:
     import live_items as items
+    import live_weapon_policy as weapons
     import reactions
     from kov2_state import xinye_up_arrow
     from live_moves import motion_key, STYLES
@@ -22,12 +23,14 @@ REWARDS = {6: DAGGER, 17: DAGGER, 8: KNIFE, 19: KNIFE, 3: BOW, 14: BOW}
 NAMES = {DAGGER: "血匕首", KNIFE: "巫刀", BOW: "祝融神火弓"}
 
 
-def _wanted(role, player):
+def _wanted(role, player, weapon_goal=None):
     code = REWARDS.get(role)
     inv = bag(player)
     if not code or inv is None or player.get("weapon_id_hint") == code or inv.get(code):
         return None
-    return code if len(inv) < 8 else None
+    if not weapons.safe(player.get("character_id"), code) and code != weapon_goal:
+        return None
+    return code if weapons.spare_room(inv) else None
 
 
 def _tap(f):
@@ -56,9 +59,11 @@ class Xinye:
 
     # Older practice checkpoints predate this option.
     eagle_approach = False
+    weapon_goal = None
 
-    def __init__(self, *, roof=True, upper=True, armory=True, eagle_approach=False):
+    def __init__(self, *, roof=True, upper=True, armory=True, eagle_approach=False, weapon_goal=None):
         self.roof, self.upper, self.armory = roof, upper, armory
+        self.weapon_goal = weapon_goal
         self.eagle_approach = eagle_approach
         self.previous = self.phase = self.role = self.prompt = None
         self.prompt_at = self.opening = self.alley = self.exit = None
@@ -91,7 +96,7 @@ class Xinye:
         phase, prompt = s.get("phase_byte"), s.get("prompt")
         if self.previous != f-1 or (role is not None and self.role not in (None, role)):
             self.__init__(roof=self.roof, upper=self.upper, armory=self.armory,
-                          eagle_approach=self.eagle_approach)
+                          eagle_approach=self.eagle_approach, weapon_goal=self.weapon_goal)
         if self.phase != phase:
             self._reset_room()
             self.opening = self.alley = None
@@ -115,7 +120,7 @@ class Xinye:
         blade = role in (0, 11) and (self.entered or phase in (1, 2, 3, 5))
         if role in REWARDS or blade:
             if getattr(self, "equipment", None) is None:
-                self.equipment = Exchange(quiet_frames=7 if blade else 1)
+                self.equipment = Exchange(quiet_frames=7 if blade else 1, weapon_goal=self.weapon_goal)
             if role in (3, 14):
                 # Defeated bandits blink out for four frames at a time.
                 # Wait through a full flash before opening the item wheel.
@@ -135,7 +140,7 @@ class Xinye:
                 or (p.get("lives_with_current") or 0) <= 0):
             self.cast = None
             return
-        want = _wanted(role, p)
+        want = _wanted(role, p, self.weapon_goal)
         if prompt:
             self.cast = None
             if prompt == "river_route" and phase == 1:

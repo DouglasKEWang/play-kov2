@@ -35,6 +35,54 @@ class GateTest(unittest.TestCase):
         if reply:
             return reply[1]
 
+    def sword_front(self):
+        one = self.s["players"][1]
+        one.update(weapon_id_hint="0x0262", gauge_full=0, inventory_slot_count=1, selected_slot=1,
+                   hud_item_id="0x0223", hud_item_count=1,
+                   item_candidates=[dict(id="0x0223", slot=1, count=1)])
+        self.two.update(gauge_full=0, hud_item_id="0x022D", hud_item_count=3,
+                        item_candidates=[dict(id="0x022D", slot=1, count=3)])
+        self.m.update({36: foot(482, 180), 37: foot(495, 204)})
+        for i, x, y in ((28, 65508, 211), (29, 579, 191), (30, 581, 210)):
+            self.c[i] = dict(role=53, form=53, hp=80)
+            self.m[i] = foot(x, y, 1)
+
+    def test_sword_pass_uses_water_troops_once_then_the_selected_lotus(self):
+        self.sword_front()
+        self.assertIsNone(self.tick(busy=True))
+        self.assertEqual(self.tick(), (D, LEFT | UP))
+        self.assertEqual(self.tick(), (LEFT, LEFT | UP))
+        self.m[36] = foot(430, 180)
+        self.m[37] = foot(450, 191)
+        self.assertEqual(self.tick(), (0, 0))
+        for k in (28, 29, 30):
+            self.c.pop(k)
+        self.assertIsNone(self.tick())
+        self.m.update({36: foot(1451, 186), 37: foot(1503, 199)})
+        for i in range(28, 34):
+            role = 47 if i == 28 else 48
+            self.c[i] = dict(role=role, form=role, hp=75)
+            self.m[i] = foot(1614 if i == 28 else 1540, 195, 1)
+            if i < 33:
+                self.assertIsNone(self.tick())
+        self.assertEqual(self.tick(), (0, D))
+        self.assertEqual(self.tick((RIGHT, A)), (0, A))
+        self.f += 30
+        self.assertIsNone(self.tick())
+
+    def test_sword_pass_does_not_replace_a_throw_or_use_a_different_stack(self):
+        self.sword_front()
+        self.assertIsNone(self.tick((D, 0)))
+        self.s["players"][1]["hud_item_id"] = "0x022D"
+        self.assertIsNone(self.tick())
+        self.s["players"][1]["hud_item_id"] = "0x0223"
+        self.assertIsNone(self.tick(busy=True))
+        self.two["gauge_full"] = 2
+        self.assertIsNone(self.tick())
+        self.two["gauge_full"] = 0
+        self.s["sprites"].pop()
+        self.assertIsNone(self.tick())
+
     def flank(self):
         self.tick()
         self.m.update({36: foot(538, 182), 37: foot(477, 168)})

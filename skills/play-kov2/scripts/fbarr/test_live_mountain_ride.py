@@ -44,6 +44,112 @@ class MountainCase(unittest.TestCase):
         return step[1] if step else None
 
 
+class WallReserve(MountainCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = MountainRide()
+        self.a.update(player("0x0262", "0x023A", 2), equipment_slot_count=1,
+                      equipment_candidates=[dict(slot=1, count=1, id="0x026B")])
+        self.b.update(gauge_full=0, equipment_slot_count=1,
+                      equipment_candidates=[dict(slot=1, count=1, id="0x026D")])
+        self.m[28] = foot(1729, 190, 1)
+        self.m[36], self.m[37] = foot(1568, 188), foot(1566, 205)
+        for k, role in ((29, 48), (30, 58), (31, 59)):
+            self.c[k], self.m[k] = actor(role, 55), foot(885, 185, 1)
+
+    def test_seals_wait_for_the_rear_wave(self):
+        self.assertIsNone(self.tick(busy=True))
+        self.assertEqual(self.tick(), (0, 0))
+        self.m[31]["world_x"] = 1321
+        self.assertEqual(self.tick(), (D, D))
+        self.assertEqual(self.tick(), (0, 0))
+        self.assertFalse(self.plan.paid)
+        self.a["item_candidates"][0]["count"] = 1
+        self.b.update(inventory_slot_count=0, item_candidates=[])
+        self.assertEqual(self.tick(), (0, 0))
+        self.assertEqual(self.plan.paid, {1, 2})
+
+    def test_no_seal_on_charge_missing_receipt_or_discontinuity(self):
+        self.a["item_candidates"][0]["count"] = 1
+        self.assertIsNone(self.tick())
+        self.a["item_candidates"][0]["count"] = 2
+        self.assertEqual(self.tick(), (0, 0))
+        self.f += 5
+        self.m[31]["world_x"] = 1321
+        self.assertIsNone(self.tick())
+        self.assertIsNone(self.tick())
+
+    def test_spear_in_emperor_armour_with_two_bars_waits_for_militia_reach(self):
+        self.s["section_signal"] = 1
+        self.assertIsNone(self.tick())
+        self.b["gauge_full"] = 2
+        self.assertEqual(self.tick(), (0, 0))
+        self.assertTrue(self.plan.spear_front)
+        self.m[31]["world_x"] = 1321
+        self.assertEqual(self.tick(), (0, 0))
+        self.m[31]["world_x"] = 1366
+        self.assertEqual(self.tick(), (D, D))
+
+    def test_charge_book_waits_for_contact_and_never_repeats(self):
+        def press():
+            self.f += 1
+            return self.plan._pin_rider(self.f, self.s, self.c, self.m, 2, self.b)
+        self.b.update(player("0x0243", "0x0225", 1), gauge_full=2)
+        self.assertIsNone(press())
+        self.c[36]["role"] = 26
+        self.assertIsNone(press())
+        self.m[28] = foot(1548, 190, 3)
+        self.assertIsNone(press())
+        self.m[28]["mode"] = 1
+        self.b["gauge_full"] = 1
+        self.assertIsNone(press())
+        self.b["gauge_full"] = 2
+        self.assertEqual(press(), D)
+        self.assertEqual(press(), 0)
+        self.b.update(inventory_slot_count=0, item_candidates=[])
+        self.assertEqual(press(), 0)
+        self.assertTrue(self.plan.charge_book.done)
+        self.assertIsNone(press())
+
+    def test_first_cao_ren_stops_attacking_when_charge_restarts(self):
+        def press():
+            self.f += 1
+            return self.plan._pin_rider(self.f, self.s, self.c, self.m, 1, self.a)
+        self.m[36], self.m[28] = foot(1487, 204), foot(1434, 198, 8)
+        self.assertIsNone(press())
+        self.c[36]["role"] = 26
+        self.c[28]["hp"] = 249
+        self.assertEqual(press(), LEFT | A)
+        self.assertIsNone(press())
+        self.f += 6
+        self.m[28]["mode"] = 3
+        self.assertEqual(press(), UP)
+        self.plan.hold.clear()
+        self.plan.extra = self.f
+        self.assertIsNone(press())
+
+    def test_book_requires_a_real_dismount_and_lethal_threat(self):
+        self.plan.wall_wheels = {}
+        self.plan.confirmed = True
+        self.plan.extra = self.f - 100
+        self.c[37]["hp"] = 2
+        self.b.update(player("0x0243", "0x0225", 1), gauge_full=0)
+        def press():
+            self.f += 1
+            answer = self.plan.follow(self.f, self.s, self.c, self.m, (LEFT, RIGHT))
+            return answer[1] if answer else None
+        self.assertIsNone(press())
+        self.c[28] = actor(45, 195)
+        self.m[28] = foot(1587, 220, 1)
+        self.c[37]["hp"] = 19
+        self.assertIsNone(press())
+        self.c[37]["hp"] = 2
+        self.assertEqual(press(), (LEFT, D))
+        self.b.update(inventory_slot_count=0, item_candidates=[])
+        self.assertEqual(press(), (LEFT, 0))
+        self.assertIsNone(press())
+
+
 class Arrival(MountainCase):
     def setUp(self):
         super().setUp()

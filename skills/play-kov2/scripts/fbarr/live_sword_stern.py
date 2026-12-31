@@ -88,7 +88,7 @@ class SwordStern:
     upper = level = False
     wall = recast = floating = touched = follow = None
     release = extra = None
-    walking = blades = pinned_once = False
+    walking = blades = pinned_once = short_landing = False
 
     def __init__(self):
         self.started = self.cast = self.lift = self.tap = self.bird = None
@@ -141,24 +141,30 @@ class SwordStern:
             bars = team.get(2, {}).get("gauge_full")
             grounded = (bars in (1, 2, 3, 4, 5) and not h and 100 <= x-ax <= 115)
             pinned = (bars == 0 and x >= 1120 and -6 <= h <= 0 and 78 <= x-ax <= 86)
-            if (225 <= f-self.bird <= 305 and k == 8 and x >= 1030 and (grounded or pinned)
+            # When the first launch falls short of the rail, the next sword hit
+            # sends Gan Ning across the remaining deck. Leave room to run after it.
+            short = (bars == 0 and 990 <= x < 1050 and -6 <= h <= 0 and 80 <= x-ax <= 84
+                     and team.get(1, {}).get("gauge_full") in (3, 4, 5))
+            if (225 <= f-self.bird <= 305 and k == 8 and (short or x >= 1030 and (grounded or pinned))
                     and 315 <= c[28]["hp"] <= 350 and abs(y-ay) <= 5 and abs(y-by) <= 20
                     and 20 <= x-bx <= 46 and a["mode"] == b["mode"] == 2
                     and not a["vertical_offset"] and not b["vertical_offset"]
                     and not (s.get("effects") or {}).get("bagua")
                     and team.get(1, {}).get("gauge_full") in (1, 2, 3, 4, 5)
                     and all(team.get(i, {}).get("panel_closed") for i in (1, 2))):
-                self.blades = pinned
+                self.short_landing = short
+                self.blades = short or pinned
                 self._hold(f, ax)
+        finish = (self.short_landing and 0 < c[28]["hp"] <= 40
+                  and 0 <= x-ax <= 34 and 0 <= x-bx <= 16)
         if (self.blades and not self.pinned_once and self.tap is not None and f-self.tap >= 340
-                and k == 8 and not h and x >= 1120 and abs(x-ax) <= 2 and 20 <= x-bx <= 44
-                and abs(y-ay) <= 3 and abs(y-by) <= 12 and 86 <= c[28]["hp"] <= 120
+                and k == 8 and not h and x >= 1120 and abs(y-ay) <= 3 and abs(y-by) <= 12
+                and (finish or abs(x-ax) <= 2 and 20 <= x-bx <= 44 and 86 <= c[28]["hp"] <= 120)
                 and a["mode"] == b["mode"] == 2 and not a["vertical_offset"] and not b["vertical_offset"]
                 and not (s.get("effects") or {}).get("bagua")
                 and all(team.get(i, {}).get("panel_closed") for i in (1, 2))
                 and team[1].get("gauge_full") in (2, 3, 4, 5) and team[2].get("gauge_full") == 0):
-            # One final hold at the wall only after the swordsman has
-            # recovered on top of the downed foe. Keep one bar for Kongming.
+            # Both players have recovered at the wall. Keep one bar for Kongming.
             self.pinned_once = True
             self._hold(f, ax)
         if self.cast is None:
@@ -236,13 +242,19 @@ class SwordStern:
             # At the wall, a clean sword hit can lift Gan Ning without
             # moving him horizontally. Keep B out of the empty spear input.
             n = f-self.tap-14
-            if (n > 400 or x < 1050 or c[28]["hp"] >= self.hp or abs(x-ax) > 48
-                    or abs(x-bx) > 60 or abs(y-ay) > 10 or abs(y-by) > 16):
+            minimum, sword, spear = (990, 140, 156) if self.short_landing else (1050, 48, 60)
+            if (n > 400 or x < minimum or c[28]["hp"] >= self.hp or abs(x-ax) > sword
+                    or abs(x-bx) > spear or abs(y-ay) > 10 or abs(y-by) > 16):
                 self.done = True
                 return
             if k not in (8, 12):
                 return
             first = RIGHT | (A if n % 10 < 4 else 0)
+            if self.short_landing:
+                if x-ax > 46:
+                    first = RIGHT
+                if x-bx > 53:
+                    return (first, RIGHT), "甘宁向右弹飞，血赵云跟进到枪尖能打到的位置"
             if c[28]["hp"] > 85:
                 return (first, motion_key("28A", RIGHT, n % 45) or 0), "赤峰剑补伤，血赵云用大鹏展翅追击"
             second = UP if by-y >= 7 else RIGHT | A if n % 12 < 3 else 0

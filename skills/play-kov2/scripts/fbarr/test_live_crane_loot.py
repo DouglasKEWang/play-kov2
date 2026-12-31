@@ -131,6 +131,14 @@ class CraneLootTests(unittest.TestCase):
         self.assertIsNone(at.poll(14, s, c, m))
         self.assertIsNone(at.poll(15, s, c, m))
 
+    def test_sword_keeps_the_post_battle_meal_separate(self):
+        s, c, m = rest()
+        s["players"][1]["weapon_id_hint"] = "0x0262"
+        pack(s["players"][1], ("0x0230", 1), ("0x022D", 1))
+        self.assertEqual(CraneLoot().poll(10, s, c, m)[1:], (LEFT | UP, RIGHT))
+        s["section_signal"] = 4
+        self.assertIsNone(CraneLoot().poll(10, s, c, m))
+
     def test_use_other_seat_when_health_or_seal_counts_change(self):
         s, c, m = rest()
         c[36]["hp"] = 9

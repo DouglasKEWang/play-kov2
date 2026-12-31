@@ -188,6 +188,14 @@ class Trial(unittest.TestCase):
         self.assertIsNone(ai.retreat)
         self.assertEqual(ai.labels[1], "拾取火焰弹")
 
+    def test_single_hero_weighs_the_roast_against_the_distance_back(self):
+        meal = dict(kind="food", center_x=133, lane_y=197, observed_heal_pixels=40)
+        s = dict(chapter=5, chapter_signal=7, phase_byte=3, section_signal=7, drops=[meal])
+        p = dict(hp_pixels=64, hp_width=104, lives_with_current=2, center_x=420, lane_y=192)
+        self.assertIsNone(solo.Pilot()._take(100, s, p, ()))
+        for patch in (dict(lives_with_current=1), dict(hp_pixels=52), dict(center_x=230)):
+            self.assertEqual(solo.Pilot()._take(100, s, dict(p, **patch), ())[0], LEFT)
+
     def test_ice_fan_has_time_to_finish_the_pickup_after_guarding(self):
         pilot = solo.Pilot()
         p = dict(center_x=121, lane_y=195, item_candidates=[], weapon_id_hint="0x024D")

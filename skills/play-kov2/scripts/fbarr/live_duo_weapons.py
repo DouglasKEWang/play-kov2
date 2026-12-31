@@ -2,11 +2,13 @@
 if __package__:
     from . import reactions
     from .live_moves import motion_key
+    from .live_weapon_policy import discardable, is_weapon
     from .live_huarong import _Seal
     from .live_throw import bag, positioned
     from .live_duo_turtle import Turtle
     from .live_sword_stern import SwordStern
     from .live_sword_gate import SwordGate
+    from .live_gate_wing import GateWing
     from .live_palace_approach import PalaceApproach
     from .live_fan_palace import FanPalace
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
@@ -16,11 +18,13 @@ if __package__:
 else:
     import reactions
     from live_moves import motion_key
+    from live_weapon_policy import discardable, is_weapon
     from live_huarong import _Seal
     from live_throw import bag, positioned
     from live_duo_turtle import Turtle
     from live_sword_stern import SwordStern
     from live_sword_gate import SwordGate
+    from live_gate_wing import GateWing
     from live_palace_approach import PalaceApproach
     from live_fan_palace import FanPalace
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
@@ -137,6 +141,8 @@ class WeaponRoutes:
             if following:
                 return following
         if not _pair(s, c, m):
+            if raw == 7 and s.get("chapter") == 5 and phase == 8:
+                return self.turtle.follow_out(f, s, c, m)
             return
         p, z = s["players"][1], s["players"][2]
         if (z.get("open_panel") and not (phase == 2 and raw == 7 and z.get("open_panel") == "items"
@@ -144,6 +150,12 @@ class WeaponRoutes:
                 or p.get("open_panel") not in (None, "items")):
             return
         if raw == 7 and s.get("chapter") == 5 and phase in (1, 2, 8):
+            if phase == 1:
+                if not hasattr(self, "wing"):
+                    self.wing = GateWing()
+                cover = self.wing.poll(f, s, c, m)
+                if cover is not None:
+                    return cover
             return self.turtle.poll(f, s, c, m)
         if (raw != 4 or s.get("chapter") != 4 or phase not in (2, 3, 5, 18)
                 or p.get("weapon_id_hint") not in (FAN, "0x0248", SWORD)):
@@ -305,7 +317,7 @@ class WeaponRoutes:
     def _space(self, f, s, p, me):
         stock = bag(p)
         if self.mail is None:
-            if self.made_space or not stock or SWORD in stock or len(stock) < 8:
+            if self.made_space or not stock or len(stock) < 8 or any(map(is_weapon, stock)):
                 return
             # Prefer a replaceable basic stack. Never touch a weapon, herb,
             # seal, book or the dragon water reserved for the next fight.
@@ -395,9 +407,27 @@ class WeaponRoutes:
         if step is None:
             return
         key, label = step
-        if key == B | C and self.treasure.drop is not None:
-            self.treasure.leave = True
-            return (0, 0), "确认赤峰剑在手，保留五火神焰扇"
+        if key == B | C and t.drop is not None:
+            # Treasure checked the selected item against the closed wheel.
+            # Require the complete post-swap inventory and a free seat.
+            stock, old = bag(p), getattr(t, "replaced", FAN)
+            if (t.drop != f or t.used is None or m[36]["mode"] != 2 or m[36]["vertical_offset"]
+                    or p.get("weapon_id_hint") != SWORD or not stock or stock.get(old) != 1
+                    or SWORD in stock or z.get("open_panel")
+                    or not discardable(p.get("character_id"), SWORD, old)):
+                return (0, 0), "等换装确认，松开投掷键"
+            self.after_drop = {code: n for code, n in stock.items() if code != old}
+            name = "五火神焰扇" if old == FAN else "长剑"
+            return (B | C, 0), "确认赤峰剑在手，丢出" + name
+        if getattr(self, "after_drop", None) is not None:
+            if (p.get("weapon_id_hint") == SWORD and bag(p) == self.after_drop
+                    and f - t.drop >= 17):
+                self.after_drop = None
+                t.leave = True
+                return (0, 0), "已腾出一格，只留赤峰剑"
+            if not t.leave:
+                return (0, 0), "等旧武器离包，不重复投掷"
+            self.after_drop = None
         if self.treasure.leave or label == "离开五箱房":
             return (key, UP | LEFT), label
         mate = _walk(m[37], 109, 163)

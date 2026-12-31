@@ -4,6 +4,7 @@ from typing import NamedTuple
 if __package__:
     from .boss_guard import BossGuard
     from .live_crane_corner import CraneCorner
+    from .live_reserve_corridor import CraneFinish
     from .live_huarong import _Seal
     from .solo_river import _shore
     from .live_moves import motion_key
@@ -13,6 +14,7 @@ if __package__:
 else:
     from boss_guard import BossGuard
     from live_crane_corner import CraneCorner
+    from live_reserve_corridor import CraneFinish
     from live_huarong import _Seal
     from solo_river import _shore
     from live_moves import motion_key
@@ -267,6 +269,7 @@ class _TombLine(NamedTuple):
 _WIND = _TombLine("28B", 66, 85, 12, 116, -68, 35)
 _COVER = _TombLine("46B", 67, 88, 11, 116, -70, 33)
 _FLANK = _TombLine("46B", 73, 90, 10, 125, -55, 33, 0)
+_CLOSE = _TombLine("46B", 49, 62, 8, 110, -74, 31, 24)
 _CAVE = _TombLine("28B", 90, 80, 12, 120, -66, 34)
 _FIRE = _TombLine("46B", 72, 80, 16, 120, -66, 32)
 _RIVER = _TombLine("46B", 52, 88, 9, 120, -66, 32)
@@ -279,6 +282,15 @@ def _swordsman(c, m, x, y):
               and m[k]["mode"] in (1, 2, 3, 6) and m[k]["vertical_offset"] >= -36
               and abs(m[k]["world_x"] - x) <= 111 and abs(m[k]["world_y"] - y) <= 28]
     return active[0] if len(active) == 1 else None
+
+
+def sword_reserve(s, c):
+    """Both can cast on approach. Leave the naval order and water in reserve."""
+    players = s.get("players") or {}
+    a, b = players.get(1) or {}, players.get(2) or {}
+    return (a.get("weapon_id_hint") == "0x0262" and b.get("weapon_id_hint") == "0x0243"
+            and a.get("gauge_full") in (3, 4, 5) and b.get("gauge_full") in (1, 2)
+            and 0 < (c.get(37, {}).get("hp") or 0) <= 24 and (bag(b) or {}).get("0x0213") == 1)
 
 
 def _formation(c, m):
@@ -298,7 +310,8 @@ def _move_name(i, cmd):
 
 class TombPair:
     """Kongming spends his charge on the flying target. Both seats fight on the ground."""
-    corner = None
+    corner = regroup = None
+    fed = sword_cover = False
 
     def __init__(self):
         self.style = {1: KongmingGuard(), 2: BloodZhaoYunGuard()}
@@ -316,6 +329,30 @@ class TombPair:
         if getattr(self, "naval", None) is not None:
             self.naval_done = True
         self.naval = None
+
+    def _regroup(self, s, combat, motion):
+        """After a confirmed meal, turn together as the crane crosses behind."""
+        if (not self.fed or self.equipment != ("0x024D", "0x0243")
+                or self.line is None or not 1 < combat[self.slot]["hp"] <= 430):
+            self.regroup = None
+            return
+        # The portrait can blink while the bird attacks. Keep the new spacing
+        # across that gap, but never transfer it to a different actor.
+        if self.regroup and self.regroup[0] == self.slot:
+            self.line = self.regroup[1]
+            return
+        hero, bird = motion[36], motion[self.slot]
+        dx = hero["world_x"] - bird["world_x"]
+        dy = abs(hero["world_y"] - bird["world_y"])
+        charge = s["players"][1].get("gauge_full")
+        if (self.line == _WIND and charge == 1 and dx > 0 and (dx <= 25 or dy >= 36)):
+            self.line = _FLANK
+        elif charge == 0 and ((self.line == _COVER and dx >= 80)
+                              or (self.line == _WIND and combat[self.slot]["hp"] <= 264)):
+            self.line = _CLOSE
+        else:
+            return
+        self.regroup = self.slot, self.line
 
     def _escort(self, f, s, combat, motion):
         # Oil river reaches the same room one section earlier. Only the actual
@@ -407,25 +444,35 @@ class TombPair:
         if self.slot != slot or not self.equipment:
             charged = (seats[1].get("gauge_full") in (3, 4, 5) and seats[2].get("gauge_full") == 0)
             ice = weapons[0] == "0x024D"
+            # The sword-and-spear approach is visible before the boss
+            # portrait. Farther in, require the meal receipt to resume it.
+            sword = weapons[0] == "0x0262" and (self.fed or s.get("section_signal") in (4, 5))
             river = (weapons[0] == "0x024C" and _ambush(s, combat, motion, slot)
                      and seats[1].get("gauge_full") == 1 and seats[2].get("gauge_full") in (1, 2)
                      and (bag(seats[1]) or {}).get("0x0223") == 2)
             fire = (weapons[0] == "0x024C" and (s.get("section_signal") == 5 or river)
                     and all(type(p.get("gauge_full")) is int and 1 <= p["gauge_full"] <= 5
                             for p in seats.values()))
-            if ice and not all(type(p.get("gauge_full")) is int and 0 <= p["gauge_full"] <= 5
+            if (ice or sword) and not all(type(p.get("gauge_full")) is int and 0 <= p["gauge_full"] <= 5
                                for p in seats.values()):
                 return
-            if ((self.slot != slot and not (charged or ice or fire))
+            if ((self.slot != slot and not (charged or ice or sword or fire))
                     or weapons[0] not in ("0x024C", "0x024D", "0x0261", "0x0262") or weapons[1] != "0x0243"
                     or any(p.get("open_panel") for p in seats.values())
                     or combat[slot]["hp"] <= 1 or motion[slot]["vertical_offset"] >= -12):
                 return
             # Keep the opening formation through a brief HUD flash. Rebuild it on
             # a real target change, a weapon change or a break in observations.
-            if (self.slot != slot or ice != (self.line not in (None, _FIRE, _RIVER))
+            if sword and sword_reserve(s, combat):
+                self.sword_cover = True
+                # One Eight Trigrams can catch both rulers in the courtyard.
+                self.keep_bar = ((bag(seats[1]) or {}).get("0x0228") == 1
+                                 and (bag(seats[2]) or {}).get("0x021B") == 1)
+            if (self.slot != slot or (ice or sword) != (self.line not in (None, _FIRE, _RIVER))
                     or self.line in (_FIRE, _RIVER) and weapons[0] != "0x024C"):
-                self.line = _formation(combat, motion) if ice else _FIRE if fire else None
+                self.line = _formation(combat, motion) if ice else _FIRE if fire or sword else None
+                if sword and self.sword_cover:
+                    self.line = _COVER
                 if river and fire:
                     self.line = _RIVER
             self._reset_actions()
@@ -439,6 +486,7 @@ class TombPair:
             self.corner = CraneCorner()
         if self.corner.observe(f, s, combat, motion, slot):
             self.line = _CAVE
+        self._regroup(s, combat, motion)
         self.shield.observe(f, s, combat, motion)
         commands = [self._seat(f, s, combat, motion, i) for i in (1, 2)]
         self.prev = {i: commands[i-1][0] for i in (1, 2)}
@@ -540,6 +588,12 @@ class TombPair:
         return key, "血赵云在鹤下追击，普通孔明核对水兵策"
 
     def _seat(self, f, s, combat, motion, i):
+        if self.fed and self.equipment == ("0x0262", "0x0243") and s.get("section_signal") == 6:
+            if not hasattr(self, "finish"):
+                self.finish = CraneFinish()
+            action = self.finish.poll(f, s, combat, motion, i, self.slot)
+            if action:
+                return action
         if self.corner and self.corner.slot == self.slot:
             assist = self.corner.poll(f, s, combat, motion, i, self.prev[i], i in self.moves)
             if assist is not None:
@@ -618,7 +672,10 @@ class TombPair:
             if can_cast and target["mode"] in _HOVER and ready(p) and (p.get("gauge_full") or 0) > 0:
                 if i == 2 and distance <= self.line.launch and gap <= 18 and -100 <= height <= -9:
                     return self._action(f, i, "28B", side, hp)
-                if (i == 1 and distance < 205 and abs(height) < 120
+                reserve = (getattr(self, "keep_bar", False) and self.sword_cover
+                           and self.equipment == ("0x0262", "0x0243")
+                           and p.get("gauge_full") == 1)
+                if (i == 1 and not reserve and distance < 205 and abs(height) < 120
                         and (self.line.spell == "46B" or (gap <= 24 and distance <= 110))):
                     return self._action(f, i, self.line.spell, side, hp)
             space = self.line.fan if i == 1 else self.line.lance
@@ -694,13 +751,125 @@ def bear_cover(s, combat, motion, keys):
 
 
 class Bears:
-    """Turn back for the last isolated bear before it drops off the left edge."""
-    flank = paired = smoke = None
+    """Break a two-edge camera lock or turn back for the last isolated bear."""
+    flank = paired = smoke = counter = None
+
+    def leave_last_hit(self, f, s, combat, motion, keys):
+        """One bear adds eight pixels to the finisher. Let the sword earn the missing bar."""
+        if (s.get("section_signal") not in (7, 8) or s.get("boss") or s.get("second_boss")
+                or s.get("pause_combat") or not _pair(s, combat, motion) or keys[1] & (B | C | D)):
+            return
+        one, two = s["players"][1], s["players"][2]
+        bar = one.get("gauge_pixels")
+        if (one.get("weapon_id_hint") != "0x0262" or two.get("weapon_id_hint") != "0x0243"
+                or one.get("lives_with_current") != 2 or two.get("lives_with_current") != 1
+                or one.get("gauge_full") != 0 or two.get("gauge_full") != 0
+                or type(bar) is not int or not 48 <= bar < 64
+                or (bag(two) or {}).get("0x021B") != 1 or (bag(one) or {}).get("0x021B")
+                or any(not p.get("panel_closed") or p.get("open_panel") for p in (one, two))):
+            return
+        live = [k for k in range(28, 36) if combat.get(k, {}).get("hp")]
+        if (not 1 <= len(live) <= 2 or bar + len(live)*8 < 64
+                or any(combat[k].get("role") != 67 or combat[k].get("form") != 67
+                       or not positioned(motion.get(k, {})) for k in live)):
+            return
+        k = min(live, key=lambda i: combat[i]["hp"])
+        a, b, bear = motion[36], motion[37], motion[k]
+        if (combat[k]["hp"] > 60 or bear["mode"] not in (2, 3, 8)
+                or bear["mode"] == 3 and abs(bear["world_x"]-b["world_x"]) < 140
+                or a["mode"] not in (2, 3, 6) or b["mode"] not in (2, 3, 6)
+                or abs(bear["world_x"]-a["world_x"]) > 148 or abs(bear["world_y"]-a["world_y"]) > 20
+                or any(i != k and abs(motion[i]["world_x"]-b["world_x"]) < 164 for i in live)):
+            return
+        if getattr(self, "yield_bear", None) != k:
+            self.yield_bear, self.yield_since = k, f
+        if f-self.yield_since < 190:
+            return "白熊已残血，血赵云停手让普通孔明攒出八阵图", keys[0], 0
+
+    def _counter(self, f, s, c, m, bears):
+        """Cover the exposed caster while the spear interrupts the raised paw."""
+        old, self.counter = self.counter, None
+        if (len(bears) != 2 or self.flank is not None or s.get("pause_combat")
+                or s.get("section_signal") not in (6, 7, 8) or c[36]["hp"] >= c[37]["hp"]
+                or s["players"][1].get("weapon_id_hint") not in ("0x024D", "0x0262")
+                or s["players"][2].get("weapon_id_hint") != "0x0243"):
+            return
+        left, right = sorted(bears, key=lambda k: m[k]["world_x"])
+        paw, caster, spear = m[left], m[36], m[37]
+        x, y = paw["world_x"], paw["world_y"]
+        dx = spear["world_x"] - x
+        if (paw["mode"] != 3 or paw["vertical_offset"] or y <= 215
+                or m[right]["world_x"] - spear["world_x"] <= 165
+                or not 0 < caster["world_x"] - x <= 120 or not 0 < dx <= 190
+                or max(abs(y - hero["world_y"]) for hero in (caster, spear)) >= 25):
+            return
+        identity = left, right, c[36]["hp"], c[37]["hp"]
+        if old and old[0] == f - 1:
+            start, strike = old[2:]
+            if old[1] != identity or f - start >= 22 or caster["mode"] != 2 or spear["mode"] not in (2, 6):
+                # Do not start a second input sequence against the same
+                # raised paw while waiting for a hit or a recovery.
+                self.counter = f, *old[1:]
+                return
+        else:
+            if (not x < caster["world_x"] < spear["world_x"] or dx <= 120
+                    or any(p["mode"] != 2 or p["vertical_offset"] for p in (caster, spear))):
+                return
+            start, strike = f, None
+        if strike is None and dx <= 160:
+            strike = f
+        self.counter = f, identity, start, strike
+        key = LEFT if strike is None else motion_key("28A", LEFT, f - strike) or 0
+        return "普通孔明格挡熊爪，血赵云靠近后用大鹏展翅截击", LEFT | C, key
+
+    def _wall_pair(self, f, s, c, m, bears):
+        """A single bear on the left can claw twice before the next normal hit."""
+        if (len(bears) != 1 or s.get("section_signal") not in (6, 7)
+                or s["players"][1].get("weapon_id_hint") != "0x0262"
+                or s["players"][2].get("weapon_id_hint") != "0x0243"):
+            return
+        n = bears[0]
+        target = m[n]
+        cx = (s.get("camera") or {}).get("x")
+        x, y = target["world_x"], target["world_y"]
+        if type(cx) is not int or not -104 <= x - cx <= 100:
+            return
+        if not hasattr(self, "rear_at"):
+            if (target["mode"] != 8 or x - cx > 24 or s.get("pause_combat")
+                    or not all(0 < m[i]["world_x"] - x <= 90 and abs(m[i]["world_y"] - y) <= 23
+                               for i in (36, 37))):
+                return
+            self.rear_at, self.rear_slot, self.thrust = f, n, None
+        elif (self.rear_slot != n or self.rear_last != f - 1 or f - self.rear_at > 540
+                or any(m[i]["mode"] in (8, 9, 10, 11, 12) for i in (36, 37))):
+            return
+        self.rear_last = f
+        pads = []
+        for i in (36, 37):
+            me = m[i]
+            dx, dy = me["world_x"] - x, me["world_y"] - y
+            if i == 37 and self.thrust is not None:
+                key = motion_key("28A", LEFT, f - self.thrust)
+                if key is not None:
+                    pads.append(key)
+                    continue
+                self.thrust = None
+            if me["mode"] != 2 or me["vertical_offset"]:
+                pads.append(0)
+            elif dx > 100 or abs(dy) > 16:
+                pads.append((LEFT if dx > 90 else 0) | (DOWN if dy < -10 else UP if dy > 10 else 0))
+            elif i == 36:
+                pads.append(LEFT | C)
+            else:
+                self.thrust = f
+                pads.append(motion_key("28A", LEFT, 0))
+        return "左边界的白熊倒地，普通孔明格挡起身爪，血赵云接大鹏展翅", *pads
 
     def _flanks(self, f, s, c, m, bears):
         """The camera locks when both bears wait off opposite edges."""
+        weapon = s["players"][1].get("weapon_id_hint")
         if (s.get("section_signal") != 7 or not bears or len(bears) > 2
-                or s["players"][1].get("weapon_id_hint") != "0x024D"
+                or weapon not in ("0x024D", "0x0262")
                 or s["players"][2].get("weapon_id_hint") != "0x0243"):
             return
         if self.flank is None:
@@ -708,9 +877,12 @@ class Bears:
             if len(bears) != 2 or type(cx) is not int or s.get("pause_combat"):
                 return
             rear, front = sorted(bears, key=lambda k: m[k]["world_x"])
+            # Finish the weaker bear in reach. A clear health advantage
+            # also warrants turning together when one flurry will not finish it.
+            weak, strong = c[front]["hp"], c[rear]["hp"]
             if (not cx-80 <= m[rear]["world_x"] < cx
                     or not cx+448 < m[front]["world_x"] <= cx+540
-                    or c[front]["hp"] > 32 or c[rear]["hp"] <= c[front]["hp"]
+                    or weak >= strong or (weak > 32 and 2 * weak > strong)
                     or not all(t["mode"] == 2 and not t["vertical_offset"]
                                for t in (m[rear], m[front], m[36], m[37]))
                     or any(not 0 < m[front]["world_x"] - m[k]["world_x"] <= 101
@@ -725,17 +897,24 @@ class Bears:
         fighting_front = front in bears
         target = m[front if fighting_front else rear]
 
-        def approach(me):
+        def approach(slot):
+            me = m[slot]
             dx, dy = target["world_x"]-me["world_x"], target["world_y"]-me["world_y"]
             side = RIGHT if dx > 0 else LEFT
             lane = DOWN if dy > 7 else UP if dy < -7 else 0
-            if abs(dx) > 101:
+            if (not fighting_front and target["mode"] == 3 and target["world_y"] <= 207
+                    and me["mode"] == 2 and -240 < dx < 0):
+                return LEFT | DOWN
+            # Start the fan swing before pushing the remaining bear past
+            # the left camera stop. Keep the sword and spear closer.
+            reach = 110 if not fighting_front and slot == 36 and weapon == "0x024D" else 101
+            if abs(dx) > reach:
                 return side | lane
             if abs(dy) > 14:
                 return lane
             return side | (A if (f-self.flank+1) % 6 < 3 else 0)
 
-        first, second = (approach(m[k]) for k in (36, 37))
+        first, second = (approach(k) for k in (36, 37))
         p = s["players"][2]
         if (not fighting_front and self.smoke is None and target["mode"] == 2
                 and not target["vertical_offset"] and not s.get("pause_combat")
@@ -787,7 +966,9 @@ class Bears:
             if role != 67 or enemy.get("form") != role or not positioned(motion.get(k, {})):
                 return
             bears.append(k)
-        action = self._flanks(f, s, combat, motion, bears)
+        action = (self._counter(f, s, combat, motion, bears)
+                  or self._flanks(f, s, combat, motion, bears)
+                  or self._wall_pair(f, s, combat, motion, bears))
         if action is not None:
             return action
         if len(bears) != 1:
@@ -821,9 +1002,9 @@ class Bears:
             self.keys = (LEFT if self.keys[0] & A else LEFT | A, 0)
             return "普通孔明朝左用天罡劈水扇收尾", *self.keys
         else:
-            # At the upper edge both heroes can run through the bear, turn
+            # In either lane both heroes can run through the bear, turn
             # and cancel every attack. Reopen striking distance if pinned.
-            if self.upper and not getattr(self, "separate", False):
+            if not getattr(self, "separate", False):
                 close = (target["mode"] == 2 and not target["vertical_offset"]
                          and all(motion[k]["mode"] == 2 and not motion[k]["vertical_offset"]
                                  and abs(motion[k]["world_x"] - target["world_x"]) <= 20
@@ -837,10 +1018,14 @@ class Bears:
     def chase(self, hero, target, prev):
         dx, dy = target["world_x"]-hero["world_x"], target["world_y"]-hero["world_y"]
         side, lane = RIGHT if dx >= 0 else LEFT, DOWN if dy > 0 else UP
-        if (self.upper and getattr(self, "separate", False) and abs(dx) < 44 and abs(dy) <= 17
+        if (getattr(self, "separate", False) and abs(dx) < 44 and abs(dy) <= 17
                 and hero["mode"] == target["mode"] == 2
                 and not hero["vertical_offset"] and not target["vertical_offset"]):
             return (RIGHT if dx <= 0 else LEFT) | (lane if abs(dy) > 8 else 0)
+        if not self.upper and target["mode"] == 8 and abs(dx) <= 92 and abs(dy) <= 17:
+            # In the lower lane, let the bear land at striking distance
+            # instead of walking into the recovering sprite.
+            return 0
         if target["mode"] == 3 and abs(dx) > 65 and abs(dy) < 34:
             return side | (DOWN if self.upper else UP)
         if abs(dx) > 92:

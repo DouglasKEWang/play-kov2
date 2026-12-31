@@ -25,9 +25,9 @@ def _supplies(s, combat, motion):
     if type(timer) is not int or timer < 4:
         return
     packs = {}
-    for i, weapon in ((1, "0x024D"), (2, "0x0243")):
+    for i, weapons in ((1, ("0x024D", "0x0262")), (2, ("0x0243",))):
         p = s["players"][i]
-        if (p.get("weapon_id_hint") != weapon or p.get("open_panel")
+        if (p.get("weapon_id_hint") not in weapons or p.get("open_panel")
                 or not p.get("position_valid") or any(type(p.get(k)) is not int for k in ("center_x", "lane_y"))):
             return
         packs[i] = bag(p)

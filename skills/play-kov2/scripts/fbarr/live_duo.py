@@ -42,6 +42,7 @@ if __package__:
     from .live_twin_kings import TwinKings
     from .live_king_lift import KingLift
     from .live_crane_loot import CraneLoot
+    from .live_crane_meal import CraneMeal
     from .live_cavern_exit import FireCaveExit
     from .live_tomb_pair import BankExit, Bears, RetreatFood, TombPair, bear_cover, writ
     from .live_wei_relay import WeiRelay, follow_deck_exit
@@ -110,6 +111,7 @@ else:
     from live_twin_kings import TwinKings
     from live_king_lift import KingLift
     from live_crane_loot import CraneLoot
+    from live_crane_meal import CraneMeal
     from live_cavern_exit import FireCaveExit
     from live_tomb_pair import BankExit, Bears, RetreatFood, TombPair, bear_cover, writ
     from live_wei_relay import WeiRelay, follow_deck_exit
@@ -1158,6 +1160,15 @@ class Controller(Armory):
             order = self.crane_cover.poll(f, s, combat, motion, keys, busy=busy)
             if order is not None:
                 self.label, keys = order
+        if (s.get("chapter") == 6 and s.get("phase_byte") == 2
+                and s.get("section_signal") in (4, 5)):
+            if not hasattr(self, "crane_meal"):
+                self.crane_meal = CraneMeal()
+            busy = bool(self.tactics.items.active or self.tactics.items.pending
+                        or self.relay.stage or self.summon_follow or self.special.active)
+            order = self.crane_meal.poll(f, s, combat, motion, keys, busy=busy)
+            if order is not None:
+                self.label, keys = order
         if (self.roster == ROSTER and self.side == "wu" and self.tactics.last_spear
                 and s.get("chapter") == 6 and s.get("phase_byte") == 4 and s.get("section_signal") == 3):
             if not hasattr(self, "landing_water"):
@@ -1550,15 +1561,20 @@ class Controller(Armory):
                 self.label = label
                 keys = tuple(key if i == seat else keys[i-1] for i in SEATS)
         if (self.roster == ROSTER and self.tactics.last_spear and s.get("chapter") == 6
-                and s.get("phase_byte") == 8 and not self.tactics.moves
-                and not self.tactics.items.active and not self.tactics.items.pending
+                and s.get("phase_byte") == 8 and not self.tactics.items.active and not self.tactics.items.pending
                 and not self.relay.stage and not self.summon_follow and not self.special.active):
-            if not hasattr(self, "bear_chase"):
-                self.bear_chase = BearChase()
-            cover = (self.bear_chase.poll(f, s, combat, motion, keys)
-                     or bear_cover(s, combat, motion, keys))
-            if cover is not None:
-                self.label, keys = cover[0], cover[1:]
+            if not self.tactics.moves:
+                if not hasattr(self, "bear_chase"):
+                    self.bear_chase = BearChase()
+                cover = (self.bear_chase.poll(f, s, combat, motion, keys)
+                         or bear_cover(s, combat, motion, keys))
+                if cover is not None:
+                    self.label, keys = cover[0], cover[1:]
+            # A queued spear attack can still steal the last hit.
+            if hasattr(self, "bears"):
+                finish = self.bears.leave_last_hit(f, s, combat, motion, keys)
+                if finish is not None:
+                    self.label, keys = finish[0], finish[1:]
         if (self.roster == ROSTER and self.side == "wu" and self.tactics.last_spear
                 and s.get("chapter") == 5 and s.get("phase_byte") == 3
                 and s.get("chapter_signal") == 7 and set(s.get("players") or {}) == {1}
@@ -1825,6 +1841,8 @@ class Controller(Armory):
                     self.bank_exit = BankExit()
                 coordinated = self.bank_exit.poll(f, s, combat, motion)
             elif s["phase_byte"] == 2:
+                meal = getattr(self, "crane_meal", None)
+                self.tomb_pair.fed = bool(meal and meal.receipt)
                 coordinated = (self.tomb_entry.poll(f, s, combat, motion)
                                or self.crane_loot.poll(f, s, combat, motion)
                                or self.tomb_pair.poll(f, s, combat, motion))

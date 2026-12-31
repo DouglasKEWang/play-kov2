@@ -474,6 +474,15 @@ class Route(unittest.TestCase):
         self.assertEqual(self.go(101), (RIGHT, RIGHT))
         self.assertEqual(self.route.entry, 101)
 
+    def test_skip_spear_detour_with_a_spare_even_if_seven_slots_are_free(self):
+        self.s.update(section_signal=1, camera=dict(x=1024, y=0))
+        self.m[36].update(world_x=1230)
+        self.m[37].update(world_x=1179)
+        self.route.elder = 15
+        stack(self.two, "0x023F")
+        self.go(240)
+        self.assertIsNone(self.route.entry)
+
     def test_hut_entry_checks_capacity_and_each_seat_position(self):
         self.s.update(section_signal=1, camera=dict(x=1024, y=0))
         self.m[36].update(world_x=1230)

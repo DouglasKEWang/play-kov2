@@ -1,6 +1,7 @@
 """Mountain entrance. Break the upper palisade and keep the spear off the burning lane."""
 if __package__:
     from .kov2_state import item_ready
+    from .live_chifeng_pass import ReservePass, SpearGate, SwordGate, spear_armour, sword_armour
     from .live_duo_armor import worn
     from .live_huarong import _Seal
     from .live_moves import motion_key
@@ -8,6 +9,7 @@ if __package__:
     from .pgm import A, D, DOWN, LEFT, RIGHT, UP
 else:
     from kov2_state import item_ready
+    from live_chifeng_pass import ReservePass, SpearGate, SwordGate, spear_armour, sword_armour
     from live_duo_armor import worn
     from live_huarong import _Seal
     from live_moves import motion_key
@@ -313,6 +315,84 @@ class _FanAdvance:
         return "栅栏已破，双人离开地火", tuple(RIGHT | (UP if h["world_y"] > v-17 else 0) for h in (a, b))
 
 
+class _SwordPass:
+    """Retreat out of the burning gap, then intercept the whole spear formation."""
+
+    def __init__(self):
+        self.scroll = self.flower = self.last = self.upper = None
+        self.cleared = self.done = False
+
+    def poll(self, f, s, c, m, keys, busy):
+        p = s.get("players") or {}
+        if (self.done or busy or s.get("chapter") != 6 or s.get("chapter_signal") != 6
+                or s.get("phase_byte") != 0 or s.get("section_signal") != 0
+                or set(p) != {1, 2} or any(c.get(k, {}).get("hp") for k in (38, 39))
+                or any(s.get(k) for k in ("pause_combat", "prompt", "boss", "second_boss",
+                                          "transition", "position_suspended"))
+                or any(key & D for key in keys)
+                or any(c.get(i, {}).get("role") != role or c[i].get("form") != role
+                       or not c[i].get("hp") or not positioned(m.get(i, {}))
+                       or m[i]["mode"] not in (2, 3, 6) or p[i-35].get("open_panel")
+                       or not p[i-35].get("panel_closed") or p[i-35].get("weapon_id_hint") != weapon
+                       for i, role, weapon in ((36, 5, "0x0262"), (37, 13, "0x0243")))):
+            return
+        if self.last is not None and f != self.last + 1:
+            if self.flower is not None:
+                self.done = True
+                return
+            self.cleared = True
+        self.last = f
+        foes = [k for k in range(28, 36) if c.get(k, {}).get("hp") and c[k].get("role") != 56]
+        a, b = m[36], m[37]
+        if self.scroll is None:
+            gates = _palisades(s)
+            if (len(gates) != 2 or len(foes) != 3 or any(
+                    c[k].get("role") != 53 or c[k].get("form") != 53 or not positioned(m.get(k, {}))
+                    or m[k]["mode"] != 1 for k in foes)
+                    or not item_ready(s, 1, "0x0223", 1) or not item_ready(s, 2, LOTUS)
+                    or any(p[i].get("gauge_full") != 0 or p[i].get("lives_with_current") != 1
+                           for i in (1, 2))
+                    or any(body["mode"] != 2 or body["vertical_offset"]
+                           or not 20 < gates[0][0] - body["world_x"] <= 95
+                           or abs(body["world_y"] - gates[0][1]) > 30 for body in (a, b))
+                    or sum(0 < m[k]["world_x"] - gates[0][0] < 85 for k in foes) != 2):
+                return
+            self.cleared = False
+            self.upper, self.scroll = gates[0], f
+        age = f - self.scroll
+        if not self.cleared:
+            if (age > 125 or not foes or any(c[k].get("role") != 53 for k in foes)
+                    or age > 24 and (bag(p[1]) or {}).get("0x0223")):
+                self.cleared = True
+            else:
+                x, y = self.upper
+                pads = []
+                for idx, body in enumerate((a, b)):
+                    if not age and idx == 0:
+                        pads.append(D)
+                        continue
+                    step = ((LEFT if body["world_x"] > x - (113, 88)[idx] else 0)
+                            | (UP if body["world_y"] > y else 0))
+                    pads.append(step if step or age < 80 else keys[idx])
+                return "普通孔明用水兵策，双人退离上栅落火", tuple(pads)
+        if self.flower is None:
+            if (len(foes) != 6 or c.get(28, {}).get("role") != 47
+                    or not item_ready(s, 2, LOTUS) or not positioned(m.get(28, {}))
+                    or any(body["mode"] != 2 or body["vertical_offset"] for body in (a, b))
+                    or not 24 <= b["world_x"] - a["world_x"] <= 80
+                    or not 105 <= m[28]["world_x"] - a["world_x"] <= 165
+                    or any(c[k].get("role") != (47 if k == 28 else 48)
+                           or c[k].get("role") != c[k].get("form") or not positioned(m.get(k, {}))
+                           or m[k]["mode"] != 1 or abs(m[k]["world_y"] - b["world_y"]) > 30
+                           for k in foes)):
+                return
+            self.flower = f
+            return "血赵云向长枪队投铁莲花，普通孔明停步避让", (0, D)
+        if f - self.flower < 22 and foes and all(c[k].get("role") in (47, 48) for k in foes):
+            return "铁莲花已投，普通孔明留在后排", (0, keys[1])
+        self.done = True
+
+
 class MountainGate:
     volley = active_frame = None
     fire_start = fire_last = None
@@ -544,6 +624,26 @@ class MountainGate:
             return "血赵云向上错开整排突刺", (keys[0], UP if y > lane - 26 else 0)
 
     def poll(self, f, s, c, m, keys, *, busy=False):
+        if ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x0262":
+            if sword_armour(s, c):
+                if not hasattr(self, "sword_gate"):
+                    self.sword_gate = SwordGate()
+                return self.sword_gate.poll(f, s, c, m, keys, busy=busy)
+            if spear_armour(s, c):
+                if not hasattr(self, "spear_gate"):
+                    self.spear_gate = SpearGate()
+                action = self.spear_gate.poll(f, s, c, m, keys, busy=busy, gates=_palisades(s))
+                if action is not None:
+                    return action
+            if s["players"][1].get("lives_with_current") == 2:
+                if not hasattr(self, "reserve_pass"):
+                    self.reserve_pass = ReservePass()
+                action = self.reserve_pass.poll(f, s, c, m, keys, busy=busy, gates=_palisades(s))
+                if action is not None:
+                    return action
+            if not hasattr(self, "sword"):
+                self.sword = _SwordPass()
+            return self.sword.poll(f, s, c, m, keys, busy)
         if not hasattr(self, "ice"):
             self.ice = _FanAdvance()
         if ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x024D":

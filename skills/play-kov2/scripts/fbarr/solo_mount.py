@@ -347,6 +347,33 @@ class Mount:
         if p.get("open_panel") == "items":
             return C, "虎符条件变化，收盘"
 
+    def _cover_finale(self, f, s, p, a, c):
+        if p["lives_with_current"] != 1:
+            return False
+        if a["hp"] <= 84:
+            return True
+        # A meal before Zuo Ci does not supply meter. With no bars, let
+        # Cao Ren take the opening pincer even if the player is healthy.
+        if (getattr(self, "expert", False) or a.get("role") != a.get("form") or a.get("role") != 16
+                or set(s.get("players") or {}) != {1} or p.get("gauge_full") != 0):
+            return False
+        if f < self.until:
+            return True
+        # The item panel can hide the weapon or a bar. Check both again
+        # once it closes, before _deploy is allowed to press D.
+        if self.seal == items.CAO_REN_SEAL and (f < self.wait or p.get("open_panel") == "items"):
+            return True
+        if (p.get("weapon_id_hint") != "0x0262" or not p.get("item_candidates")
+                or items.quantity(p, items.XIAHOU_SEAL) or not items.quantity(p, items.CAO_REN_SEAL)):
+            return False
+        # The second health bar can appear before its slot is identified.
+        # Require both named bars and their actual living bodies. final_target
+        # still requires at least one confirmed slot before opening the panel.
+        bars = {(s.get(k) or {}).get("name"): (s.get(k) or {}).get("hp_pixels")
+                for k in ("boss", "second_boss")}
+        alive = {(c[i].get("role"), c[i]["hp"]) for i in range(28, 36) if c.get(i, {}).get("hp")}
+        return (9, bars.get("孙权")) in alive and (22, bars.get("曹操")) in alive
+
     def _deploy(self, f, s, p, body):
         if f < self.until:
             return 0, "等降将出场"
@@ -459,7 +486,7 @@ class Mount:
                 key = self._token(f, s, c, m)
                 if key is not None:
                     return key
-            if finale and (p["lives_with_current"] != 1 or a["hp"] > 84):
+            if finale and not self._cover_finale(f, s, p, a, c):
                 self.seal = None
                 return
             if (mounted and a.get("role") == a.get("form")

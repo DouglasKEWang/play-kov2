@@ -2,14 +2,14 @@
 import unittest
 
 if __package__:
-    from .live_tomb_entry import TombEntry
-    from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
-    from .test_live_tactics import body
+    from .live_tomb_entry import CraneCover, TombEntry
+    from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
+    from .test_live_tactics import body, pack
     from .test_live_tomb_pair import prepare
 else:
-    from live_tomb_entry import TombEntry
-    from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
-    from test_live_tactics import body
+    from live_tomb_entry import CraneCover, TombEntry
+    from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
+    from test_live_tactics import body, pack
     from test_live_tomb_pair import prepare
 
 
@@ -22,7 +22,160 @@ def passage():
     return s, c, m
 
 
+class SpearCorridorTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = passage()
+        self.s["camera"]["x"] = 0
+        self.s["players"][1]["weapon_id_hint"] = "0x0262"
+        for i, code in ((1, "0x026D"), (2, "0x026F")):
+            self.s["players"][i].update(lives_with_current=1, equipment_slot_count=1,
+                                         equipment_candidates=[dict(id=code, slot=1, count=1)])
+        self.c[31] = dict(role=58, form=58, hp=14)
+        self.m.update({28: body(248, 212, 2, -160), 31: body(1541, 196),
+                       36: body(235, 190), 37: body(233, 195)})
+        self.plan = TombEntry()
+
+    def tick(self, f):
+        return self.plan.poll(f, self.s, self.c, self.m)
+
+    def test_both_grounded_then_normal_specials_at_first_snake(self):
+        self.assertEqual(self.tick(17)[1:], (DOWN, DOWN))
+        for f in range(18, 23):
+            self.tick(f)
+        self.assertEqual(self.tick(23)[1:], (RIGHT | A, UP | A))
+        self.c[31].update(role=44, form=44)
+        self.assertIsNone(self.tick(24))
+
+    def test_visible_or_attacking_soldier_must_not_be_silenced_as_bridge_residue(self):
+        self.m[31]["world_x"] = 336
+        self.assertIsNone(self.tick(1))
+        self.m[31]["world_x"] = 1541
+        self.s["edge_attacks"] = [dict(slot=4)]
+        self.assertIsNone(self.tick(2))
+        self.s["edge_attacks"] = []
+        self.s["players"][1]["lives_with_current"] = 2
+        self.assertIsNone(self.tick(3))
+
+    def test_adjacent_pin_must_retract_and_no_second_dash_in_the_same_room(self):
+        self.c[28]["hp"] = 0
+        self.tick(17)
+        self.s.update(section_signal=5, camera=dict(x=838, y=31))
+        self.m[36] = body(1254, 247)
+        self.s["sprites"] = [(437, 178, 16, 16, 20, 0, 0x79EE42)]
+        self.assertEqual(self.tick(18)[1], 0)
+        self.s["sprites"] = [(437, 178, 16, 16, 20, 0, 0x79F002)]
+        self.assertEqual(self.tick(19)[1], DOWN)
+        for f in range(20, 28):
+            self.tick(f)
+        self.assertNotEqual(self.tick(28)[1], DOWN)
+        self.assertIsNone(TombEntry().poll(28, self.s, self.c, self.m))
+
+
 class TombEntryTests(unittest.TestCase):
+    def test_sword_formation_waits_at_the_two_snakes_and_retains_independent_input(self):
+        s, c, m = passage()
+        s["players"][1]["weapon_id_hint"] = "0x0262"
+        s["section_signal"] = 3
+        c[29] = dict(role=72, form=72, hp=10)
+        m[29] = body(260, 219, 8, -150)
+        plan = TombEntry()
+        first = plan.poll(0, s, c, m)
+        self.assertIn("持续格挡", first[0])
+        self.assertEqual(first[2], RIGHT | C)
+        m[28]["world_x"] = 540
+        self.assertEqual(plan.poll(1, s, c, m)[2], RIGHT | C)
+        c[29]["role"] = c[29]["form"] = 44
+        self.assertIsNone(plan.poll(2, s, c, m))
+
+    def test_sword_sprint_jumps_early_on_the_lower_lane_only(self):
+        s, c, m = passage()
+        s["players"][1]["weapon_id_hint"] = "0x0262"
+        c[28]["hp"] = 0
+        s["camera"] = dict(x=921, y=20)
+        s["sprites"] = [(384, 200, 16, 18, 20, 0, 0x79EF1C)]
+        m.update({36: body(1233, 247), 37: body(1233, 191)})
+        self.assertEqual(TombEntry().poll(3, s, c, m)[1:], (RIGHT | B, RIGHT | DOWN))
+
+    def sword_pair(self):
+        s, c, m = prepare(59)
+        s.update(section_signal=4, boss=None)
+        s["players"][1]["gauge_full"] = 3
+        s["players"][2]["gauge_full"] = 2
+        c[37]["hp"] = 16
+        c[29] = dict(role=65, form=65, hp=120)
+        m.update({28: body(658, 200, 1, -85), 29: body(700, 170, 1, -20),
+                  36: body(590, 244), 37: body(614, 244)})
+        return s, c, m
+
+    def test_sword_cover_uses_the_spears_own_scroll_only_on_joint_entry(self):
+        s, c, m = self.sword_pair()
+        pack(s["players"][2], ("0x0223", 1))
+        plan = CraneCover()
+        self.assertIsNone(plan.poll(1, s, c, m, (LEFT, RIGHT), busy=True))
+        c[29]["hp"] = 0
+        self.assertIsNone(plan.poll(2, s, c, m, (LEFT, RIGHT)))
+        c[29]["hp"] = 120
+        self.assertEqual(plan.poll(3, s, c, m, (LEFT, RIGHT))[1], (LEFT, D))
+        pack(s["players"][2])
+        self.assertEqual(plan.poll(4, s, c, m, (RIGHT, 0))[1], (RIGHT, 0))
+        self.assertIsNone(plan.poll(5, s, c, m, (LEFT, RIGHT)))
+
+    def test_sword_cover_saves_the_tiger_until_the_crane_attacks_at_low_health(self):
+        s, c, m = self.sword_pair()
+        two = s["players"][2]
+        pack(two, ("0x0213", 1), ("0x0223", 1))
+        plan = CraneCover()
+        self.assertIsNone(plan.poll(1, s, c, m, (0, 0)))
+        c[29]["hp"] = 0
+        s["players"][1]["gauge_full"] = two["gauge_full"] = 0
+        m[28] = body(640, 235, 3, -80)
+        self.assertIsNone(plan.poll(2, s, c, m, (0, 0)))
+        c[28]["hp"] = 275
+        self.assertEqual(plan.poll(3, s, c, m, (A, RIGHT))[1], (A, D))
+        pack(two, ("0x0223", 1))
+        self.assertEqual(plan.poll(4, s, c, m, (0, RIGHT))[1], (0, 0))
+        self.assertIsNone(plan.poll(5, s, c, m, (0, 0)))
+
+    def test_sword_keeps_last_bar_if_tiger_manual_and_water_are_confirmed(self):
+        s, c, m = self.sword_pair()
+        one, two = s["players"][1], s["players"][2]
+        pack(one, ("0x0228", 1))
+        pack(two, ("0x0213", 1), ("0x021B", 1))
+        plan = CraneCover()
+        self.assertIsNone(plan.poll(1, s, c, m, (0, 0)))
+        c[29]["hp"] = 0
+        one["gauge_full"], two["gauge_full"] = 1, 0
+        m[28] = body(640, 235, 3, -80)
+        c[28]["hp"] = 460
+        self.assertEqual(plan.poll(2, s, c, m, (A, RIGHT))[1], (A, D))
+        pack(two, ("0x021B", 1))
+        self.assertEqual(plan.poll(3, s, c, m, (0, RIGHT))[1], (0, 0))
+        self.assertIsNone(plan.poll(4, s, c, m, (0, 0)))
+        c[28]["hp"] = 90
+        self.assertIsNone(plan.poll(5, s, c, m, (0, 0), busy=True))
+        c[28].update(role=65, form=65)
+        self.assertIsNone(plan.poll(6, s, c, m, (0, 0)))
+        c[28].update(role=44, form=44)
+        self.assertEqual(plan.poll(7, s, c, m, (LEFT, A))[1], (D, A))
+        pack(one)
+        self.assertEqual(plan.poll(8, s, c, m, (LEFT, 0))[1], (0, 0))
+        self.assertIsNone(plan.poll(9, s, c, m, (0, 0)))
+
+    def test_sword_does_not_trade_the_tiger_for_a_missing_follow_up(self):
+        for missing in (1, 2):
+            s, c, m = self.sword_pair()
+            one, two = s["players"][1], s["players"][2]
+            if missing != 1:
+                pack(one, ("0x0228", 1))
+            pack(two, ("0x0213", 1), ("0x0223" if missing == 2 else "0x021B", 1))
+            plan = CraneCover()
+            self.assertIsNone(plan.poll(1, s, c, m, (0, 0)))
+            c[29]["hp"] = 0
+            one["gauge_full"], two["gauge_full"] = 1, 0
+            m[28] = body(640, 235, 3, -80)
+            c[28]["hp"] = 460
+            self.assertIsNone(plan.poll(2, s, c, m, (0, 0)))
+
     def test_cross_two_staggered_snakes_then_step_out_of_the_sword_line(self):
         s, c, m = passage()
         c[29] = dict(role=72, form=72, hp=10)

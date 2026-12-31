@@ -84,6 +84,57 @@ class KingsTests(unittest.TestCase):
         self.s["enemies"] = [dict(slot=7)]
         self.assertIsNone(self.tick(1))
 
+    def test_swapped_approach_uses_world_motion_then_dragon_before_tiger(self):
+        self.reversed_formation()
+        self.s["section_signal"] = 8
+        self.a.update(weapon_id_hint="0x0262", center_x=295)
+        self.m[36], self.m[37] = body(1407, 168), body(1441, 180)
+        pack(self.a, (XIAHOU_SEAL, 3), (DRAGON, 1))
+        for i in range(1, 6):
+            self.s["camera"]["x"] += 1
+            self.assertIsNone(self.tick(i))
+        self.m[29]["world_x"] = 1689
+        self.assertIsNone(self.tick(6))
+        self.m[29]["world_x"] = 1684
+        self.assertEqual(self.tick(7), (C, 0))
+        self.a.update(open_panel="items", panel_closed=False,
+                      panel_slots=[dict(id=DRAGON, count=1, direction="6", selected=False)])
+        self.assertEqual(self.tick(8), (RIGHT, 0))
+        self.a.update(open_panel=None, panel_closed=True)
+        pack(self.a, (XIAHOU_SEAL, 3), (DRAGON, 1), selected=2)
+        for frame in range(9, 17):
+            self.assertEqual(self.tick(frame), (0, 0))
+        self.assertEqual(self.tick(17), (D, D))
+        self.assertEqual(self.tick(18), (0, 0))
+        self.assertFalse(self.ctrl.charged)
+
+    def test_opening_accepts_chifeng_but_releases_on_weapon_change(self):
+        self.a["weapon_id_hint"] = "0x0262"
+        self.assertEqual(self.start(), (D, D))
+        self.a["weapon_id_hint"] = "0x024D"
+        self.assertIsNone(self.tick(3))
+        self.assertFalse(self.ctrl.team)
+
+    def test_last_cao_counter_depends_on_recruit_and_each_range(self):
+        self.charged()
+        self.ctrl.team[0].tried.add(XIAHOU_SEAL)
+        self.c[36]["role"] = 29
+        self.c[29]["hp"] = 0
+        self.c[30]["hp"] = 9
+        self.a["gauge_full"] = self.b["gauge_full"] = 0
+        pack(self.b, (CAO_REN_SEAL, 2))
+        for frame in range(4, 18):
+            self.tick(frame)
+        self.m[30] = body(1600, 222, 3)
+        self.m[36], self.m[37] = body(1444, 210), body(1434, 213)
+        self.assertEqual(self.tick(18), (RIGHT | DOWN, RIGHT | DOWN))
+        self.assertFalse(any(player.move for player in self.ctrl.team))
+        self.m[30]["world_x"] -= 1
+        self.assertEqual(self.tick(19), (DOWN, DOWN))
+        self.assertEqual([player.move[1] for player in self.ctrl.team], ["28B", "28A"])
+        self.c[30]["hp"] = 0
+        self.assertIsNone(self.tick(20))
+
     def test_one_dark_hud_frame_drops_the_move_but_keeps_the_confirmed_pair(self):
         self.charged()
         self.ctrl.team[0].move = (3, "46B", RIGHT, 29, 5)
@@ -119,7 +170,7 @@ class KingsTests(unittest.TestCase):
                 (self.s, "chapter", 5), (self.s, "phase_byte", 2), (self.s, "prompt", "route"),
                 (self.s, "section_signal", 6), (self.s, "transition", True),
                 (self.a, "gauge_full", 3), (self.b, "open_panel", "items"),
-                (self.b, "inventory_slot_count", 7), (self.a, "weapon_id_hint", "0x0262"),
+                (self.b, "inventory_slot_count", 7), (self.a, "weapon_id_hint", "0x024C"),
                 (self.c[29], "hp", 703), (self.c[30], "role", 46), (self.c[36], "hp", 0),
                 (self.m[30], "mode", 12), (self.m[29], "world_x", None)):
             old = data[key]

@@ -41,18 +41,18 @@ def _after_battle(s, c, m, departed=None):
     return True
 
 
-def _river_pair(s, c, m, keys, busy):
+def _river_pair(s, c, m, keys, busy, *, primary=("0x024C", "0x024D")):
     if (busy or s.get("chapter") != 6 or s.get("chapter_signal") != 6 or s.get("phase_byte") != 4
             or s.get("section_signal") not in (2, 3, 4) or any(key & D for key in keys)
             or any(s.get(key) for key in ("pause_combat", "transition", "position_suspended",
                                              "prompt", "boss", "second_boss"))
             or set(s.get("players") or {}) != {1, 2} or any(c.get(k, {}).get("hp") for k in (38, 39))):
         return False
-    for i, role, weapon in ((1, 5, "0x024C"), (2, 13, "0x0243")):
+    for i, role, weapons in ((1, 5, primary), (2, 13, ("0x0243",))):
         actor, p = c.get(35 + i, {}), s["players"][i]
         if (not actor.get("hp") or actor.get("role") != role or actor.get("form") != role
                 or not p.get("panel_closed") or p.get("open_panel")
-                or p.get("weapon_id_hint") not in ((weapon, "0x024D") if i == 1 else (weapon,))
+                or p.get("weapon_id_hint") not in weapons
                 or not positioned(m.get(35 + i, {}))):
             return False
     return True
@@ -281,12 +281,19 @@ class RaftEvasion:
     sidestep = brace = beach = None
     turn_back = step_out = bank_dodge = axe = axe_last = None
     back_step = back_last = None
+    rear_tiger = None
 
     def __init__(self):
         self.leap = self.shore = self.last = None
         self.done = self.left = False
 
     def poll(self, f, s, c, m, keys, *, busy=False):
+        if ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x0262":
+            if _river_pair(s, c, m, keys, busy, primary=("0x0262",)):
+                if s["section_signal"] == 4:
+                    return self._rear_tiger(f, s, c, m, keys)
+                return self._sword_tigers(f, s, c, m, keys)
+            return
         if not hasattr(self, "cover"):
             self.cover = RaftCover()
         item = self.cover.poll(f, s, c, m, keys, busy=busy)
@@ -343,6 +350,59 @@ class RaftEvasion:
                 return order
         if s["section_signal"] == 3 and not self.left:
             return self._landing(f, c, m, keys)
+
+    bank_cover = cover_last = None
+
+    def _rear_tiger(self, f, s, c, m, keys):
+        """The spear has the front. Do not back into the tiger's pounce."""
+        body = m[36]
+        if (s["players"][1].get("lives_with_current") != 2
+                or s["players"][2].get("lives_with_current") != 1 or c[36]["hp"] > 16
+                or m[37]["world_x"]-body["world_x"] < 150
+                or body["mode"] != 2 or body["vertical_offset"]):
+            return
+        if self.rear_tiger is None:
+            if not keys[0] & LEFT or not 195 <= body["world_y"] <= 210:
+                return
+            for j in range(28, 36):
+                tiger, pos = c.get(j, {}), m.get(j, {})
+                if (tiger.get("role") == tiger.get("form") == 68 and tiger.get("hp")
+                        and positioned(pos) and pos["mode"] == 3
+                        and 0 < body["world_x"]-pos["world_x"] < 170
+                        and abs(body["world_y"]-pos["world_y"]) <= 18):
+                    self.rear_tiger = f, j
+                    break
+            else:
+                return
+        start, slot = self.rear_tiger
+        if f-start < 18 and c.get(slot, {}).get("hp") and c[slot].get("role") == 68:
+            return "普通孔明向下避开身后扑来的老虎", (DOWN, keys[1])
+
+    def _sword_tigers(self, f, s, c, m, keys):
+        """Let Zhao Yun finish picking up the water before the two tigers close in."""
+        if (s["section_signal"] != 3 or any(s["players"][i].get("lives_with_current") != 1
+                                           for i in (1, 2))):
+            return
+        one, two = s["players"][1], s["players"][2]
+        a, b = m[36], m[37]
+        if (worn(one) != "0x026F" or worn(two) != "0x026D"
+                or not (bag(two) or {}).get(WATER)):
+            return
+        if self.bank_cover is None:
+            if (a["mode"] != 2 or a["vertical_offset"]
+                    or c[36]["hp"] > c[37]["hp"] or not 0 <= a["world_x"] - b["world_x"] <= 95
+                    or any(not c.get(n, {}).get("hp") or c[n].get("role") != role or c[n].get("form") != role
+                           or not positioned(m.get(n, {})) for n, role in ((28, 55), (29, 68), (30, 68)))
+                    or not 140 <= a["world_x"] - m[28]["world_x"] <= 260
+                    or not m[30]["world_x"] < m[29]["world_x"] < a["world_x"]
+                    or m[30]["mode"] != 1):
+                return
+            self.bank_cover = f
+        elif self.cover_last != f - 1 or a["mode"] in (8, 9, 10, 11, 12):
+            return
+        if f - self.bank_cover <= 12:
+            self.cover_last = f
+            return "两虎夹击，普通孔明向左迎风掸尘", (motion_key("236A", LEFT, f - self.bank_cover) or 0, keys[1])
 
     def _axes(self, f, c, m, keys):
         one, two = m[36], m[37]

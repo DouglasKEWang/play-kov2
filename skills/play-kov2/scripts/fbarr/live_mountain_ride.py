@@ -1,6 +1,7 @@
 """Two survivors facing mounted Meng You. Move off his line before the next charge."""
 if __package__:
     from .kov2_state import item_ready
+    from .live_chifeng_pass import spear_armour, sword_armour
     from .live_duo_armor import worn
     from .live_fan_pass import MILITIA
     from .live_huarong import _Seal
@@ -11,6 +12,7 @@ if __package__:
     from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
 else:
     from kov2_state import item_ready
+    from live_chifeng_pass import spear_armour, sword_armour
     from live_duo_armor import worn
     from live_fan_pass import MILITIA
     from live_huarong import _Seal
@@ -94,6 +96,71 @@ def _rear(c, m, x, y, dx):
     return False
 
 
+class _SwordFoot:
+    """Leave the rear thrusts to Cao Ren, then cover the next spear attack."""
+    step = last = cover = wind = None
+
+    def poll(self, f, s, c, m, keys):
+        if (s.get("chapter") != 6 or s.get("chapter_signal") != 6 or s.get("phase_byte") != 0
+                or s.get("transition") or s.get("prompt") or s.get("second_boss") or s.get("pause_combat")
+                or any(c.get(i, {}).get("hp") for i in (38, 39))
+                or c.get(28, {}).get("role") != 45 or c[28].get("form") != 45 or not c[28].get("hp")
+                or c.get(36, {}).get("role") not in (5, 26) or c[36].get("form") != 5
+                or c.get(37, {}).get("role") != 13 or c[37].get("form") != 13
+                or not c[36].get("hp") or not c[37].get("hp") or any(k & D for k in keys)
+                or any(not positioned(m.get(i, {})) for i in (28, 36, 37))):
+            return
+        seats = s.get("players") or {}
+        one, two = seats.get(1) or {}, seats.get(2) or {}
+        a, b, foe = m[36], m[37], m[28]
+        if (not two.get("panel_closed") or two.get("open_panel") or one.get("open_panel")
+                or two.get("weapon_id_hint") != "0x0243" or two.get("lives_with_current") != 1):
+            return
+        if c[36]["role"] == 26:
+            if self.step is None:
+                if (b["mode"] != 2 or b["vertical_offset"] or c[37]["hp"] > 24
+                        or two.get("gauge_full") != 0 or not 100 <= foe["world_x"] - b["world_x"] <= 235
+                        or b["world_y"] > 208 or a["world_x"] - b["world_x"] < 98):
+                    return
+                line = [k for k in range(29, 36) if c.get(k, {}).get("hp") and c[k].get("role") == 48
+                        and positioned(m.get(k, {})) and m[k]["mode"] in (2, 3)
+                        and abs(m[k]["world_y"] - b["world_y"]) < 25
+                        and 0 < m[k]["world_x"] - b["world_x"] < 165]
+                if len(line) < 2:
+                    return
+                self.step = f
+            if (f - self.step > 65 or self.last is not None and self.last != f - 1
+                    or b["mode"] in (8, 9, 10, 11, 12)):
+                return
+            self.last = f
+            return "血赵云起身后左下错开两支长枪", (keys[0], LEFT | DOWN)
+        if (not one.get("panel_closed") or one.get("weapon_id_hint") != "0x0262"
+                or a["mode"] in (8, 9, 10, 11, 12)):
+            return
+        # A single down input is also ordinary lane movement. Wait for
+        # the spear to commit before spending Kongming's last gauge.
+        if self.cover is None:
+            if (one.get("gauge_full") != 1 or not two.get("gauge_full")
+                    or c[28]["hp"] > 100 or foe["mode"] != 8 or a["mode"] != 2 or a["vertical_offset"]
+                    or keys[1] != DOWN or not 92 < foe["world_x"] - a["world_x"] <= 145
+                    or not 0 < foe["world_x"] - b["world_x"] <= 125
+                    or abs(a["world_y"] - foe["world_y"]) > 24 or c[37]["hp"] > 24):
+                self.wind = None
+                return
+            if self.wind is None or self.last != f - 1:
+                self.wind = f
+            self.last = f
+            if f - self.wind < 2:
+                return
+            self.cover = f
+        elif self.last != f - 1:
+            return
+        age = f - self.cover
+        if age <= 11:
+            self.last = f
+            return "血赵云起枪，普通孔明落雷术掩护", (motion_key("46B", RIGHT, age) or 0, keys[1])
+
+
 class MountainRide:
     tiger = None
     support = MILITIA
@@ -110,6 +177,65 @@ class MountainRide:
         self.paid = set()
         self.move, self.release, self.hold, self.spent = {}, {}, {}, {}
         self.escape = self.turn = 0
+
+    # The red sword leaves the front pair short on meter, but the floor
+    # pickups can supply both Cao Ren and a militia charge. Select while
+    # the rider is still entering. Spending before the pursuers arrive
+    # wastes the militia, and selecting again under charge is unsafe.
+    wall_wheels = None
+    sword_front = False
+    spear_front = False
+    charge_book = None
+
+    def _wall(self, f, s, c, m, keys):
+        p = s.get("players") or {}
+        a, b, foe = m[36], m[37], m[28]
+        if self.wall_wheels is None:
+            rear_ready = spear_armour(s, c) and p[2].get("gauge_full") == 2
+            front = sword_armour(s, c) or rear_ready
+            if (set(p) != {1, 2} or c[36]["role"] != 5 or s.get("pause_combat")
+                    or s.get("position_suspended") or s.get("section_signal") not in ((0, 1) if rear_ready else (0,))
+                    or c[28]["hp"] != 704 or foe["mode"] != 1 or foe["vertical_offset"]
+                    or not front and (worn(p[2]) != "0x026D" or worn(p[1]) != "0x026B")
+                    or p[1].get("weapon_id_hint") != "0x0262" or p[2].get("weapon_id_hint") != "0x0243"
+                    or p[1].get("gauge_full") != 1 or p[2].get("gauge_full") != (2 if front else 0)
+                    or any(q.get("lives_with_current") != 1 or q.get("open_panel") or not q.get("panel_closed")
+                           for q in p.values())
+                    or any(h["mode"] != 2 or h["vertical_offset"]
+                           or not 135 <= foe["world_x"] - h["world_x"] <= 215
+                           or abs(foe["world_y"] - h["world_y"]) > 26 for h in (a, b))
+                    or _ice_flank(c, m, 350)):
+                return
+            seals = (bag(p[1]) or {}).get(CAO_REN_SEAL, 0)
+            militia = (bag(p[2]) or {}).get(MILITIA, 0)
+            if seals < 2 or not militia:
+                return
+            self.sword_front = front
+            self.spear_front = rear_ready
+            self.ally, self.seal, self.count, self.militia = 26, CAO_REN_SEAL, seals, militia
+            self.wall_wheels = {1: _Seal(f, self.seal, seals, once=True), 2: _Seal(f, MILITIA, militia, once=True)}
+        if (set(p) != {1, 2} or f-self.wall_wheels[1].start > 280 or c[28]["hp"] != 704
+                or foe["mode"] != 1 or c[36]["role"] != 5
+                or any(p[i].get("open_panel") not in (None, "items") or m[35+i]["mode"] != 2
+                       or m[35+i]["vertical_offset"] for i in (1, 2))):
+            self.done = True
+            return
+        selection = [0, 0]
+        waiting = False
+        for i, pick in self.wall_wheels.items():
+            if item_ready(s, i, pick.code, pick.count):
+                continue
+            waiting = True
+            key = pick.poll(f, s, i, p[i], m[35+i])
+            if pick.done:
+                self.done = True
+            selection[i-1] = 0 if key == D else key
+        if waiting:
+            return "骑象孟优还在进场，分选将军印（曹仁）和民兵策", tuple(selection)
+        if s.get("pause_combat") or not _ice_flank(c, m, 205 if self.sword_front else 250):
+            return "双人选好道具，等三名追兵进入民兵策范围", keys
+        self.start, self.protected, self.evade = f, True, {}
+        return "追兵近身，普通孔明召曹仁，血赵云用民兵策", (D, D)
 
     def _prepare(self, f, s, c, m, keys):
         """Select Cao Ren before the rear wave arrives. Never spend from the wheel."""
@@ -155,14 +281,16 @@ class MountainRide:
         if self.done:
             return
         if (busy or not _present(s, c, m, ally=self.ally)
-                or (self.start is not None or self.selection) and self.last != f-1
+                or (self.start is not None or self.selection or self.wall_wheels) and self.last != f-1
                 or self.start is not None and f-self.start > 2700):
-            self.done = self.start is not None or self.selection is not None
+            self.done = self.start is not None or self.selection is not None or self.wall_wheels is not None
             return
         self.last = f
         if self.start is None:
             if any(key & D for key in keys):
                 return
+            if self.wall_wheels is not None or ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x0262":
+                return self._wall(f, s, c, m, keys)
             if set(s.get("players") or {}) == {1, 2}:
                 selection = self._prepare(f, s, c, m, keys)
                 if self.done or selection:
@@ -213,7 +341,9 @@ class MountainRide:
                 self.book_paid = f
             elif f - self.book_at > 36:
                 self.book_paid = False
-        if self.tiger and self.tiger.book and not self.tiger.book.done:
+        if self.charge_book is not None and not self.charge_book.done:
+            label = "曹仁缠住战象，血赵云确认孙子兵法"
+        elif self.tiger and self.tiger.book and not self.tiger.book.done:
             label = "曹仁牵制战象，血赵云确认孙子兵法"
         elif self.book_at == f:
             label = "血赵云使用已选的吴子兵法"
@@ -226,15 +356,58 @@ class MountainRide:
         elif not self.called:
             label = "核对降将入场和白虎神器扣件" if self.tiger else "核对降将入场和民兵策扣件"
         elif c[36]["role"] == 26:
-            label = "曹仁蜻蜓点水，血赵云对准战象" if self.confirmed else "曹仁天马行空，血赵云对准战象"
+            if self.sword_front and (self.confirmed or self.spear_front) and pads[0] in (RIGHT | A, LEFT | A):
+                label = "曹仁贴身普攻，血赵云对准战象"
+            else:
+                label = "曹仁蜻蜓点水，血赵云对准战象" if self.confirmed else "曹仁天马行空，血赵云对准战象"
         elif c[36]["role"] == 29:
             label = "夏侯惇找翻天斩距离，血赵云对准战象"
         else:
             label = "孔明回场，再看战象脚线与剩余气量"
         return label, tuple(pads)
 
+    wall_book = None
+
+    def _foot_book(self, f, s, c, m, keys):
+        """Cover the first rush on foot when the spear cannot afford another escape."""
+        if (self.wall_wheels is None or not self.confirmed or s.get("transition")
+                or s.get("chapter_signal") != 6 or s.get("chapter") != 6 or s.get("phase_byte") != 0
+                or s.get("second_boss") or s.get("prompt") or any(c.get(k, {}).get("hp") for k in (38, 39))
+                or c.get(28, {}).get("role") != 45 or c[28].get("form") != 45 or not c[28].get("hp")
+                or c.get(37, {}).get("role") != 13 or c[37].get("form") != 13 or not c[37].get("hp")):
+            return
+        p, b = (s.get("players") or {}).get(2), m.get(37, {})
+        if not p or not positioned(b) or p.get("open_panel") not in (None, "items"):
+            return
+        if self.wall_book is None:
+            foe = m.get(28, {})
+            if (c[37]["hp"] > 8 or c[28]["hp"] > 210 or not positioned(foe) or foe["mode"] != 1
+                    or abs(b["world_x"] - foe["world_x"]) > 84 or b["mode"] != 2 or b["vertical_offset"]
+                    or not p.get("panel_closed") or p.get("lives_with_current") != 1
+                    or p.get("gauge_full") != 0 or s.get("pause_combat") or keys[1] & D
+                    or (bag(p) or {}).get("0x0225") != 1):
+                return
+            self.wall_book = _Seal(f, "0x0225", 1, once=True)
+        if self.wall_book.done:
+            return
+        key = self.wall_book.poll(f, s, 2, p, b)
+        return "孟优下象，血赵云用孙子兵法掩护，普通孔明继续迎敌", (keys[0], key)
+
     def follow(self, f, s, c, m, keys):
         """After dismount, keep the spear's independent inputs during the follow-up."""
+        book = self._foot_book(f, s, c, m, keys)
+        if book:
+            return book
+        order = self._dismounted(f, s, c, m, keys)
+        if self.sword_front and self.confirmed and self.extra is not None and 0 < f - self.extra <= 2600:
+            if not hasattr(self, "sword_foot"):
+                self.sword_foot = _SwordFoot()
+            guard = self.sword_foot.poll(f, s, c, m, order[1] if order else keys)
+            if guard:
+                return guard
+        return order
+
+    def _dismounted(self, f, s, c, m, keys):
         if (self.done or not self.confirmed or self.extra is None or not 0 < f - self.extra <= 2600
                 or s.get("chapter") != 6 or s.get("phase_byte") != 0
                 or s.get("pause_combat") or s.get("transition") or c.get(28, {}).get("role") != 45):
@@ -385,15 +558,57 @@ class MountainRide:
         self.move[i] = f, role, cmd, side
         return motion_key(cmd, side, 0)
 
+    def _pin_rider(self, f, s, c, m, i, p):
+        """Save the spear's two bars for contact. Back out when the mount breaks hit stun."""
+        me, foe = m[35+i], m[28]
+        if i == 2 and self.charge_book is not None:
+            if not self.charge_book.done:
+                return self.charge_book.poll(f, s, i, p, me)
+            return
+        if (c[36]["role"] != 26 or self.extra is not None or c[28]["role"] != 42
+                or me["mode"] != 2 or me["vertical_offset"] or s.get("pause_combat")
+                or p.get("open_panel") or not p.get("panel_closed") or i in self.move or i in self.hold):
+            return
+        dx, dy = foe["world_x"] - me["world_x"], foe["world_y"] - me["world_y"]
+        if i == 2:
+            # The rider must already have reached the two fighters. If he
+            # starts his charge, leave the wheel closed and use the regular dodge.
+            if (foe["mode"] == 1 and -80 <= dx <= 0 and abs(dy) <= 26
+                    and abs(m[36]["world_x"] - foe["world_x"]) <= 85
+                    and (p.get("gauge_full") or 0) >= 2):
+                count = (bag(p) or {}).get("0x0225")
+                if count:
+                    self.charge_book = _Seal(f, "0x0225", count, once=True)
+                    return self.charge_book.poll(f, s, i, p, me)
+            return
+        if f < self.release.get(i, 0) or abs(dy) > 29:
+            return
+        if c[28]["hp"] <= 265 and foe["mode"] == 3 and abs(dx) <= 142:
+            key = UP if me["world_y"] >= 196 else DOWN
+            self.hold[i] = f + 27, key
+            return key
+        if abs(dx) <= 85:
+            self.release[i] = f + 6
+            return (RIGHT if dx > 0 else LEFT) | A
+
     def _respond(self, f, s, c, m, i, p):
+        if self.spear_front:
+            key = self._pin_rider(f, s, c, m, i, p)
+            if key is not None:
+                return key
         if self.tiger and self.confirmed and i == 2 and i not in self.move:
             key = self.tiger.press(f, s, c, m, p)
             if key is not None:
                 return key
         # A previous militia use may select a different item. Do not open
         # a wheel under charge or assume the next item is Wu Zi Bing Fa.
-        if (self.ice and self.confirmed and self.book_at is None and i == 2
-                and c[28]["role"] == 42 and 0 < c[28]["hp"] <= 260
+        # With both fighters at the wall and no spear gauge, extend
+        # Cao Ren's hits before the elephant can start another charge.
+        pinned = (self.sword_front and i == 2 and p.get("gauge_full") == 0 and c[36]["role"] == 26
+                  and m[28]["mode"] == 8 and 0 <= m[28]["world_x"] - m[37]["world_x"] <= 85
+                  and abs(m[28]["world_y"] - m[37]["world_y"]) <= 25)
+        if ((self.ice or self.wall_wheels is not None) and self.confirmed and self.book_at is None and i == 2
+                and c[28]["role"] == 42 and 0 < c[28]["hp"] <= (400 if pinned else 260)
                 and m[37]["mode"] == 2 and not m[37]["vertical_offset"]
                 and i not in self.move and i not in self.hold
                 and item_ready(s, 2, "0x0226", 1)):
@@ -448,6 +663,10 @@ class MountainRide:
             self.escape = f + 65
             self.hold[i] = f + 3, A | B
             return A | B
+        if (self.sword_front and role == 26 and self.confirmed and boss["role"] == 42
+                and a <= 85 and b <= 29):
+            self.release[i] = f + 6
+            return side | A
         if role == 26 and a <= 185 and b <= 29:
             return self._cast(i, f, role, "28A" if self.confirmed else "236B", side)
         if role == 29 and a <= 159 and b <= 29:

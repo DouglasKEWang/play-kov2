@@ -1,19 +1,21 @@
 """Reach the back of the elephant and separate the pursuers when no Xiahou Dun seal remains."""
 if __package__:
     from .kov2_state import item_ready
+    from .live_chifeng_pass import _armour
     from .live_items import CAO_REN_SEAL
     from .live_huarong import _Seal
     from .live_mountain_ride import MILITIA, XIAHOU_SEAL, _present
     from .live_moves import motion_key
-    from .live_throw import LOTUS, bag, positioned
+    from .live_throw import GOLD, LOTUS, bag, positioned
     from .pgm import C, D, DOWN, LEFT, RIGHT, UP
 else:
     from kov2_state import item_ready
+    from live_chifeng_pass import _armour
     from live_items import CAO_REN_SEAL
     from live_huarong import _Seal
     from live_mountain_ride import MILITIA, XIAHOU_SEAL, _present
     from live_moves import motion_key
-    from live_throw import LOTUS, bag, positioned
+    from live_throw import GOLD, LOTUS, bag, positioned
     from pgm import C, D, DOWN, LEFT, RIGHT, UP
 
 
@@ -313,8 +315,129 @@ class _IcePincer(_Crossing):
         return self._pressure(f, s, c, m, keys)
 
 
+_MANUAL = "0x0228"
+
+
+class _SwordEscort(_Crossing):
+    """Move across the charge, then cover the upper lane before opening either wheel."""
+    guard = None
+
+    def __init__(self, f):
+        super().__init__()
+        self.start, self.last = f, f-1
+        self.turn = self.wave = self.manual = None
+        self.spent = 0
+
+    @staticmethod
+    def accepts(s, c, m):
+        if (not _present(s, c, m) or c[28]["hp"] != 704 or m[28]["mode"] != 1
+                or not _armour(s, c, "0x026D", "0x026B", sword_lives=2)
+                or s.get("position_suspended") or s.get("pause_combat")
+                or not 0 < m[37]["world_x"]-m[36]["world_x"] <= 120):
+            return False
+        for i, p in s["players"].items():
+            stock, body = bag(p), m[35+i]
+            if (p.get("gauge_full") != 0 or p.get("open_panel") or not p.get("panel_closed")
+                    or not stock or stock.get(XIAHOU_SEAL) or stock.get(CAO_REN_SEAL)
+                    or body["mode"] != 2 or body["vertical_offset"]
+                    or not 145 <= m[28]["world_x"]-body["world_x"] <= 280
+                    or abs(m[28]["world_y"]-body["world_y"]) > 34):
+                return False
+        one, two = (bag(s["players"][i]) for i in (1, 2))
+        return (one.get(_MANUAL, 0) > 0 and one.get(GOLD, 0) > 0 and item_ready(s, 1, GOLD, one[GOLD])
+                and two.get(MILITIA, 0) >= 2)
+
+    def _guard(self, f, s, c, m):
+        """Block a close thrust while the sword finishes the dismounted rider."""
+        body, p = m[37], s["players"][2]
+        if (s.get("pause_combat") or p.get("open_panel") or not p.get("panel_closed")
+                or body["vertical_offset"] or c[28]["hp"] > 36):
+            return False
+        if self.guard is None and body["mode"] == 2:
+            if any(c.get(j, {}).get("role") == 48 and c[j].get("hp")
+                   and positioned(m.get(j, {})) and m[j]["mode"] == 3
+                   and 0 < body["world_x"]-m[j]["world_x"] < 45
+                   and abs(body["world_y"]-m[j]["world_y"]) <= 15 for j in range(29, 36)):
+                self.guard = f
+        return self.guard is not None and f-self.guard < 14
+
+    def _rider(self, f, s, c, m):
+        a, b, foe = m[36], m[37], m[28]
+        one, two = (bag(s["players"][i]) or {} for i in (1, 2))
+        if self.turn is None:
+            if (foe["mode"] == 3 and a["mode"] == 2 and not a["vertical_offset"]
+                    and foe["world_y"]-a["world_y"] >= 45 and b["world_y"] <= 195
+                    and one.get(GOLD) and item_ready(s, 1, GOLD, one[GOLD])
+                    and any(c.get(j, {}).get("role") == 59 and 0 < (c[j].get("hp") or 0) <= 12
+                            and positioned(m.get(j, {})) and m[j]["mode"] == 2
+                            and 0 < a["world_x"]-m[j]["world_x"] <= 210
+                            and abs(a["world_y"]-m[j]["world_y"]) <= 14 for j in range(29, 36))):
+                self.turn = f, one[GOLD]
+            return
+        stock = two.get(MILITIA)
+        if (not stock or foe["mode"] != 2 or b["mode"] != 2 or b["vertical_offset"]
+                or foe["world_y"]-b["world_y"] < 36 or s.get("pause_combat")
+                or not s["players"][2].get("panel_closed")):
+            return
+        dx = foe["world_x"]-b["world_x"]
+        # First flank when both are clear of the elephant. Save the second
+        # for the next charge ending to our left under pressure from behind.
+        if self.wave is None:
+            if (one.get(GOLD, 0) == self.turn[1]-1 and 18 <= dx <= 60
+                    and a["world_x"] > foe["world_x"] and b["world_y"] >= 185):
+                self.wave = _Seal(f, MILITIA, stock, once=True)
+                self.spent = 1
+        elif (self.spent == 1 and self.wave.done and stock == self.wave.count-1 and -90 <= dx <= -20
+              and a["world_x"] > b["world_x"] and max(a["world_y"], b["world_y"]) <= 180
+              and any(0 < h["world_x"]-a["world_x"] < 140
+                      and abs(h["world_y"]-a["world_y"]) <= 30 for h in _reinforcements(c, m))
+              and item_ready(s, 2, MILITIA, stock)):
+            self.wave = _Seal(f, MILITIA, stock, once=True)
+            self.spent = 2
+
+    def poll(self, f, s, c, m, keys, *, busy=False):
+        if self.done:
+            return
+        if (busy or any(k & D for k in keys) or f != self.last+1 or f-self.start > 6200
+                or set(s.get("players") or {}) != {1, 2} or c.get(36, {}).get("role") != 5
+                or not (_present(s, c, m) or _foot_here(s, c, m))):
+            self.done = True
+            return
+        self.last = f
+        riding = c[28]["role"] == 42
+        if riding:
+            self._rider(f, s, c, m)
+        elif self.manual is None and _reinforcements(c, m):
+            count = (bag(s["players"][1]) or {}).get(_MANUAL)
+            if count:
+                self.manual = _Seal(f, _MANUAL, count, once=True)
+        label = "错开战象的冲锋路线，向背后追击" if riding else "双人追击步战孟优"
+        pair = []
+        for i in (1, 2):
+            p, body, foe = s["players"][i], m[35+i], m[28]
+            wheel = self.manual if i == 1 else self.wave
+            if wheel is not None and not wheel.done:
+                label = "孟优下象，普通孔明用道家密本清后排" if i == 1 else "战象停步，血赵云用民兵策"
+                key = wheel.poll(f, s, i, p, body)
+            elif i == 2 and not riding and self._guard(f, s, c, m):
+                label = "血赵云面向左侧近兵格挡，普通孔明继续追击孟优"
+                key = LEFT | C
+            elif i == 1 and self.turn and f-self.turn[0] <= 3:
+                label = "普通孔明回身向追兵投金珠"
+                key = LEFT if f-self.turn[0] < 3 else (
+                    D if body["mode"] == 2 and item_ready(s, 1, GOLD, self.turn[1]) else 0)
+            elif riding and foe["mode"] == 3 and abs(foe["world_x"]-body["world_x"]) < 265:
+                key = UP if foe["world_y"] >= 205 else DOWN
+                if abs(foe["world_y"]-body["world_y"]) >= 46:
+                    key = 0
+            else:
+                key = self._pad(f, i, s, c, m, p)
+            pair.append(key)
+        return label, tuple(pair)
+
+
 class MountainEscort(_Crossing):
-    pincer = None
+    pincer = sword = None
 
     def __init__(self):
         super().__init__()
@@ -329,6 +452,11 @@ class MountainEscort(_Crossing):
             self.pincer = _IcePincer(f)
         if self.pincer is not None:
             return self.pincer.poll(f, s, c, m, keys, busy=busy)
+        if (self.sword is None and self.start is None and not busy and not any(k & D for k in keys)
+                and _SwordEscort.accepts(s, c, m)):
+            self.sword = _SwordEscort(f)
+        if self.sword is not None:
+            return self.sword.poll(f, s, c, m, keys, busy=busy)
         if self.covering is None:
             if (self.start is None or not self.turned or self.step_until is None or self.moves
                     or not _present(s, c, m) or not _rearguard_window(s, c, m)):

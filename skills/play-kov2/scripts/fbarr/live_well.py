@@ -887,6 +887,8 @@ class Well:
         target = next((v for v in s.get("drops", ()) if v.get("item_id") == code
                        and v.get("center_x") is not None and v.get("lane_y") is not None), None)
         both = set(s["players"]) == {1, 2}
+        if code == FAN and not items.weapon_room(player, code, first=True):
+            return 0
         # Opening the upper chest and actually taking its armor are distinct.
         if code == BLADE and target and not armor.improves(player, BLADE):
             return 0

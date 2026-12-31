@@ -292,13 +292,14 @@ def _response(state, body, enemy, old, hero, group, cue, style):
 class Defense:
     """Resolve immediate threats per seat. Leave all unthreatened seats free."""
 
-    def __init__(self, roster=None, *, challenge=False, breakout=False):
+    def __init__(self, roster=None, *, challenge=False, breakout=False, recheck_rider=False):
         if roster is not None and any(type(i) is not int or i not in range(1, 5) for i in roster):
             raise ValueError("座位应为 1 至 4")
         self.roster = None if roster is None else dict(roster)
         self.challenge = challenge
         # Passive defense drills never trade health or initiate an attack.
         self.allow_breakout = breakout
+        self.recheck_rider = recheck_rider
         self.reset()
 
     def reset(self):
@@ -369,10 +370,12 @@ class Defense:
             if age < hold and (not threat or threat.leftward == source.leftward):
                 self.reasons[seat] = source.kind
                 return key
-            if age < hold + recover and threat is None and source.kind == "骑兵冲刺":
-                # A mounted sprite may disappear for two frames between poses.
-                # Allow movement but remember the last guard. A second C while
-                # the first block is still animating opens the inventory.
+            if (age < hold + recover and threat is None and source.kind == "骑兵冲刺"
+                    and not getattr(self, "recheck_rider", False)):
+                # In a group the mount may vanish behind a teammate while
+                # the first block is still animating. C would open the wheel.
+                # In a solo mission the rider can cross the lane while the
+                # hero moves. Let the next live approach trigger a fresh block.
                 return None
             if (age < hold + recover and threat and threat.kind == source.kind
                     and threat.leftward == source.leftward):

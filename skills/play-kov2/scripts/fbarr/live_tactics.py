@@ -344,6 +344,8 @@ def _rider_drink(s, combat, motion):
 class Tactics:
     """Use after Defense.poll and before new attacks. Finish with real pads."""
 
+    solo_mission = False
+
     def __init__(self, *, challenge=False, mission=False, recruit_zhang_he=False, last_spear=False):
         self.challenge, self.mission = challenge, mission
         self.last_spear = mission and last_spear and not challenge and not recruit_zhang_he
@@ -557,8 +559,17 @@ class Tactics:
                 if f < self.items.wait.get((i, aim.code), 0):
                     continue
                 if self.mission:
+                    # Without a partner, a low-value throw can interrupt the
+                    # approach to a meal and leave the player open on recovery.
+                    if self.solo_mission and not boss and (
+                            len(aim.slots) < 2 or aim.code == throw.SMOKE and len(enemies) < 3):
+                        continue
+                    # A lone hero has no cover during either selection or
+                    # recovery. Save these throws for the waves on approach.
+                    if (self.solo_mission and boss and aim.code in (throw.FIRE, throw.SMOKE)
+                            and (s.get("chapter") or 0) >= 5):
+                        continue
                     # A spare stack may pay for a clean shot at one healthy soldier.
-                    # Keep sparse supplies for groups and protect objectives.
                     if not boss and len(aim.slots) < 2 and not (
                             aim.code in (throw.GOLD, throw.FIRE, throw.SMOKE)
                             and inv.get(aim.code, 0) >= 3 and (s.get("chapter") or 0) >= 3

@@ -37,6 +37,55 @@ class Pair(unittest.TestCase):
     def poll(self, frame):
         return self.policy.poll(frame, self.s, self.c, self.m, busy=False)
 
+    def test_turtle_herb_goes_to_the_feeder_once_without_displacing_a_priority_pickup(self):
+        one, two = self.heroes[1], self.heroes[2]
+        one.update(character_id=5, weapon_id_hint="0x0248", center_x=100, lane_y=173)
+        two.update(character_id=11, weapon_id_hint="0x0242", center_x=280, lane_y=173)
+        self.s.update(chapter=2, phase_byte=5)
+        herb = drop("inventory", items.HERB)
+        pack(one, (items.WATER, 1))
+        pack(two, (items.FIRE, 2))
+        self.assertEqual(items.allocate(self.heroes, [herb], []), {2: herb})
+
+        def filtered(orders, free=None):
+            self.policy.filter(40, self.s, free if free is not None else self.heroes, orders)
+            return orders
+
+        self.assertEqual(filtered({2: herb}), {1: herb})
+        self.assertEqual(filtered({1: herb, 2: dict(herb, center_x=125)}), {1: herb})
+        two["center_x"] = 320
+        self.assertEqual(filtered({2: herb}, {2: two}), {2: herb})
+        self.assertFalse(items.pickup(two, herb, 1) & A)
+        two["center_x"] = 280
+        self.assertEqual(filtered({2: herb}, {2: two}), {})
+        for other in (drop("inventory", items.CAO_REN_SEAL), drop("inventory", items.WATER),
+                      drop("food", heal=24)):
+            self.assertEqual(filtered({1: other, 2: herb}), {1: other})
+        pack(one, (items.HERB, 1))
+        self.assertEqual(filtered({1: herb}), {})
+        self.assertEqual(filtered({2: herb}), {})
+        one["inventory_slot_count"] = 2
+        self.assertEqual(filtered({2: herb}), {})
+        pack(one, *((f"0x02{i:02X}", 1) for i in range(0x22, 0x2A)))
+        self.assertEqual(filtered({2: herb}), {})
+
+    def test_herb_reservation_does_not_redirect_other_parties_or_the_turtle_throw(self):
+        one, two = self.heroes[1], self.heroes[2]
+        one.update(character_id=5, weapon_id_hint="0x024C")
+        two.update(character_id=11)
+        herb = drop("inventory", items.HERB)
+        for chapter, hero, hand, held in ((5, 5, "0x024C", items.WATER),
+                                         (2, 6, "0x024E", items.WATER),
+                                         (4, 5, "0x0262", items.WATER),
+                                         (4, 5, "0x024C", "0x0262")):
+            with self.subTest(chapter=chapter, hero=hero, hand=hand, held=held):
+                self.s.update(chapter=chapter, phase_byte=2)
+                one.update(character_id=hero, weapon_id_hint=hand)
+                pack(one, (held, 1))
+                orders = {2: herb}
+                self.policy.filter(45, self.s, self.heroes, orders)
+                self.assertEqual(orders, {2: herb})
+
     def test_keep_last_slot_for_river_water_only_if_the_fan_has_water_troops(self):
         self.s.update(chapter=6, phase_byte=4, section_signal=3)
         one, two = self.heroes[1], self.heroes[2]
@@ -64,6 +113,34 @@ class Pair(unittest.TestCase):
         pack(two, *slots)
         pack(one, (items.FIRE, 1))
         self.assertTrue(allowed())
+
+    def test_no_recovery_of_an_old_weapon_or_race_for_crane_meal(self):
+        one = self.heroes[1]
+        one.update(character_id=5, weapon_id_hint="0x0262")
+        pack(one, (items.WATER, 1))
+        food = drop("food", heal=34)
+        self.s.update(chapter=6, phase_byte=2, drops=[
+            drop("weapon", "0x024C"), drop("inventory", "0x024D"),
+            dict(food, source="crane_approach"), food])
+        self.assertEqual(self.policy.wanted(self.s, {1: one}), [food])
+        one["weapon_id_hint"] = "0x024C"
+        self.assertEqual(self.policy.wanted(self.s, {1: one}), self.s["drops"][1::2])
+        pack(one, ("0x0248", 1))
+        self.assertEqual(self.policy.wanted(self.s, {1: one}), [food])
+
+    def test_freed_fan_slot_goes_to_water_not_an_extra_stack_of_bombs(self):
+        one, two = self.heroes[1], self.heroes[2]
+        one.update(character_id=5, weapon_id_hint="0x0262")
+        slots = [(code, 1) for code in ("0x0225", "0x022C", "0x022D", "0x0215",
+                                        "0x0213", "0x021E", "0x022A")]
+        pack(one, *slots)
+        pack(two, *slots, (items.FIRE, 3))
+        fire = drop("inventory", items.FIRE)
+        water = drop("inventory", items.WATER)
+        self.assertEqual(items.allocate(self.heroes, [fire], []), {2: fire})
+        self.assertEqual(items.allocate(self.heroes, [fire, water], []), {1: water, 2: fire})
+        self.assertTrue(items.capacity(one, "0x022C"))
+        self.assertFalse(items.capacity(one, "0x0212"))
 
     def test_health_before_fire_even_with_delayed_hud(self):
         self.assertEqual(items.allocate(self.heroes, self.s["drops"], [])[2]["kind"], "food")

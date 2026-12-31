@@ -4,15 +4,54 @@ import unittest
 if __package__:
     from .live_bagua_kings import BaguaKings, WATER
     from .live_king_relief import CAO_REN_SEAL, SAILORS, Relief
-    from .pgm import B, D, DOWN, LEFT, RIGHT, UP
+    from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
     from .test_live_tactics import body, pack
     from .test_live_twin_kings import entry
 else:
     from live_bagua_kings import BaguaKings, WATER
     from live_king_relief import CAO_REN_SEAL, SAILORS, Relief
-    from pgm import B, D, DOWN, LEFT, RIGHT, UP
+    from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
     from test_live_tactics import body, pack
     from test_live_twin_kings import entry
+
+
+class SwordRecovery(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = entry()
+        self.a, self.b = self.s["players"].values()
+        self.a.update(weapon_id_hint="0x0262", gauge_full=0)
+        self.b["gauge_full"] = 4
+        pack(self.a, (CAO_REN_SEAL, 1))
+        pack(self.b, ("0x022D", 1))
+        self.c[29]["hp"], self.c[30]["hp"] = 150, 188
+        self.m.update({36: body(1663, 205), 37: body(1625, 205, 6, -33),
+                       29: body(1702, 199, 12, -20), 30: body(1723, 203, 12, -20)})
+
+    def test_only_after_both_health_values_drop_while_the_spear_is_airborne(self):
+        plan = BaguaKings()
+        plan.sun, plan.cao = 29, 30
+        plan.recovery = plan.sword = plan.wide = True
+        plan.enter = plan.open = plan.lift = plan.tap = plan.launch = 3
+        plan.follow, plan.origin, plan.last = 65, 1699, 70
+        plan.health = (326, 188)
+        self.s["effects"] = {"bagua": {"stone_ticks": 36}}
+        plan.poll(71, self.s, self.c, self.m)
+        self.assertIsNone(plan.relief)
+        self.c[30]["hp"] = 187
+        self.assertEqual(plan.poll(72, self.s, self.c, self.m)[1:], (D, 0))
+        self.assertTrue(plan.relief.recovery)
+
+    def test_cao_ren_strikes_close_while_spear_keeps_meter_for_the_finish(self):
+        self.c[36]["role"] = 26
+        self.m[37] = body(1663, 211)
+        for low, expected in ((False, "28A"), (True, "28B")):
+            plan = Relief(35, 29, 30, 21, sword=True, recovery=True)
+            if low:
+                self.c[29]["hp"], self.c[30]["hp"] = 18, 53
+            self.assertEqual(plan.poll(35, self.s, self.c, self.m)[1:], (RIGHT | A, DOWN))
+            self.assertEqual(plan.actions[1][2], expected)
+        self.assertFalse(Relief(35, 29, 30, 21, sword=True).recovery)
+        self.assertFalse(Relief(35, 29, 30, 21, recovery=True).recovery)
 
 
 class LongApproach(unittest.TestCase):

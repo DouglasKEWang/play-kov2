@@ -2,11 +2,13 @@
 if __package__:
     from . import reactions, live_items as items
     from .live_throw import bag, positioned
+    from .live_weapon_policy import spare_room
     from .pgm import LEFT, RIGHT, UP, DOWN, A
 else:
     import reactions
     import live_items as items
     from live_throw import bag, positioned
+    from live_weapon_policy import spare_room
     from pgm import LEFT, RIGHT, UP, DOWN, A
 
 
@@ -61,7 +63,7 @@ class Hold:
                 return
         return RIGHT | UP, "五箱房返回原舱，走右上斜坡"
 
-    def decide(self, f, s, c, m, *, busy=False):
+    def decide(self, f, s, c, m, *, busy=False, seek_staff=True):
         phase, section = s.get("phase_byte"), s.get("section_signal")
         if s.get("chapter_signal") != 4 or phase not in (5, 18) or section not in (3, 4, 5):
             return
@@ -83,14 +85,14 @@ class Hold:
         if phase == 5:
             return self.leave(s, c, m, body, timer)
         self.entered = True
-        if (timer <= 5 or {8: 9, 17: 20}.get(p.get("character_id")) != hero.get("role")
+        if (not seek_staff or timer <= 5 or {8: 9, 17: 20}.get(p.get("character_id")) != hero.get("role")
                 or p.get("weapon_id_hint") != SPEAR or not p.get("panel_closed")
                 or s.get("pause_combat") or not reactions.ready(p)
                 or not all(type(p.get(k)) is int for k in ("center_x", "lane_y"))):
             self.quiet, self.swing = 0, None
             return
         inv = bag(p)
-        if inv is None or inv.get(STAFF) or len(inv) >= 8:
+        if not spare_room(inv):
             self.quiet, self.swing = 0, None
             return
 

@@ -6,6 +6,7 @@ if __package__:
     from .live_throw import bag, positioned
     from .live_corridor import upper_sign
     from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from .solo_chifeng import SWORD as CHIFENG
     from .solo_nanjun import ICE, Nanjun, walk
 else:
     import live_items as items
@@ -15,6 +16,7 @@ else:
     from live_throw import bag, positioned
     from live_corridor import upper_sign
     from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
+    from solo_chifeng import SWORD as CHIFENG
     from solo_nanjun import ICE, Nanjun, walk
 
 
@@ -44,6 +46,9 @@ def _paired_chests(s):
 
 
 class Turtle:
+    skip_ice = False  # Practice snapshots from before the sword shortcut.
+    late_flight = None
+
     def __init__(self):
         self.room = Nanjun()
         self.sign = self.start = self.lotus = self.arrow = None
@@ -53,24 +58,31 @@ class Turtle:
         phase = s.get("phase_byte")
         p, other = s["players"][1], s["players"][2]
         cabinet = self.room
+        # An inventory blink must not turn the upper exit into a herb throw.
+        weapon, stock = p.get("weapon_id_hint"), bag(p)
+        if weapon == CHIFENG or (stock or {}).get(CHIFENG):
+            self.skip_ice = True
+        elif weapon and stock is not None:
+            self.skip_ice = False
+        if self.skip_ice and p.get("open_panel") == "items":
+            return (C, 0), "已有赤峰剑，收起道具盘"
         if phase == 8:
             return self._prize(f, s, c, m)
         if cabinet.returned:
             return
         # The turtle may have already eaten the herb before a snapshot.
-        if (phase == 2 and (s.get("camera") or {}).get("x") == 576
+        if (not self.skip_ice and phase == 2 and (s.get("camera") or {}).get("x") == 576
                 and not p.get("open_panel") and not other.get("open_panel")
                 and any((w, h, pal, flip, tag) == (48, 49, 7, 0, 0x56819A)
                         for u, v, w, h, pal, flip, tag in s.get("sprites", ()))):
             cabinet.follow = True
-        if phase == 2 and cabinet.follow:
+        if not self.skip_ice and phase == 2 and cabinet.follow:
             if getattr(self, "arrow", None) is None:
                 self.arrow = f
             if f-self.arrow < 195:
                 return (DOWN, DOWN), "跟着吃草后的龟向下进密室"
             return
-        if cabinet.cast is None and (p.get("weapon_id_hint") == ICE
-                                     or (bag(p) or {}).get(items.HERB) != 1):
+        if not self.skip_ice and cabinet.cast is None and (weapon == ICE or (stock or {}).get(items.HERB) != 1):
             return
         if phase == 1:
             cover = self._eagles(f, s, c, m, p)
@@ -90,7 +102,8 @@ class Turtle:
             if exit_seen:
                 self.sign = f
             if self.sign is not None and f-self.sign < 200:
-                return tuple(UP if m[k]["world_x"] >= 1900 else RIGHT for k in (36,37)), "沿上箭头进长廊喂龟"
+                note = "持赤峰剑走上门长廊，避开右门黄盖" if self.skip_ice else "沿上箭头进长廊喂龟"
+                return tuple(UP if m[k]["world_x"] >= 1900 else RIGHT for k in (36, 37)), note
             return
         if self.start is None:
             self.start = f
@@ -125,8 +138,14 @@ class Turtle:
         begin_throw = 224 if code == "0x022B" and not ready else 256 if other.get("hud_item_id") == code else 327
         # In the earlier wave the rear pair are still out of reach at the doorway.
         late_wave = s.get("section_signal") == 2 and not stock.get("0x022B") and len(snakes) >= 4
-        volley_x = 305 if late_wave else 290
-        if (can_act and volley_x <= x <= 310 and not ready and len(snakes) >= 3
+        # In the later corridor the snakes first appear outside the spear's
+        # reach. Keep walking while the front and rear pairs converge.
+        close_wave = (self.skip_ice and s.get("section_signal") == 3 and len(snakes) >= 4
+                      and not stock.get("0x022B") and other.get("gauge_full") == 5
+                      and other.get("weapon_id_hint") == "0x0243" and abs(xx-x) <= 42)
+        volley_x = 366 if close_wave else 305 if late_wave else 290
+        volley_end = 454 if close_wave else 310
+        if (can_act and volley_x <= x <= volley_end and not ready and len(snakes) >= 3
                 and other.get("gauge_full") == 5 and other.get("weapon_id_hint") == "0x0243"
                 and abs(xx-x) <= 42 and not a["vertical_offset"] and not b["vertical_offset"]
                 and all(positioned(m.get(j, {})) for j in snakes)):
@@ -134,10 +153,14 @@ class Turtle:
             self.volley = self.last = f
             self.targets = tuple(j-27 for j in snakes)
             return (0, UP), "血赵云满气，长枪阵拦蛇，普通孔明留气"
-        if can_act and begin_throw <= x < 480 and stock.get(code):
+        if (can_act and (not close_wave or x > volley_end)
+                and begin_throw <= x < 480 and stock.get(code)):
             self.lotus = _Seal(f, code, stock[code], once=True)
             return self._throw(f, s, other, b)
-        if cabinet.cast is not None:
+        if (self.skip_ice and not snakes and
+                (cabinet.corner is not None or (s.get("camera") or {}).get("x") == 576)):
+            return (RIGHT | UP, RIGHT | UP), "已有赤峰剑，保留薤叶芸香，从长廊右上离开"
+        if not self.skip_ice and cabinet.cast is not None:
             if f-cabinet.cast > 750 or s.get("timer_hint") in (1, 2):
                 self.give_up = True
                 return (RIGHT | UP, RIGHT | UP), "未见下箭头，两人从长廊上侧出门"
@@ -146,11 +169,13 @@ class Turtle:
             if x > 900 and xx > 950:
                 cabinet.corner = f
                 return (0, 0), "长廊尽头放开方向，观察蛇群"
-            return (RIGHT | (UP if y > 195 else 0), RIGHT | (UP if yy > 195 else 0)), "两人跑到长廊右侧，保住乌龟"
+            note = "两人靠向长廊右墙" if self.skip_ice else "两人跑到长廊右侧，保住乌龟"
+            return (RIGHT | (UP if y > 195 else 0), RIGHT | (UP if yy > 195 else 0)), note
         if snakes:
             cabinet.corner = f
             hit = LEFT | (A if (f-self.start) % 9 < 4 else 0)
-            return (hit if x > 964 else RIGHT, hit if xx > 962 else RIGHT), "到右墙转身近打，清完蛇再投草"
+            note = "沿右墙回身清蛇" if self.skip_ice else "到右墙转身近打，清完蛇再投草"
+            return (hit if x > 964 else RIGHT, hit if xx > 962 else RIGHT), note
         if f-cabinet.corner <= 20:
             return (0, 0), "双人等清蛇后收招"
         val = cabinet.herb.choose(f, s, p, items.HERB)
@@ -175,6 +200,38 @@ class Turtle:
                 or any(c[j].get("role") != 70 or not positioned(m.get(j, {})) for j in foes)):
             return
         a, b = m[36], m[37]
+        # The spear can still be recovering from an attack when the last
+        # eagle enters. Leaving both attacks queued here breaks the formation.
+        q = s["players"][2]
+        if (self.late_flight is None and getattr(self, "flight", None) is None
+                and len(foes) == 5 and s.get("section_signal") == 3
+                and p.get("weapon_id_hint") == CHIFENG and p.get("gauge_full")
+                and q.get("weapon_id_hint") == "0x0243" and q.get("gauge_full") == 5
+                and not q.get("open_panel") and not s.get("pause_combat")
+                and a["mode"] == 2 and b["mode"] == 3 and not a["vertical_offset"]
+                and not b["vertical_offset"] and 1320 <= a["world_x"] <= 1660
+                and 255 <= a["world_y"] <= 340 and abs(a["world_x"]-b["world_x"]) < 100):
+            self.late_flight, self.storm = f, None
+        if self.late_flight is not None:
+            if q.get("open_panel") or s.get("pause_combat"):
+                return
+            if self.storm is None:
+                if f-self.late_flight > 115 or len(foes) < 4 or not p.get("gauge_full"):
+                    return
+                spread = [m[j]["world_x"] for j in foes]
+                if max(spread)-min(spread) > 555 or a["mode"] != 2 or a["vertical_offset"]:
+                    return (0, 0), "等两侧鹰群都靠近，血赵云收枪"
+                self.storm = f
+                self.storm_targets = tuple(j-27 for j in foes)
+            age = f-self.storm
+            if age < 110:
+                if age and getattr(self, "storm_last", None) != f-1:
+                    return
+                self.storm_last = f
+                return (motion_key("46B", RIGHT, age) or 0, 0), "普通孔明落雷术拦俯冲，血赵云留气防蛇"
+            if len(foes) <= 2 and age < 360:
+                return self._last_birds(f, m, foes)
+            return
         if getattr(self, "flight", None) is None:
             # Below the usual approach the first three can fall to normal
             # attacks before the full flock is ever in formation.
@@ -259,12 +316,37 @@ class Turtle:
             self.lotus, self.tried = None, True
         return (0, key), f"血赵云面右投一枚{name}，普通孔明保留薤叶芸香"
 
+    def follow_out(self, f, s, c, m):
+        """The spear can cross first, leaving the old fan over a score drop."""
+        discarded = getattr(self.room, "discarded", None)
+        players = s.get("players") or {}
+        p = players.get(1, {})
+        if (discarded is None or not 0 <= f-discarded < 150 or set(players) != {1}
+                or p.get("character_id") != 5 or p.get("weapon_id_hint") != ICE
+                or getattr(self.room, "owner", None) != (5, p.get("lives_with_current"))
+                or p.get("open_panel") or p.get("form_hint") or s.get("pause_combat")
+                or s.get("enemies") or s.get("edge_attacks") or _nearby(s, c)
+                or any(c.get(k, {}).get("hp") for k in (38, 39))):
+            return
+        for k, role in ((36, 5), (37, 13)):
+            actor, feet = c.get(k, {}), m.get(k, {})
+            if (actor.get("role") != role or actor.get("form") != role or not actor.get("hp")
+                    or not positioned(feet) or feet["mode"] != 2 or feet["vertical_offset"]):
+                return
+        cx = (s.get("camera") or {}).get("x")
+        if (type(cx) is int and 0 <= cx <= 70
+                and 0 < m[36]["world_x"]-cx <= 524 < m[37]["world_x"]-cx):
+            return (RIGHT, 0), "血赵云已出龟房，普通孔明带天罡劈水扇跟上，不回头捡旧武器"
+
     def _prize(self, f, s, c, m):
         if ((s.get("camera") or {}).get("x") == 576
                 and any(m[j]["mode"] == 1 and m[j]["world_y"] >= 230 for j in (36, 37))):
             return tuple(0 if m[j]["mode"] == 1 else DOWN | (RIGHT if m[j]["world_x"] < 825 else 0)
                          for j in (36, 37)), "同伴已下到龟房，另一人向右对准入口再往下"
         p = s["players"][1]
+        if self.skip_ice:
+            self.room.returned = True
+            return (RIGHT, RIGHT), "已有赤峰剑，直接向右离开龟房"
         if (self.room.entry is None and p.get("weapon_id_hint") == ICE
                 and not p.get("open_panel") and not (bag(p) or {}).get(ICE)):
             self.room.returned = True

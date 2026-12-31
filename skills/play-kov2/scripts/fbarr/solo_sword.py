@@ -1,6 +1,7 @@
 """Solo Changban, mainland 204. Intercept the archer in the heavy infantry formation."""
 
 if __package__:
+    from .live_weapon_policy import spare_room
     from . import live_items as items, reactions
     from .live_throw import bag, positioned
     from .live_moves import motion_key
@@ -8,6 +9,7 @@ if __package__:
     from .pgm import A, LEFT, RIGHT
     from .solo_equip import Exchange, _clear
 else:
+    from live_weapon_policy import spare_room
     import live_items as items
     import reactions
     from live_throw import bag, positioned
@@ -66,7 +68,9 @@ def _nearby_sword(s, obj, p, body, combat, motion):
 
 class Sword:
     def __init__(self):
-        self.exchange = Exchange()
+        # This dedicated mission is opt-in. Keep the long sword for the
+        # blocked aerial and ground B inputs when equipping Qinggang.
+        self.exchange = Exchange(weapon_goal=NEW)
         self.previous = self.started = self.cast = self.drop = None
         self.turn = 2
         self.done = False
@@ -149,7 +153,7 @@ class Sword:
                 if self.exchange.stage is not None:
                     self.exchange.quiet = 0
             return self.exchange.decide(f, s, combat, motion)
-        if (self.done or inv is None or len(inv) >= 8 or OLD in inv or NEW in inv
+        if (self.done or not spare_room(inv)
                 or p.get("weapon_id_hint") not in (None, OLD)
                 or s.get("boss") or s.get("second_boss") or s.get("pause_combat")
                 or not reactions.ready(p) or body["mode"] != 2 or body["vertical_offset"]):

@@ -30,6 +30,19 @@ def staff():
 
 
 class Treasure(unittest.TestCase):
+    def test_no_staff_mission_still_recognizes_the_cabin_exit(self):
+        for hero in (8, 17):
+            s, c, m = room(hero)
+            controller = hold.Hold()
+            s.update(drops=[staff()])
+            for f in range(8):
+                self.assertIsNone(controller.decide(f, s, c, m, seek_staff=False))
+            s.update(phase_byte=5, timer_hint=9, camera=dict(x=1049, y=27), wu_ship=dict(area="cabin"))
+            m[36].update(world_x=1310, world_y=175)
+            c[33] = dict(role=59, hp=55)
+            m[33] = dict(world_x=1045, world_y=204, mode=2)
+            self.assertEqual(controller.decide(8, s, c, m, seek_staff=False)[0], RIGHT | UP)
+
     def test_small_and_large_lids_and_moving_camera(self):
         s, c, m = room()
         self.assertEqual(hold._left_lid(s), (214, 195))

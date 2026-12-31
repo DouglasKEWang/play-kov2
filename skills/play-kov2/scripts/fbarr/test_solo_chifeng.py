@@ -218,6 +218,37 @@ class SwordPath(unittest.TestCase):
         self.path = path.ChiFeng()
         self.assertNotEqual(self.key(16), D)
 
+    def test_chest_sword_cannot_consume_a_second_weapon_slot(self):
+        self.board()
+        self.s.update(phase_byte=18, drops=[dict(kind="weapon", item_id=path.SWORD,
+                                                center_x=245, lane_y=180)])
+        self.p.update(center_x=180, lane_y=180)
+        for code in ("0x0248", "0x024D", "0x0255"):
+            self.path = path.ChiFeng()
+            self.path.treasure.lids = []
+            wheel(self.p, code)
+            self.assertEqual(self.key(20), 0)
+            self.assertTrue(self.path.treasure.leave)
+            self.assertIsNone(self.path.treasure.found)
+        self.path = path.ChiFeng()
+        self.path.treasure.lids = []
+        wheel(self.p, path.items.WATER)
+        self.assertEqual(self.key(20), RIGHT)
+
+    def test_long_sword_replacement_must_follow_the_actual_previous_hand(self):
+        self.board()
+        self.s["phase_byte"] = 18
+        self.p["weapon_id_hint"] = "0x0248"
+        self.path.treasure.lids = []
+        wheel(self.p, path.SWORD)
+        self.assertEqual(self.key(20), 0)
+        self.assertEqual(self.key(24), D)
+        self.p["weapon_id_hint"] = path.SWORD
+        wheel(self.p, "0x0248")
+        self.assertEqual(self.key(69), B | C)
+        wheel(self.p, path.FAN)
+        self.assertEqual(self.key(70), 0)
+
     def test_only_confirmed_sword_and_single_selected_fire_fan_can_drop(self):
         self.board()
         self.s["phase_byte"] = 18

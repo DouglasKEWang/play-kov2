@@ -54,6 +54,7 @@ def can_cast(s, p, combat, motion, slot, dx, dy):
 
 class SoloTactics(Tactics):
     bridge_fight = False
+    solo_mission = True
 
     def _options(self, f, s, combat, motion, free, *, allow_menu=True):
         # A sole bottle goes to the player on their last life, never to

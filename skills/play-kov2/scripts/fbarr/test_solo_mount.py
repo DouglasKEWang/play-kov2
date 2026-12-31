@@ -4,12 +4,14 @@ import unittest
 if __package__:
     from . import reactions, solo_counsel, solo_mount as mount
     from .pgm import A, B, C, D, DOWN, LEFT, UP
+    from .live_crane_meal import CraneMeal
     from .test_live_chain import scene
 else:
     import reactions
     import solo_counsel
     import solo_mount as mount
     from pgm import A, B, C, D, DOWN, LEFT, UP
+    from live_crane_meal import CraneMeal
     from test_live_chain import scene
 
 
@@ -129,6 +131,115 @@ class WaterTactic(unittest.TestCase):
         m[29].update(mode=2, vertical_offset=0)
         self.assertEqual(guard.decide(5, s, c, m)[0], C)
         self.assertIsNone(guard.decide(6, s, c, m))
+
+
+class LastLife(unittest.TestCase):
+    def pair(self):
+        s, c, m, p, _ = scene(16, target=9)
+        s.update(chapter=6, chapter_signal=6, phase_byte=8, section_signal=10, pause_combat=False,
+                 boss=dict(name="孙权", slot=1, hp_pixels=352),
+                 second_boss=dict(name="曹操", slot=None, hp_pixels=352))
+        c[29], m[29] = dict(role=22, form=22, hp=352), dict(m[28], world_x=299)
+        c[36]["hp"] = 110
+        p.update(weapon_id_hint="0x0262", lives_with_current=1, panel_closed=True,
+                 item_candidates=[dict(slot=1, id=mount.items.CAO_REN_SEAL, count=1)])
+        return s, c, m, p, mount.Mount()
+
+    def selected(self):
+        s, c, m, p, recruit = self.pair()
+        self.assertEqual(recruit.decide(0, s, c, m), (C, "查找曹仁"))
+        p.update(open_panel="items", panel_closed=False, weapon_id_hint=None,
+                 panel_slots=[dict(p["item_candidates"][0], selected=True)])
+        for f in range(1, 12):
+            self.assertEqual(recruit.decide(f, s, c, m)[0], 0)
+        self.assertEqual(recruit.decide(12, s, c, m), (C, "已核对曹仁，收盘"))
+        p.update(open_panel=None, panel_closed=True, weapon_id_hint="0x0262",
+                 hud_item_id=mount.items.CAO_REN_SEAL, hud_item_count=1,
+                 selected_slot=1, inventory_slot_count=1)
+        for f in range(13, 21):
+            self.assertEqual(recruit.decide(f, s, c, m)[0], 0)
+        return s, c, m, p, recruit
+
+    def test_last_life_can_call_cao_ren_after_healing_before_zuo_ci(self):
+        s, c, m, p, recruit = self.selected()
+        self.assertEqual(recruit.decide(21, s, c, m), (D, "终战保命，请曹仁接战"))
+        self.assertEqual(recruit.decide(22, s, c, m)[0], 0)
+
+    def test_recheck_both_kings_before_spending_the_seal(self):
+        for change in ("down", "weakened", "weapon", "bar"):
+            s, c, m, p, recruit = self.selected()
+            if change == "down":
+                c[29]["hp"] = 0
+            elif change == "weakened":
+                c[29]["hp"] -= 1
+            elif change == "weapon":
+                p["weapon_id_hint"] = "0x024C"
+            elif change == "bar":
+                s["second_boss"] = None
+            self.assertIsNone(recruit.decide(21, s, c, m), change)
+            self.assertIsNone(recruit.seal)
+            self.assertEqual(recruit.until, 0)
+
+    def test_healthy_summon_needs_zero_bars_chifeng_two_foes_and_one_seal_type(self):
+        for case in ("meter", "weapon", "life", "expert", "other", "missing", "down",
+                     "party", "wrong", "another", "no_bar", "unknown", "stale", "absent"):
+            s, c, m, p, recruit = self.pair()
+            with self.subTest(case=case):
+                if case == "meter":
+                    p["gauge_full"] = 1
+                elif case == "weapon":
+                    p["weapon_id_hint"] = "0x024C"
+                elif case == "life":
+                    p["lives_with_current"] = 2
+                elif case == "expert":
+                    recruit.expert = True
+                elif case == "other":
+                    c[36].update(role=5, form=5)
+                    p["character_id"] = reactions.PLAYER_ROLES.index(5)
+                elif case == "missing":
+                    p["item_candidates"].clear()
+                elif case == "down":
+                    c[29]["hp"] = 0
+                elif case == "party":
+                    s["players"][2] = dict(p)
+                elif case == "wrong":
+                    c[29].update(role=44, form=44)
+                elif case == "another":
+                    p["item_candidates"].append(dict(slot=2, id=mount.items.XIAHOU_SEAL, count=1))
+                elif case == "stale":
+                    s["second_boss"]["hp_pixels"] -= 1
+                elif case == "absent":
+                    s["second_boss"] = None
+                elif case == "unknown":
+                    p.pop("item_candidates")
+                elif case == "no_bar":
+                    s["boss"] = s["second_boss"] = None
+                self.assertIsNone(recruit.decide(0, s, c, m))
+                self.assertIsNone(recruit.seal)
+        s, c, m, p, recruit = self.pair()
+        c[36]["hp"], p["gauge_full"] = 84, 1
+        self.assertEqual(recruit.decide(0, s, c, m), (C, "查找曹仁"))
+
+    def test_meal_keeps_the_intercept_without_losing_real_health_or_pose(self):
+        counsel = solo_counsel.Counsel("N")
+        counsel.read(16)
+        meal = CraneMeal()
+        meal.receipt, meal.expected = (100, 1, 76, 110), (1, 16, 110)
+        key = (6, 2, 7, 1689, 182, 110, 5, 1, "0x0262", 4, 71, -10, 65, 8, 101, 1, 0, 0)
+        counsel.sample = key
+        self.assertIsNone(counsel._choice(101, None))
+        self.assertIsNone(counsel._choice(100, meal))
+        self.assertEqual(counsel._choice(101, meal), "截击")
+        self.assertEqual(counsel.sample, key)
+        for i, value in ((2, 6), (2, None), (5, 109), (6, 3), (7, 2), (8, "0x024C"), (13, 2)):
+            counsel.sample = key[:i]+(value,)+key[i+1:]
+            self.assertIsNone(counsel._choice(101, meal))
+        counsel.sample = key
+        meal.receipt = (100, 1, 90, 110)
+        self.assertIsNone(counsel._choice(101, meal))
+        meal.receipt = (100, 1, 76, 110)
+        counsel.lookup[key] = "前挡"
+        self.assertEqual(counsel._choice(101, meal), "前挡")
 
 
 class TigerToken(unittest.TestCase):

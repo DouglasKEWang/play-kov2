@@ -34,6 +34,42 @@ def safe(s, p):
             and type(s.get("timer_hint")) is int and s["timer_hint"] >= 8)
 
 
+def flanked(f, s, c, m, plan):
+    """A frontal guard can pin the sword user in a tiger's landing lane."""
+    if not plan or plan[0] != f or plan[1].role != 55 or plan[1].distance > 40:
+        return False
+    p = (s.get("players") or {}).get(1) or {}
+    actor, me = c.get(36, {}), m.get(36, {})
+    if (not held(s, p, actor) or not safe(s, p) or not p.get("panel_closed")
+            or p.get("open_panel") or s.get("boss") or s.get("second_boss")
+            or actor["hp"] <= 24 or me.get("mode") != 2 or me.get("vertical_offset") != 0):
+        return False
+    front = m.get(27+plan[1].slot, {})
+    x, y, screen = me.get("world_x"), me.get("world_y"), p.get("center_x")
+    if not all(type(v) is int for v in (x, y, screen, front.get("world_x"))):
+        return False
+    side = front["world_x"] - x
+    if not (side < 0 and 0 <= screen <= 64 or side > 0 and 384 <= screen < 448):
+        return False
+    for e in s.get("enemies", ()):
+        i, j = e.get("slot"), e.get("sprite_index")
+        if (type(i) is not int or not 1 <= i <= 8 or type(j) is not int
+                or not 0 <= j < len(s.get("sprites") or ())):
+            continue
+        tiger, foot = c.get(27+i, {}), m.get(27+i, {})
+        if (tiger.get("role") != 68 or tiger.get("form") != 68 or not tiger.get("hp")
+                or foot.get("mode") != 6 or not all(type(foot.get(k)) is int
+                        for k in ("world_x", "world_y", "vertical_offset"))):
+            continue
+        dx = foot["world_x"]-x
+        sprite = s["sprites"][j]
+        if (dx * side < 0 and abs(dx) <= 220 and abs(foot["world_y"]-y) <= 15
+                and -48 <= foot["vertical_offset"] < 0 and len(sprite) >= 7
+                and sprite[6] == e.get("shape") and bool(sprite[5] & 1) == (dx > 0)):
+            return True
+    return False
+
+
 def reach(s, p, item, age, distance, targets):
     """Continue a visible, already targeted pickup while the route is clear."""
     if (s.get("section_signal") != 4 or s.get("phase_byte") != 4

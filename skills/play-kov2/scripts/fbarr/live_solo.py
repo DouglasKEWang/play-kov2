@@ -1,7 +1,9 @@
 """One-credit N/R solo trial. Live observations only, no recorded route or fixed battle clock."""
 if __package__:
     from . import solo_redblade as redblade
-    from . import live_items as items, reactions
+    from . import live_items as items, live_weapon_policy as weapons, reactions
+    from .live_throw import bag
+    from .live_crane_meal import CraneMeal
     from .live_chain import Chains, SPEARS, _body
     from .live_field import Field
     from .live_special import BossSpecial
@@ -22,7 +24,7 @@ if __package__:
     from . import solo_river
     from .solo_hold import Hold
     from .solo_chifeng import ChiFeng
-    from .solo_equip import StarterRelease
+    from .solo_equip import StarterRelease, WeaponSlot
     from .solo_zuoci import ZuoCi, HeldFan
     from .solo_reserve import GateRecovery, Reserve, banking, HerbRecovery, ShoreSupply
     from .live_squad import _target, _approach, _aim
@@ -31,6 +33,9 @@ if __package__:
 else:
     import solo_redblade as redblade
     import live_items as items
+    import live_weapon_policy as weapons
+    from live_throw import bag
+    from live_crane_meal import CraneMeal
     import reactions
     from live_chain import Chains, SPEARS, _body
     from live_field import Field
@@ -55,7 +60,7 @@ else:
     import solo_river
     from solo_hold import Hold
     from solo_chifeng import ChiFeng
-    from solo_equip import StarterRelease
+    from solo_equip import StarterRelease, WeaponSlot
     from solo_zuoci import ZuoCi, HeldFan
     from solo_reserve import GateRecovery, Reserve, banking, HerbRecovery, ShoreSupply
     from live_squad import _target, _approach, _aim
@@ -66,10 +71,13 @@ else:
 class Pilot:
     """General exploration. Timed two-player room solutions belong to live_duo."""
 
-    def __init__(self, goal="auto", *, mode="N"):
+    weapon_goal = None
+
+    def __init__(self, goal="auto", *, mode="N", weapon_goal=None):
+        self.weapon_goal = weapon_goal
         self.counsel = Counsel(mode, enable=goal == "auto")
         self.chains = Chains(goal)
-        self.guard = reactions.Defense(breakout=True)
+        self.guard = reactions.Defense(breakout=True, recheck_rider=True)
         self.special = BossSpecial()
         self.summons = Summons()
         self.fire = Fire()
@@ -80,8 +88,8 @@ class Pilot:
         self.reserve = Reserve()
         self.herb_recovery = HerbRecovery()
         self.bears = solo_river.SplitBears()
-        self.city = Xinye()
-        self.changban = Changban()
+        self.city = Xinye(weapon_goal=weapon_goal)
+        self.changban = Changban(weapon_goal=weapon_goal)
         self.well = Well()
         self.duel = Duel()
         self.route = None
@@ -286,6 +294,9 @@ class Pilot:
         # remaining slot should not automatically receive another throwable.
         prizes = []
         for d in s.get("drops", ()):
+            if d.get("source") == "crane_approach":
+                # CraneMeal checks real HP and the entrance ambush before moving.
+                continue
             if d.get("center_x") is None or d.get("lane_y") is None:
                 continue
             code = d.get("item_id")
@@ -297,9 +308,11 @@ class Pilot:
                     rank = 1
                 elif code in (items.WATER, items.CAO_REN_SEAL, items.XIAHOU_SEAL, items.HERB):
                     rank = 1
-                elif d.get("kind") == "weapon" and p.get("character_id") in (2, 11) and code == "0x0243":
-                    rank = 1
-                elif d.get("kind") == "inventory" and len(p["item_candidates"]) < 5:
+                elif d.get("kind") == "weapon" and weapons.pickup(
+                        p.get("character_id"), p.get("weapon_id_hint"), bag(p), code):
+                    rank = 1 if code == "0x0243" else 2
+                elif (d.get("kind") == "inventory" and not weapons.is_weapon(code)
+                      and len(p["item_candidates"]) < 5):
                     rank = 3
                 else:
                     continue
@@ -307,6 +320,13 @@ class Pilot:
                 continue
             cost = items.distance(p, d)
             if cost > 480 or targets and (rank > 1 or cost > 295):
+                continue
+            # At the far exit, a healthy solo hero need not cross the
+            # banquet hall twice for the roast. A last life or low HP wins.
+            if (rank == 0 and (s.get("chapter_signal"), s.get("phase_byte")) == (7, 3)
+                    and d.get("observed_heal_pixels") == 40 and p.get("lives_with_current") == 2
+                    and p["hp_pixels"] * 2 > p["hp_width"] and p["center_x"] >= 360
+                    and p["center_x"] - d["center_x"] > 176):
                 continue
             emergency = code == items.WATER or (code == items.FIRE and items.quantity(p, code) < 4)
             if (not emergency and targets and cost > 54
@@ -775,6 +795,11 @@ class Pilot:
         self.special.begin(f, s, combat, motion)
         road = solo_road.eligible(s, combat, self.counsel)
         self.guard_keys = self.guard.poll(f, s, combat, motion, rematch=self.rematch, road_cart=road)
+        if (self.guard_keys.get(1) in (LEFT | C, RIGHT | C)
+                and redblade.flanked(f, s, combat, motion, self.guard.close.plans.get(1))):
+            # Let the normal counter and footwork compete again on this frame.
+            self.guard.release(1)
+            self.guard_keys.pop(1)
         self.exit_keys = self.exit.poll(s)
         protect_herb = protect_lotus = False
         role = combat.get(36, {}).get("form")
@@ -818,6 +843,7 @@ class Pilot:
                 if not hasattr(self, "hold"):
                     self.hold = Hold()
                 action = self.hold.decide(f, s, actors, motion,
+                                          seek_staff=self.weapon_goal == "0x0255",
                                           busy=bool(1 in self.guard_keys or self.tactics.items.active))
                 if action is not None:
                     self.route = action
@@ -933,7 +959,8 @@ class Pilot:
             advice = None
         else:
             advice = self.counsel.decide(f, s, combat, motion,
-                                        hold_fire=observe_fire and self.fire.waiting(f, s))
+                                        hold_fire=observe_fire and self.fire.waiting(f, s),
+                                        meal=getattr(self, "crane_meal", None))
         if advice is not None and not protect_herb:
             # The planned wave key will not reach the pad. Never append
             # the rest of a directional motion to the evasive input.
@@ -1035,6 +1062,22 @@ class Pilot:
                 elif self.guard_keys.get(1) == A | B:
                     # The committed crowd command replaced this attempt.
                     escape.forget(1)
+        if not hasattr(self, "weapon_slot"):
+            self.weapon_slot = WeaponSlot()
+        busy = (committed or self.route is not None or self.exit_keys is not None or self.guard_keys
+                or self.cast or self.duel.cast or self.special.active or self.chains.active
+                or self.tactics.items.active or self.tactics.items.pending or 1 in moves
+                or self.summons.active or advice is not None or protect_fire or protect_herb
+                or key & ~(UP | DOWN | LEFT | RIGHT) and not (self.weapon_slot.active and key == C))
+        gear = self.weapon_slot.decide(f, s, combat, motion, busy=bool(busy), weapon_goal=self.weapon_goal)
+        if gear is not None:
+            key, label = gear
+        elif scene == (6, 2):
+            if not hasattr(self, "crane_meal"):
+                self.crane_meal = CraneMeal()
+            meal = self.crane_meal.poll(f, s, combat, motion, (key,), busy=bool(busy or self.weapon_slot.active))
+            if meal is not None:
+                label, (key,) = meal
         self.tactics.finish(f, (key,))
         if self.cast and label != self.cast[-1]:
             self.cast = None

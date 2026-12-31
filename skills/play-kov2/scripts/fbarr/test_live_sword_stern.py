@@ -118,6 +118,60 @@ class UpperWalk(unittest.TestCase):
         self.assertIsNone(ctrl.poll(614, s, c, m))
         self.assertTrue(ctrl.done)
 
+    def test_shorter_landing_needs_room_to_chase_and_three_bars(self):
+        s, c, m = walk_in()
+        c[28]["hp"] = 327
+        m[28].update(world_x=1029, world_y=182, mode=8)
+        m[37].update(world_x=1005, world_y=200)
+        s["players"][2].update(gauge_full=0)
+        for bars, distance, height, valid in ((2, 84, 0, False), (3, 84, -16, False),
+                                             (3, 110, 0, False), (3, 84, 0, True)):
+            with self.subTest(bars=bars, distance=distance, height=height):
+                m[36].update(world_x=1029-distance, world_y=182)
+                s["players"][1]["gauge_full"] = bars
+                m[28]["vertical_offset"] = height
+                ctrl = SwordStern()
+                ctrl.started, ctrl.cast, ctrl.lift, ctrl.tap, ctrl.bird = 0, 4, 69, 140, 166
+                ctrl.last, ctrl.walking, ctrl.upper = 408, True, True
+                ctrl.poll(409, s, c, m)
+                self.assertEqual(ctrl.short_landing, valid)
+                self.assertEqual(ctrl.recast, 409 if valid else None)
+
+    def test_run_until_both_weapons_reach_the_bounced_target(self):
+        s, c, m = walk_in()
+        s["players"][2]["gauge_full"] = 0
+        c[28]["hp"] = 309
+        m[28].update(mode=8, world_x=1141, world_y=182, vertical_offset=-21)
+        m[36].update(world_x=1025, world_y=179)
+        m[37].update(world_x=1001, world_y=181)
+        ctrl = SwordStern()
+        ctrl.started, ctrl.cast, ctrl.lift, ctrl.tap, ctrl.last = 0, 410, 475, 545, 558
+        ctrl.walking = ctrl.upper = ctrl.blades = ctrl.short_landing = True
+        ctrl.hp = 327
+        self.assertEqual(ctrl.poll(559, s, c, m)[0], (RIGHT, RIGHT))
+        m[36].update(world_x=1100)
+        self.assertEqual(ctrl.poll(560, s, c, m)[0], (RIGHT | A, RIGHT))
+        m[37].update(world_x=1096)
+        self.assertFalse(ctrl.poll(561, s, c, m)[0][1] & B)
+
+    def test_last_short_landing_hold_requires_a_confirmed_low_health_target(self):
+        s, c, m = walk_in()
+        s["players"][2]["gauge_full"] = 0
+        m[28].update(mode=8, world_x=1153, world_y=182)
+        m[36].update(world_x=1125, world_y=179)
+        m[37].update(world_x=1148, world_y=187)
+        for prior, bars, hp, expected in ((True, 1, 34, False), (False, 2, 34, False),
+                                          (True, 2, 61, False), (True, 2, 34, True)):
+            with self.subTest(prior=prior, bars=bars, hp=hp):
+                s["players"][1]["gauge_full"] = bars
+                c[28]["hp"] = hp
+                ctrl = SwordStern()
+                ctrl.started, ctrl.cast, ctrl.lift, ctrl.tap, ctrl.last = 0, 410, 475, 545, 905
+                ctrl.walking = ctrl.upper = ctrl.blades = True
+                ctrl.hp, ctrl.short_landing = 327, prior
+                ctrl.poll(906, s, c, m)
+                self.assertEqual(ctrl.pinned_once, expected)
+
     def test_last_wall_hold_requires_recovery_and_one_bar_in_reserve(self):
         s, c, m = walk_in()
         s["players"][2]["gauge_full"] = 0

@@ -33,6 +33,19 @@ class Priorities(unittest.TestCase):
         self.assertEqual([(r["item"], r["priority"]) for r in pack.rank({1: seat})],
                          [("甘宁令", 2), ("曹操令", 2), ("虎符", 4)])
 
+    def test_small_party_advice_agrees_with_the_weapon_in_hand(self):
+        p = dict(character_id=5, weapon_id_hint="0x0262",
+                 item_candidates=[dict(slot=2, id="0x024C", count=1)])
+        for team in ({1: p}, {1: p, 2: {}}):
+            self.assertEqual(pack.rank(team)[0]["priority"], 5)
+            self.assertEqual(pack.rank(team, required=("0x024C",))[0]["priority"], 1)
+        self.assertEqual(pack.rank({1: p, 2: {}, 3: {}})[0]["priority"], 2)
+        p["weapon_id_hint"] = None
+        self.assertEqual(pack.rank({1: p})[0]["priority"], 2)
+        p["weapon_id_hint"] = "0x024C"
+        p["item_candidates"][0]["id"] = "0x0262"
+        self.assertEqual(pack.rank({1: p})[0]["priority"], 2)
+
     def test_team_order_is_advice_and_never_splits_a_stack(self):
         one = dict(character_id=6, weapon_id_hint="0x024F", item_candidates=[
             dict(slot=1, id="0x024E", count=1), dict(slot=2, id="0x022B", count=4),

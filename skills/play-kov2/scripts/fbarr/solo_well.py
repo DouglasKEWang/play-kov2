@@ -2,6 +2,7 @@
 if __package__:
     from . import live_well, reactions
     from .live_items import WATER
+    from .live_weapon_policy import may_seek
     from .solo_equip import Exchange
     from .live_well import FAN, BOOK, SOURCES
     from .pgm import B, DOWN, LEFT, RIGHT, UP
@@ -9,6 +10,7 @@ else:
     import live_well
     import reactions
     from live_items import WATER
+    from live_weapon_policy import may_seek
     from solo_equip import Exchange
     from live_well import FAN, BOOK, SOURCES
     from pgm import B, DOWN, LEFT, RIGHT, UP
@@ -27,7 +29,9 @@ def objectives(p, *, inside=False):
         return ()
     slots = 8 - p["inventory_slot_count"]
     goals = []
-    order = (FAN, WATER, BOOK) if p["character_id"] in (5, 14) else (WATER, BOOK)
+    seek_fan = (p["character_id"] in (5, 14) and may_seek(p)
+                and p.get("weapon_id_hint") in (None, "0x0248"))
+    order = (FAN, WATER, BOOK) if seek_fan else (WATER, BOOK)
     for code in order:
         have = live_well.Well.count(p, code)
         if code == WATER and inside and have == 1:

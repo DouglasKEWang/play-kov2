@@ -2,21 +2,23 @@
 if __package__:
     from .live_ice_sun import IceSun
     from .live_moves import motion_key
-    from .live_throw import positioned
+    from .live_throw import bag, positioned
     from .pgm import A, C, DOWN, LEFT, RIGHT, UP
 else:
     from live_ice_sun import IceSun
     from live_moves import motion_key
-    from live_throw import positioned
+    from live_throw import bag, positioned
     from pgm import A, C, DOWN, LEFT, RIGHT, UP
 
 
 def _team(s, c, m):
+    sword = (s.get("players") or {}).get(1, {}).get("weapon_id_hint") == "0x0262"
     if ((s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte")) != (5, 7, 3)
-            or s.get("section_signal") not in (5, 6) or s.get("boss") or s.get("second_boss") or s.get("exit_hint")
+            or s.get("section_signal") not in ((4, 5) if sword else (5, 6))
+            or s.get("boss") or s.get("second_boss") or s.get("exit_hint")
             or any(c.get(k, {}).get("hp") for k in (38, 39))):
         return False
-    for slot, role, hero, weapon in ((36, 5, 5, "0x024D"), (37, 13, 11, "0x0243")):
+    for slot, role, hero, weapon in ((36, 5, 5, "0x0262" if sword else "0x024D"), (37, 13, 11, "0x0243")):
         p = (s.get("players") or {}).get(slot-35, {})
         actor = c.get(slot, {})
         if (not actor.get("hp") or actor.get("role") != role or actor.get("form") != role
@@ -27,6 +29,10 @@ def _team(s, c, m):
 
 
 class FanPalace:
+    regroup = False
+    pincer = False
+    rear = None
+
     def __init__(self):
         self.pin = self.cats = None
 
@@ -39,6 +45,7 @@ class FanPalace:
         if not _team(s, c, m):
             return
         a, b = m[36], m[37]
+        sword = s["players"][1]["weapon_id_hint"] == "0x0262"
         if self.pin is None and a["mode"] == b["mode"] == 2:
             for k in range(28, 35):
                 e = m.get(k, {})
@@ -65,7 +72,8 @@ class FanPalace:
         if getattr(self, "fire", None) is not None:
             return self._spear_cover(f, s, m, cats, a, b)
         age = f-self.cats
-        if not 0 <= age < (960 if getattr(self, "early", False) else 745) or self.storm is None and (not cats or age >= 285):
+        limit = 960 if self.regroup or getattr(self, "early", False) else 745
+        if not 0 <= age < limit or self.storm is None and (not cats or age >= 285):
             return
         if self.storm is None:
             if b["world_x"] > 1620:
@@ -77,17 +85,43 @@ class FanPalace:
             rush = a["world_x"] > 1760 and any(
                 h["world_x"] >= 1500 and abs(h["world_y"]-a["world_y"]) <= 10 for h in cats)
             rear, front = (1380, 1460) if rush else (1410, 1500)
+            if sword:
+                # The fast-route leader starts a pounce while the other
+                # three are still further left. Wait for all four to land.
+                rear, front = 1280, 1400
             if (len(cats) == 4 and min(h["world_x"] for h in cats) >= rear
                     and sum(h["world_x"] >= front for h in cats) >= 2 and all(h["mode"] == 2 for h in cats)):
                 gauge = s["players"][1].get("gauge_full") or 0
-                if (gauge == 1 and (s["players"][2].get("gauge_full") or 0) >= 4
+                # A nearly filled next bar can be recovered on these four
+                # leopards. Wait for the lower group to cross into range.
+                if (sword and gauge == 1 and (s["players"][1].get("gauge_pixels") or 0) >= 48
+                        and (s["players"][2].get("gauge_full") or 0) >= 4
+                        and any(h["world_y"] <= 190 for h in cats)
+                        and sum(h["world_y"] >= 235 for h in cats) >= 2):
+                    self.regroup = True
+                if self.regroup and gauge == 1:
+                    if not (sum(h["world_y"] >= 235 for h in cats) >= 3
+                            and sum(h["world_x"] >= 1500 for h in cats) >= 2):
+                        return (0, 0), "豹群分散，等下路三只靠近再出手"
+                    if a["mode"] != 2 or b["mode"] != 2 or s.get("pause_combat"):
+                        return
+                elif (gauge == 1 and (s["players"][2].get("gauge_full") or 0) >= 4
                         and a["mode"] == b["mode"] == 2 and not s.get("pause_combat")
                         and all(h["world_x"] < b["world_x"] for h in cats)):
                     self.fire, self.volley, self.last_cover = f, None, f-1
                     return self._spear_cover(f, s, m, cats, a, b)
-                if a["mode"] != 2 or gauge < 2:
+                # A low pair without Sun Tzu needs both the last charge
+                # and a clean exit from the four simultaneous pounces.
+                if (sword and gauge == 1 and (s["players"][1].get("gauge_pixels") or 0) >= 32
+                        and s["players"][2].get("gauge_full") == 3
+                        and max(c[36]["hp"], c[37]["hp"]) <= 45
+                        and a["mode"] == b["mode"] == 2 and not s.get("pause_combat")):
+                    stock = bag(s["players"][2])
+                    if stock and not stock.get("0x0225") and stock.get("0x0212"):
+                        self.pincer = True
+                if a["mode"] != 2 or gauge < (1 if self.regroup or self.pincer else 2):
                     return
-                self.early = s.get("section_signal") == 5 and b["world_x"] < 1616
+                self.early = not sword and s.get("section_signal") == 5 and b["world_x"] < 1616
                 self.storm = f
                 self.targets = tuple(k-27 for k in range(28, 35) if k in m and any(m[k] is h for h in cats))
             elif any(h["mode"] == 3 for h in cats):
@@ -97,17 +131,33 @@ class FanPalace:
         step = f-self.storm
         if step < 12:
             self.last_storm = f
+            if self.pincer:
+                return (motion_key("46B", RIGHT, step) or 0, 0), "四豹已落地，普通孔明用落雷术清场回气"
+            if self.regroup:
+                return (motion_key("46B", RIGHT, step) or 0, 0), "普通孔明用落雷术清豹，追击余敌回气"
             return (motion_key("46B", RIGHT, step) or 0, 0), "普通孔明一次落雷术清豹，保留一格气"
         if step < 85:
             return (0, 0), "等落雷术收招，别冲回门口"
         if step < 150:
             return (LEFT | DOWN, LEFT | DOWN), "避开中线喷火口，双人去左下截最后一只豹"
+        # Catch the last leopard as it lands between the two players.
+        if self.pincer and len(cats) == 1:
+            if (self.rear is None and cats[0]["mode"] == 1
+                    and cats[0]["world_x"] > a["world_x"] > b["world_x"]
+                    and min(a["world_y"], b["world_y"], cats[0]["world_y"]) >= 240):
+                self.rear = f
+            if self.rear is not None and 0 <= f-self.rear < 240:
+                return tuple(side | (A if (f-self.rear+5*j) % 10 < 4 else 0)
+                             for j, side in enumerate((LEFT, RIGHT))), "末豹从右后方落下，赤峰剑和长枪相向夹击"
         early = getattr(self, "early", False)
         if cats or step < 245:
             if cats and early and step >= 245:
                 self.last_cat = f
             phase = step+5 if early else step
-            return tuple(LEFT | (A if (phase+5*j) % 10 < 4 else 0) for j in range(2)), "冰扇和长枪交错封住下线"
+            name = "赤峰剑" if sword else "天罡劈水扇"
+            return tuple(LEFT | (A if (phase+5*j) % 10 < 4 else 0) for j in range(2)), name + "和长枪交错封住下线"
+        if (self.regroup or self.pincer) and a["world_y"] >= 236 and a["world_x"] < 1536:
+            return (RIGHT, 0), "普通孔明回到下路喷火口左侧，血赵云原地收枪"
         if early and getattr(self, "last_cat", f) < f-1 and a["world_y"] >= 236:
             # Turn back towards the left edge of the fire lane after the last kill.
             if a["world_x"] >= 1555:

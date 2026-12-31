@@ -168,7 +168,7 @@ class Campaign(unittest.TestCase):
 
     def test_weapons_and_herb_change_branch(self):
         for who, equipped, expected in ((2, "0x0243", A), (13, "0x0243", A),
-                                        (5, "0x024C", A), (6, "0x024F", A)):
+                                        (5, "0x024C", B), (16, "0x024C", B), (6, "0x024F", A)):
             self.assertEqual(route.river(who, {})[0], B)
             self.assertEqual(route.river(who, dict(weapon_id_hint=equipped))[0], expected)
         herb = dict(item_candidates=[dict(id=route.HERB, count=1)], weapon_id_hint="0x024C")

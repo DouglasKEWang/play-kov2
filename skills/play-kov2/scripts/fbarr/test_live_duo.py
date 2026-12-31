@@ -938,6 +938,16 @@ class Items(unittest.TestCase):
         self.p[1].update(inventory_slot_count=7)
         self.assertEqual(live_items.allocate(self.p, [self.d], []), {})
 
+    def test_weapon_that_reappears_as_inventory_still_needs_the_spare_slot(self):
+        drop = dict(self.d, item_id="0x0262")
+        p = self.p[1]
+        p["inventory_slot_count"] = 0
+        self.assertFalse(live_items.allocate(self.p, [drop], []))
+        p["weapon_id_hint"] = "0x024C"
+        self.assertEqual(live_items.allocate(self.p, [drop], []), {1: drop})
+        stack(p, "0x0248")
+        self.assertFalse(live_items.allocate(self.p, [drop], []))
+
     def test_unknown_items_and_initial_weapons_skipped(self):
         for item in [dict(kind="unknown"), dict(item_id="0x0242", kind="weapon"),
                      dict(kind="weapon", item_id=None), dict(kind="spent_seal")]:

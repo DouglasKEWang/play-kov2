@@ -31,6 +31,26 @@ def entrance(x):
 
 
 class CorridorTests(unittest.TestCase):
+    def test_spear_in_recovery_does_not_lose_the_five_eagle_window(self):
+        s, c, m = entrance(300)
+        s.update(phase_byte=1)
+        m[36].update(world_x=1460, world_y=306)
+        m[37].update(world_x=1422, world_y=319, mode=3)
+        for i, x in enumerate((1515, 1167, 1721, 1078, 1831), 28):
+            c[i] = dict(role=70, hp=12)
+            m[i] = dict(world_x=x, world_y=310, mode=2, vertical_offset=-90)
+        route = WeaponRoutes()
+        self.assertEqual(route.poll(80, s, c, m)[0], (0, 0))
+        self.assertIsNone(route.turtle.storm)
+        m[37]["mode"] = 2
+        m[31]["world_x"], m[32]["world_x"] = 1200, 1650
+        self.assertEqual(route.poll(97, s, c, m)[0][1], 0)
+        self.assertEqual(route.turtle.storm, 97)
+        self.assertEqual(list(attempts(97, SimpleNamespace(weapon_routes=route))),
+                         [(1, 97, RIGHT, "46B", "落雷术", (1, 2, 3, 4, 5))])
+        self.assertIsNone(route.poll(99, s, c, m))
+        self.assertIsNone(route.poll(257, s, c, m))
+
     def test_lower_approach_can_find_the_last_pair_without_an_earlier_spear(self):
         s, c, m = entrance(300)
         s.update(phase_byte=1, section_signal=2)
@@ -96,6 +116,23 @@ class CorridorTests(unittest.TestCase):
         m[36]["world_x"], m[37]["world_x"] = 306, 308
         self.assertEqual(route.poll(67, s, c, m)[0], (0, UP))
         self.assertEqual(route.turtle.volley, 67)
+
+    def test_later_wave_waits_for_both_pairs_and_does_not_open_lotus(self):
+        s, c, m = entrance(292)
+        s["players"][2]["item_candidates"][1]["id"] = "0x022D"
+        route = WeaponRoutes()
+        self.assertEqual(route.poll(80, s, c, m)[0], (RIGHT, RIGHT))
+        m[36]["world_x"], m[37]["world_x"] = 342, 350
+        self.assertEqual(route.poll(97, s, c, m)[0], (RIGHT, RIGHT))
+        self.assertIsNone(route.turtle.lotus)
+        m[36]["world_x"], m[37]["world_x"] = 366, 374
+        self.assertEqual(route.poll(105, s, c, m)[0], (0, UP))
+        self.assertEqual(route.turtle.targets, (1, 2, 3, 4))
+        self.assertIsNone(route.turtle.lotus)
+        m[36]["world_x"], m[37]["world_x"] = 416, 424
+        self.assertEqual(WeaponRoutes().poll(120, s, c, m)[0], (0, UP))
+        s["players"][2]["gauge_full"] = 4
+        self.assertEqual(WeaponRoutes().poll(120, s, c, m)[0], (0, C))
 
     def test_unseen_eagle_behind_camera_needs_the_real_upper_sign(self):
         s, c, m = entrance(292)

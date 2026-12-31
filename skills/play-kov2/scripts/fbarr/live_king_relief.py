@@ -1,22 +1,25 @@
-"""Cao Ren relieves the fan after a double knockback in the Wu courtyard."""
+"""Cao Ren relieves Kongming after a double knockback in the Wu courtyard."""
 if __package__:
     from .live_seal_kings import CAO_REN_SEAL, SAILORS, _NAMES
     from .live_huarong import _Seal
     from .live_moves import motion_key
     from .live_throw import bag, positioned
-    from .pgm import C, DOWN, LEFT, RIGHT, UP
+    from .pgm import A, C, DOWN, LEFT, RIGHT, UP
 else:
     from live_seal_kings import CAO_REN_SEAL, SAILORS, _NAMES
     from live_huarong import _Seal
     from live_moves import motion_key
     from live_throw import bag, positioned
-    from pgm import C, DOWN, LEFT, RIGHT, UP
+    from pgm import A, C, DOWN, LEFT, RIGHT, UP
 
 
 class Relief:
     """Check the landing, use one seal, then react to the two rulers separately."""
 
-    def __init__(self, f, sun, cao, hp):
+    sword = recovery = False
+    turn = None
+
+    def __init__(self, f, sun, cao, hp, *, sword=False, recovery=False):
         self.start, self.last = f, f-1
         self.sun, self.cao = sun, cao
         self.hp = hp
@@ -25,7 +28,9 @@ class Relief:
         self.wheel = [None, None]
         self.tried = set()
         self.paid = set()
-        self.rushing = self.split = self.pinned = self.rider = False
+        self.sword = self.rushing = sword
+        self.recovery = sword and recovery
+        self.split = self.pinned = self.rider = False
         self.done = False
 
     @staticmethod
@@ -53,10 +58,11 @@ class Relief:
             self.done = True
             return
         self.last = f
+        held = "0x0262" if self.sword else "0x024D"
         for seat, hero in ((1, 5), (2, 11)):
             p = s["players"].get(seat) or {}
             if (p.get("character_id") not in (None, hero)
-                    or p.get("weapon_id_hint") not in (None, "0x024D" if seat == 1 else "0x0243")):
+                    or p.get("weapon_id_hint") not in (None, held if seat == 1 else "0x0243")):
                 self.done = True
                 return
         foes = []
@@ -118,6 +124,9 @@ class Relief:
                     return key, self._name(role, cmd)
             self.actions[i] = None
             self.ready[i] = f+3
+        if (self.sword and self.rider and foes == [self.sun] and mode == 2
+                and not body["vertical_offset"] and p and not s.get("pause_combat")):
+            return self._sun(i, f, m, role)
         if mode != 2 or body["vertical_offset"] or f < self.ready[i] or s.get("pause_combat") or not p:
             return 0, "等落地或收招"
 
@@ -135,7 +144,9 @@ class Relief:
         item = None
         if not i and role == 5:
             item = CAO_REN_SEAL
-        elif (i and self.rider and p.get("gauge_full") == 0 and len(foes) == 2
+        elif self.sword and i and self.rider and p.get("gauge_full") == 1 and len(foes) == 2:
+            item = SAILORS
+        elif (not self.sword and i and self.rider and p.get("gauge_full") == 0 and len(foes) == 2
               and all(m[k]["mode"] == 8 for k in foes)
               and abs(m[self.sun]["world_x"]-m[self.cao]["world_x"]) > 300):
             item = SAILORS
@@ -150,6 +161,10 @@ class Relief:
                     or m[self.cao]["world_x"]-x > 150) and f-self.start < 185:
                 return UP, "曹仁守上路，等曹操进入冲刺范围"
             self.rushing = True
+        # At the wall a second rush can cross behind a grounded ruler.
+        # Leave him in place for Zhao Yun and spend gauge only to finish.
+        if self.recovery and not i and dx <= 90 and dy < 22:
+            return side | A, "曹仁贴身普通攻击"
         if not i and target["mode"] in (3, 6) and dx < 184 and dy < 31 and not self.pinned:
             return UP if v >= y else DOWN, "曹仁让开起手线"
         # Split the rulers at the bottom wall. The spear can hit the right
@@ -167,10 +182,31 @@ class Relief:
         else:
             cmd, reach, lane = ("28A", 143, 32) if i else ("236B", 210, 32)
         if i and p.get("gauge_full"):
-            cmd = "28B"
+            cmd = "28A" if self.recovery and any(c[k]["hp"] > 55 for k in foes) else "28B"
         if dy > lane or dx > reach:
             return (axis if dy > 7 else 0) | (side if dx > reach else 0), "对准首领脚线"
         self.actions[i] = f, role, cmd, side, slot
+        return motion_key(cmd, side, 0), self._name(role, cmd)
+
+    def _sun(self, i, f, m, role):
+        """After Cao Cao falls, make room for Sun Quan's wake-up at the lower edge."""
+        me, foe = m[36+i], m[self.sun]
+        x, y = foe["world_x"] - me["world_x"], foe["world_y"] - me["world_y"]
+        side = LEFT if x <= 0 else RIGHT
+        if self.turn is None:
+            self.turn = f
+            self.lower = (foe["world_y"] >= 222 and abs(x) <= 150 and abs(y) <= 38)
+        if (self.lower and f-self.turn < 48 and (foe["mode"] in (2, 3, 6, 8, 9) or f-self.turn < 28)):
+            if i:
+                return C | side, "血赵云面向孙权，挡起身反击"
+            return UP, "曹仁向上让开孙权的反击线"
+        if f < self.ready[i]:
+            return 0, "等收招"
+        if abs(x) > 140 or abs(y) > 22:
+            return ((side if abs(x) > 140 else 0) | (DOWN if y > 10 else UP if y < -10 else 0),
+                    "两人对准孙权脚线")
+        cmd = "28A" if i else "236B"
+        self.actions[i] = f, role, cmd, side, self.sun
         return motion_key(cmd, side, 0), self._name(role, cmd)
 
     @staticmethod

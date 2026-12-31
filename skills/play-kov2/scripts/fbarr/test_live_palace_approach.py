@@ -83,6 +83,79 @@ class DragonRefill(unittest.TestCase):
 
 
 class Ambush(unittest.TestCase):
+    def test_last_charge_defends_a_wounded_swordsman_only_against_the_lower_group(self):
+        s, c, m = wave()
+        s.update(section_signal=3)
+        p, q = s["players"].values()
+        p.update(weapon_id_hint="0x0262")
+        q.update(gauge_full=1)
+        m[36].update(world_x=304, world_y=179)
+        m[37].update(world_x=293, world_y=185)
+        m[28].update(world_x=432, world_y=215)
+        m[29].update(world_x=504, world_y=217)
+        self.assertIsNone(PalaceApproach().poll(1, s, c, m))
+        c[36].update(hp=5)
+        nav = PalaceApproach()
+        self.assertEqual(nav.poll(1, s, c, m)[0], (UP, UP))
+        self.assertEqual(nav.casting[2], (1, 2))
+        self.assertIsNone(nav.poll(5, s, c, m))
+        self.assertIsNone(nav.poll(6, s, c, m))
+        m[28].update(world_y=176)
+        self.assertIsNone(PalaceApproach().poll(1, s, c, m))
+        m[28].update(world_y=215)
+        q.update(gauge_full=0)
+        self.assertIsNone(PalaceApproach().poll(1, s, c, m))
+
+    def test_low_health_swordsman_uses_one_water_troop_order_against_reinforcements(self):
+        s, c, m = wave()
+        s.update(section_signal=3)
+        c[36].update(hp=5)
+        p, q = s["players"].values()
+        p.update(weapon_id_hint="0x0262", hud_item_id="0x0223",
+                 item_candidates=[dict(id="0x0223", count=1, slot=1)])
+        q.update(gauge_full=0)
+        m[36].update(world_x=976)
+        m[37].update(world_x=797)
+        nav = PalaceApproach()
+        nav.poll(8, dict(s, players={}), c, m)
+        self.assertEqual(nav.poll(9, s, c, m)[0], (D, UP))
+        self.assertEqual(nav.poll(10, s, c, m)[0], (0, UP))
+        p.update(item_candidates=[], inventory_slot_count=0)
+        self.assertEqual(nav.poll(11, s, c, m)[0], (0, UP))
+        self.assertIsNone(nav.poll(99, s, c, m))
+
+    def test_last_blade_must_have_an_ally_behind_it_before_the_swordsman_moves_up(self):
+        s, c, m = wave()
+        s.update(section_signal=4)
+        s["players"][1].update(weapon_id_hint="0x0262")
+        c[36].update(hp=5)
+        c[28].update(role=53, hp=15)
+        m[28].update(mode=3, world_x=1385, world_y=210)
+        m[36].update(world_x=1204, world_y=211)
+        m[37].update(world_x=1375, world_y=205)
+        nav = PalaceApproach()
+        self.assertIsNone(nav.poll(1, s, c, m))
+        m[37].update(world_x=1391)
+        self.assertEqual(nav.poll(2, s, c, m)[0][0], UP)
+        c[28].update(hp=0)
+        self.assertIsNone(nav.poll(3, s, c, m))
+
+    def test_chifeng_pair_intercepts_the_early_blades_at_the_first_wall(self):
+        s, c, m = wave(air=True)
+        s.update(section_signal=4)
+        s["players"][1].update(weapon_id_hint="0x0262")
+        m[36].update(world_x=993)
+        m[37].update(world_x=993)
+        for k, x in enumerate((1034, 1106, 1184), 28):
+            m[k].update(world_x=x)
+        self.assertEqual(PalaceApproach().poll(1, s, c, m)[0], (LEFT | UP, UP))
+        for change in (dict(gauge_full=2), dict(open_panel="items")):
+            other = dict(s["players"][2], **change)
+            altered = dict(s, players={1: s["players"][1], 2: other})
+            self.assertIsNone(PalaceApproach().poll(1, altered, c, m))
+        m[28].update(world_x=1040)
+        self.assertIsNone(PalaceApproach().poll(1, s, c, m))
+
     def test_retreat_and_cover_use_two_separate_opportunities(self):
         nav = PalaceApproach()
         s, c, m = wave()

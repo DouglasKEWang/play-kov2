@@ -195,10 +195,13 @@ class Review:
             if last is None or f - last > 60:
                 notes.append(controller.route_note)
             self.route_seen[controller.route_note] = f
+        meal = getattr(getattr(controller, "crane_meal", None), "receipt", None)
         for i, values in enumerate(state):
             # The animated HUD may count down by one pixel for many frames after one hit.
             hp = s.get("observed_hero_hp", controller.previous_hp).get(i + 1)
-            if hp is not None and self.hp[i] is not None and self.hp[i] != hp:
+            if meal and meal[:2] == (f, i+1):
+                notes.append(f"{i+1}P 拾取左慈进场前出现的包子，体力 {meal[2]} → {meal[3]}")
+            elif hp is not None and self.hp[i] is not None and self.hp[i] != hp:
                 notes.append(f"{i+1}P 体力 {self.hp[i]} → {hp}")
             self.hp[i] = hp
             if values[2] is not None and area[0] == 2:

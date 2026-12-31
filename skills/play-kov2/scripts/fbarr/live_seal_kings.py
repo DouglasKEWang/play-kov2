@@ -1,5 +1,6 @@
 """Two Cao Ren calls at the dry Wu courtyard, China 204. Inputs only."""
 if __package__:
+    from .live_chifeng_tomb import sword_pair
     from .live_courtyard import _rulers
     from .live_huarong import _Seal
     from .live_items import CAO_REN_SEAL, FIRE, WATER
@@ -8,6 +9,7 @@ if __package__:
     from .live_tomb_pair import _pair
     from .pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 else:
+    from live_chifeng_tomb import sword_pair
     from live_courtyard import _rulers
     from live_huarong import _Seal
     from live_items import CAO_REN_SEAL, FIRE, WATER
@@ -17,9 +19,11 @@ else:
     from pgm import A, B, C, D, DOWN, LEFT, RIGHT, UP
 
 
-SAILORS, DRAGON = "0x0223", "0x0212"
-_ITEMS = {SAILORS: "水兵策", CAO_REN_SEAL: "将军印（曹仁）", FIRE: "火焰弹"}
+SAILORS, DRAGON, TIGER, SHELL = "0x0223", "0x0212", "0x0213", "0x0215"
+_ITEMS = {SAILORS: "水兵策", CAO_REN_SEAL: "将军印（曹仁）", FIRE: "火焰弹",
+          WATER: "神龙古水", TIGER: "白虎神器", SHELL: "玄武神器"}
 _NAMES = {(26, "236B"): "曹仁天马行空", (26, "28A"): "曹仁蜻蜓点水", (26, "236A"): "曹仁破空针",
+          (13, "46B"): "血赵云猛龙出闸",
           (5, "236A"): "普通孔明迎风掸尘", (13, "28A"): "血赵云大鹏展翅", (13, "236A"): "血赵云梨花刺"}
 LIFT, STAB, CHASE = ("28A", 115, 21), ("236A", 115, 21), ("236A", 200, 33)
 JUMP_LEFT, JUMP_RIGHT, RISE = (LEFT | B, 6), (RIGHT | B, 6), (UP | RIGHT, 33)
@@ -123,7 +127,7 @@ class _Seat:
 
 
 class SealKings:
-    """Only the fan and spear without water or Azure Dragon. Stop on a changed fight."""
+    """Two Cao Ren formations. Stop on changed actors, gear or unverified orders."""
     def __init__(self):
         self.slots = self.last = self.first = self.menu = self.closed = self.last_sun = None
         self.scene, self.since = "entry", 0
@@ -139,6 +143,8 @@ class SealKings:
         if (not pair or s.get("section_signal") != 7 or s.get("pause_combat")
                 or not _pair(s, c, m) or any(c[k]["hp"] != 704 for k in pair)):
             return
+        if s["players"][1].get("weapon_id_hint") == "0x0262":
+            return self._sword_start(f, s, c, m, pair)
         for i, weapon in ((1, "0x024D"), (2, "0x0243")):
             p = s["players"][i]
             stock = bag(p)
@@ -158,11 +164,90 @@ class SealKings:
                            if c.get(k, {}).get("hp") and c[k].get("role") in (48, 56)
                            and positioned(m.get(k, {})) and m[k]["mode"] == 8}
 
+    def _sword_start(self, f, s, c, m, pair):
+        """Let the camera catch up. The portraits can return before the rulers move."""
+        one, two = s["players"][1], s["players"][2]
+        if (not sword_pair(s["players"]) or any(p.get("gauge_full") != 0 or p.get("open_panel")
+                or not p.get("panel_closed") for p in (one, two))):
+            return
+        a, b = bag(one) or {}, bag(two) or {}
+        if (a.get(CAO_REN_SEAL, 0) < 2 or not b.get(WATER) or not b.get(TIGER)
+                or a.get(DRAGON) or b.get(DRAGON)):
+            return
+        sun, cao = pair
+        x, y, _, _ = _feet(m, 36)
+        u, v, _, _ = _feet(m, 37)
+        sx, sy, _, _ = _feet(m, sun)
+        if (not all(m[k]["mode"] == 2 and not m[k]["vertical_offset"] for k in (36, 37, sun, cao))
+                or not 220 <= sx-x <= 300 or not 165 <= m[cao]["world_x"]-u <= 280
+                or not 45 <= u-x <= 140 or not y <= v <= y+30 or y > 190 or abs(sy-y) > 20):
+            return
+        self.slots, self.first, self.scene = pair, f, "sword"
+        self.fallen = {k: (56, c[k]["hp"], _feet(m, k)) for k in range(28, 36)
+                       if c.get(k, {}).get("hp") and c[k].get("role") == c[k].get("form") == 56
+                       and positioned(m.get(k, {})) and m[k]["mode"] in (2, 8)}
+        self.lance.want = None
+
+    def _sword(self, f, s, c, m, foes):
+        """Let Zhao Yun interrupt Sun Quan before calling for the tiger."""
+        sun, cao = self.slots
+        spear = s["players"].get(2) or {}
+        if (self.fan.paid and c[36]["role"] == 5 and not self.fan.wheel
+                and self.fan.paid.count(CAO_REN_SEAL) < 4):
+            self.fan.want = CAO_REN_SEAL
+        if not self.lance.wheel and not self.lance.want:
+            if not self.lance.paid and (self.fan.paid or self.fan.wheel and self.fan.wheel.sent is not None):
+                self.lance.want = TIGER
+            elif (self.lance.paid == [TIGER] and spear.get("gauge_full") == 0 and len(foes) == 2
+                  and c[sun]["hp"] <= 435 and m[sun]["mode"] == m[cao]["mode"] == 8
+                  and m[37]["world_x"]-m[cao]["world_x"] > 260
+                  and m[sun]["world_x"]-m[37]["world_x"] > 130):
+                self.lance.want = WATER
+        if WATER in self.lance.paid:
+            charge = spear.get("gauge_full")
+            if charge == 1 and self.fan.escape is None:
+                self.fan.escape = JUMP_LEFT
+            # Save one charge until both opponents are in front of the spear.
+            # During the knockback, lift from farther away to cover the rider.
+            self.spear = ("46B", 173, 30) if charge and charge > 1 else LIFT
+            x, y, mode, _ = _feet(m, 36)
+            u, v, state, _ = _feet(m, 37)
+            if charge == 1 and len(foes) == 2:
+                if (c[37]["hp"] <= 32 and max(c[k]["hp"] for k in foes) <= 350
+                        and max(c[k]["hp"] for k in foes) > 245 and min(y, v) >= 226):
+                    self.spear = "28A", 190, 30
+                if (max(c[k]["hp"] for k in foes) <= 245 and mode == state == 2
+                        and not self.fan.move and f < self.fan.ready
+                        and 0 < x-u <= 60 and abs(y-v) <= 16 and m[sun]["mode"] == 8
+                        and m[sun]["vertical_offset"] < -40 and 0 < m[sun]["world_x"]-u <= 155
+                        and m[cao]["mode"] == 3 and m[cao]["world_x"]-u > 250):
+                    self.spear = "46B", 175, 26
+            if (not charge and self.lance.escape is None and state == 8 and c[37]["hp"] <= 20
+                    and max(c[k]["hp"] for k in foes) <= 205 and self.fan.paid.count(CAO_REN_SEAL) >= 3):
+                self.lance.escape = C, 30
+            # A defeated-looking ruler can still attack on the way up. Let the
+            # spear cover the final knockdown and guard the closer side.
+            if (len(foes) == 2 and max(c[k]["hp"] for k in foes) <= 15
+                    and self.fan.escape != (C, 30)):
+                self.fan.escape, self.fan.since = (C, 30), None
+            # Cao Cao's last attack can still reach the spear after his HP
+            # drops to zero. When both heroes are together, stay off its line.
+            if (foes == [cao] and c[cao]["hp"] <= 20 and m[cao]["mode"] == 3
+                    and c[37]["hp"] <= 10 and state == 2 and not m[37]["vertical_offset"]
+                    and 150 < u-m[cao]["world_x"] <= 250 and v-m[cao]["world_y"] > 32
+                    and abs(x-u) <= 60 and not self.lance.wheel and not self.lance.move
+                    and SHELL not in self.lance.paid and (bag(spear) or {}).get(SHELL)):
+                self.lance.want = SHELL
+        first = self.fan.act(f, s, c, m, 1, foes, self)
+        second = self.lance.act(f, s, c, m, 2, foes, self)
+        return first[1] + " / " + second[1], first[0], second[0]
+
     def _valid(self, s, c, m):
         players = s.get("players") or {}
         if any(i not in (1, 2) for i in players):
             return False
-        for i, form, hero, weapon in ((1, 5, 5, "0x024D"), (2, 13, 11, "0x0243")):
+        primary = "0x0262" if self.scene == "sword" else "0x024D"
+        for i, form, hero, weapon in ((1, 5, 5, primary), (2, 13, 11, "0x0243")):
             body = c.get(35 + i, {})
             p = players.get(i) or {}
             riding = i == 1 and body.get("role") == 26 and CAO_REN_SEAL in self.fan.paid
@@ -334,11 +419,14 @@ class SealKings:
                 return
         if (not self._valid(s, c, m) or self.fan.failed or self.lance.failed
                 or self.scene == "entry" and f - self.first > 640
-                or self.scene != "entry" and f - self.since > 460):
+                or self.scene == "sword" and f - self.first > 6500
+                or self.scene not in ("entry", "sword") and f - self.since > 460):
             self.__init__()
             return
         self.last, self.formation = f, self._formation(c)
         foes = [k for k in self.slots if c[k]["hp"]]
+        if foes and self.scene == "sword":
+            return self._sword(f, s, c, m, foes)
         if not foes or len(foes) < 2 and self.scene != "flank":
             self.__init__()
             return

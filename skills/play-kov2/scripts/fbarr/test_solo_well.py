@@ -17,6 +17,8 @@ def at_well(role=5, room=1):
              well=dict(rim=dict(position_valid=True, world_x=1962, world_y=180),
                        adou=dict(position_valid=True)))
     p.update(inventory_slot_count=0)
+    if role in (5, 16):
+        p["weapon_id_hint"] = "0x0248"
     m[36].update(world_x=1823, world_y=215)
     return s, c, m, p
 

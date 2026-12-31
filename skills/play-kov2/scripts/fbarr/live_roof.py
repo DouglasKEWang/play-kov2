@@ -252,6 +252,8 @@ class WeaponPair(live_duo.Controller):
                      and d.get("center_x") is not None and d.get("lane_y") is not None), None)
         if not drop or not live_duo.ready(p) or not items.capacity(p, code):
             return self._act(f"等待核对{name}掉落与背包")
+        if not items.weapon_room(p, code, first=True):
+            return self._act(f"{i}P 核对手持与备用武器格，暂不拾取{name}")
         if self.chase is None:
             self.chase = f
         key = items.pickup(p, drop, (f - self.chase) // 4 + i)

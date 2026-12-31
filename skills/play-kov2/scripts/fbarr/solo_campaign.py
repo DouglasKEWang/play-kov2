@@ -81,21 +81,22 @@ def river(role, p):
     if role in (4, 15):
         return A, "追击曹军，保留长剑招式，寻找曹操的倚天剑"
     if role in (5, 16):
-        if has(p, "0x024C") and not has(p, HERB):
-            return A, "已得五火神焰扇，缺薤叶芸香，转魏线"
-        return B, "迎击追兵，吴船留意赤峰剑，留草争取天罡劈水扇"
+        # The herb is only needed for the fallback in Nanjun.
+        if has(p, HERB):
+            return B, "迎击追兵，吴船取赤峰剑，漏收时再用薤叶芸香取天罡劈水扇"
+        return B, "迎击追兵，吴船取赤峰剑，不需要薤叶芸香"
     if role in (6, 17):
         if has(p, "0x024F"):
             return A, "已得血匕首，保留方向招式，追击曹军"
         if has(p, "0x0230"):
-            return A, "已有夏侯惇令，魏线留意夏侯渊和飞天虎爪"
+            return A, "已有夏侯惇令，魏线留意夏侯渊，保留匕首的方向招式"
         return B, "缺血匕首和夏侯惇令，转南郡城后"
     if role in (8, 19):
         if has(p, HERB) and not has(p, "0x0253"):
             return B, "没拿巫刀，带薤叶芸香去南郡正门找吴钩"
         return A, "追击曹军，持刀接敌，检查牛金掉落的吴钩"
     if role in (9, 20):
-        return B, "迎击追兵，检查船舱，使用方向招式时保留长槊"
+        return B, "迎击追兵，保留长槊的方向招式"
 
 
 def approach(chapter_signal, role, p):

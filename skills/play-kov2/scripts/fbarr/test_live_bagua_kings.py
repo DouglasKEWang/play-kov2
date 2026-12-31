@@ -15,6 +15,63 @@ else:
     from test_live_twin_kings import entry
 
 
+class RecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.s, self.c, self.m = entry()
+        self.a, self.b = self.s["players"].values()
+        self.a.update(weapon_id_hint="0x0262", gauge_full=1)
+        self.b.update(gauge_full=1)
+        pack(self.b, (WATER, 1))
+        self.c[29]["hp"], self.c[30]["hp"] = 582, 627
+        self.m.update({36: body(1477, 192), 37: body(1388, 199, 8),
+                       29: body(1542, 199, 3), 30: body(1560, 203, 3)})
+        self.plan = BaguaKings()
+
+    def tick(self, f):
+        result = self.plan.poll(f, self.s, self.c, self.m)
+        return result[1:] if result else None
+
+    def test_two_close_attacks_after_knockdown_and_no_water_while_stunned(self):
+        self.assertEqual([self.tick(f) for f in range(6)], [(UP, 0)] * 3 + [(DOWN | B, 0)] * 3)
+        self.a["gauge_full"] = 0
+        self.m.update({29: body(1539, 199, 12, -12), 30: body(1560, 203, 12, -14)})
+        self.assertEqual(self.tick(6), (0, 0))
+        self.assertTrue(self.plan.recovery)
+        self.m[37]["mode"] = 2
+        self.assertEqual(self.tick(7), (0, D))
+
+    def test_no_counter_during_entry_or_with_different_loadout(self):
+        for d, k, v in ((self.a, "gauge_full", 0), (self.b, "gauge_full", 0),
+                        (self.a, "weapon_id_hint", "0x024D"), (self.b, "open_panel", "items"),
+                        (self.c[29], "hp", 704), (self.m[30], "mode", 2),
+                        (self.m[36], "mode", 8), (self.m[37], "mode", 2),
+                        (self.m[30], "world_y", 244)):
+            with self.subTest(field=k, value=v):
+                prior = d.get(k)
+                d[k] = v
+                self.assertIsNone(self.tick(50))
+                d[k] = prior
+        pack(self.b, (_SAILORS, 1))
+        self.assertIsNone(self.tick(51))
+
+    def test_both_rulers_must_lose_hp_and_fly_clear_of_the_sword(self):
+        self.assertEqual(self.tick(0), (UP, 0))
+        self.plan.health = self.c[29]["hp"], self.c[30]["hp"]
+        self.b["gauge_full"] = 5
+        self.plan.origin = 1539
+        self.m.update({37: body(1505, 199), 29: body(1602, 199, 8, -80),
+                       30: body(1626, 203, 8, -82)})
+        def bounced():
+            return self.plan._bounced(self.c, self.m, (29, 30), self.b)
+        self.c[29]["hp"] -= 16
+        self.c[30]["hp"] -= 12
+        self.assertFalse(bounced())
+        self.m[29]["world_x"] = 1605
+        self.assertTrue(bounced())
+        self.c[30]["hp"] += 12
+        self.assertFalse(bounced())
+
+
 class BaguaTests(unittest.TestCase):
     def setUp(self):
         self.s, self.c, self.m = entry()

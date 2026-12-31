@@ -6,6 +6,7 @@ if __package__:
     from .live_casts import attempts
     from .live_duo_weapons import WeaponRoutes
     from .live_ice_sun import IceSun
+    from .live_sun_sword import DRAGON, MILITIA, SwordCover, SwordReturn, SwordRiver
     from .live_fan_palace import FanPalace
     from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
     from .test_live_sun_pair import actor, foot, inventory
@@ -13,6 +14,7 @@ else:
     from live_casts import attempts
     from live_duo_weapons import WeaponRoutes
     from live_ice_sun import IceSun
+    from live_sun_sword import DRAGON, MILITIA, SwordCover, SwordReturn, SwordRiver
     from live_fan_palace import FanPalace
     from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
     from test_live_sun_pair import actor, foot, inventory
@@ -59,6 +61,109 @@ class IceSunTests(unittest.TestCase):
         self.s["effects"]["bagua"]["stone_ticks"] = 154
         self.assertEqual(self.step(), (RIGHT | A, 0))
         self.assertTrue(self.plan.paid)
+
+    def test_sword_turns_zhao_yun_and_waits_for_damage_and_a_later_airborne_target(self):
+        self.s.update(section_signal=4)
+        self.one.update(weapon_id_hint="0x0262")
+        self.lift()
+        inventory(self.two, "0x0225", 1)
+        self.assertEqual(self.step(), (0, 0))
+        self.m[36].update(world_x=1610, world_y=210)
+        self.m[37].update(world_x=1620, world_y=204)
+        self.s["effects"]["bagua"]["stone_ticks"] = 154
+        self.assertEqual(self.step(), (RIGHT | A, RIGHT))
+        self.m[28].update(world_x=1710, mode=8, vertical_offset=-85)
+        self.step()
+        self.assertIsNone(self.plan.launch)
+        self.c[28].update(hp=1382)
+        self.m[28].update(world_x=1674)
+        self.step()
+        self.assertIsNone(self.plan.launch)
+        self.m[28].update(world_x=1710)
+        self.assertEqual(self.step(), (0, DOWN))
+        self.assertIsNotNone(self.plan.launch)
+
+    def test_only_sword_fast_route_can_start_with_section_four(self):
+        self.s.update(section_signal=4)
+        self.assertIsNone(self.step())
+        self.one.update(weapon_id_hint="0x0262")
+        self.s.update(section_signal=6)
+        self.assertIsNone(self.step())
+
+    def test_second_lift_needs_spare_meters_and_a_real_left_rebound(self):
+        self.one.update(weapon_id_hint="0x0262")
+        self.m[36].update(world_x=1736, world_y=200)
+        self.m[28].update(world_x=1845, world_y=236, vertical_offset=-6, mode=3)
+        self.c[28].update(hp=761)
+        self.assertTrue(SwordReturn.ready(self.s, self.c, self.m))
+        for p in (self.one, self.two):
+            p["gauge_full"] = 0
+            self.assertFalse(SwordReturn.ready(self.s, self.c, self.m))
+            p["gauge_full"] = 1
+        plan = SwordReturn(100)
+        poll = lambda f: plan.poll(f, self.s, self.c, self.m)
+        self.assertEqual(poll(100)[0], (UP, 0))
+        self.assertEqual(poll(190)[0], (0, 0))
+        self.m[28].update(world_x=1535, world_y=247, mode=12, vertical_offset=-24)
+        self.assertEqual(poll(193)[0], (0, 0))
+        self.m[36].update(world_x=1575, world_y=245)
+        self.m[37].update(world_x=1565, world_y=241)
+        self.assertEqual(poll(323)[0], (LEFT | A, LEFT))
+        self.m[28].update(world_x=1490, mode=8, vertical_offset=-91)
+        self.assertEqual(poll(352)[0], (0, 0))
+        self.c[28]["hp"] -= 26
+        self.m[28].update(world_x=1580)
+        self.assertEqual(poll(353)[0], (0, 0))
+        self.m[28].update(world_x=1490)
+        self.assertEqual(poll(354)[0], (0, DOWN))
+        self.assertEqual(plan.launch, 354)
+        self.two.update(open_panel="items")
+        self.assertIsNone(poll(355))
+
+    def test_sword_with_one_bar_waits_for_the_lower_leopards_to_close(self):
+        self.s.update(boss=None, section_signal=4)
+        self.one.update(weapon_id_hint="0x0262", gauge_pixels=48)
+        self.m[36].update(world_x=1758, world_y=190)
+        self.m[37].update(world_x=1615, world_y=204)
+        for slot, (x, y) in enumerate(((1529, 247), (1395, 247), (1406, 180), (1310, 216)), 28):
+            self.c[slot] = actor(69, 112)
+            self.m[slot] = dict(foot(x), world_y=y)
+        palace = FanPalace()
+        palace.cats, palace.storm = 50, None
+        self.assertEqual(palace.poll(170, self.s, self.c, self.m)[0], (0, 0))
+        self.assertTrue(palace.regroup)
+        self.assertIsNone(palace.storm)
+        self.m[30].update(world_x=1507, world_y=192)
+        self.m[31].update(world_x=1502, world_y=247)
+        self.assertEqual(palace.poll(194, self.s, self.c, self.m)[0], (LEFT, 0))
+        self.assertEqual(palace.storm, 194)
+        self.assertEqual(palace.targets, (1, 2, 3, 4))
+        for slot in range(28, 32):
+            self.c[slot]["hp"] = 0
+        self.m[36].update(world_x=1478, world_y=247)
+        self.assertEqual(palace.poll(694, self.s, self.c, self.m)[0], (RIGHT, 0))
+
+    def test_water_troops_only_on_a_fresh_stand_up_and_no_half_command_after_a_gap(self):
+        self.one.update(weapon_id_hint="0x0262", gauge_full=0)
+        self.two.update(gauge_full=3)
+        self.m[36].update(world_x=1802, world_y=218)
+        self.m[37].update(world_x=1820, world_y=227)
+        self.m[28].update(world_x=1871, world_y=247)
+        self.c[28].update(hp=684)
+        self.assertFalse(SwordRiver.ready(self.s, self.c, self.m))
+        inventory(self.one, "0x0223", 2)
+        self.assertTrue(SwordRiver.ready(self.s, self.c, self.m))
+        self.plan.done = self.plan.sword = True
+        self.assertIsNone(self.step())
+        self.plan.strike, self.frame = 50, 180
+        self.m[28]["mode"] = 8
+        self.assertIsNone(self.step())
+        self.m[28]["mode"] = 2
+        self.assertEqual(self.step(), (D, DOWN))
+        self.assertEqual(self.plan.river.launch, 182)
+        self.frame += 1
+        self.assertIsNone(self.step())
+        self.assertIsNone(self.step())
 
     def test_gate_requires_both_expected_weapons_and_left_corner(self):
         self.assertIsNone(WeaponRoutes().poll(1, self.s, self.c, self.m, busy=True))
@@ -294,6 +399,68 @@ class IceSunTests(unittest.TestCase):
         self.c[28]["hp"] = 1408
         self.assertIsNone(self.step())
         self.assertTrue(self.plan.done)
+
+
+class SwordCoverTests(unittest.TestCase):
+    def setUp(self):
+        self.p = dict(character_id=5, weapon_id_hint="0x0262", gauge_full=0, panel_closed=True)
+        self.q = dict(character_id=11, weapon_id_hint="0x0243", gauge_full=0, panel_closed=True)
+        self.s = dict(players={1: self.p, 2: self.q}, effects={})
+        self.c = {28: actor(9, 761), 36: actor(5, 5), 37: actor(13, 27)}
+        self.m = {28: dict(foot(1837), mode=8, world_y=230), 36: dict(foot(1730), world_y=203),
+                  37: dict(foot(1789), world_y=211)}
+        self.cover = SwordCover(100)
+
+    def test_requires_both_usable_items_and_a_down_boss_by_the_gate(self):
+        inventory(self.q, MILITIA, 1)
+        self.assertFalse(SwordCover.ready(self.s, self.c, self.m))
+        self.q.update(inventory_slot_count=2)
+        self.q["item_candidates"].append(dict(slot=2, id=DRAGON, count=1))
+        self.assertTrue(SwordCover.ready(self.s, self.c, self.m))
+        for change in (dict(mode=3), dict(vertical_offset=-18), dict(world_x=1400)):
+            self.assertFalse(SwordCover.ready(self.s, self.c, {**self.m, 28: dict(self.m[28], **change)}))
+        self.p["gauge_full"] = 1
+        self.assertFalse(SwordCover.ready(self.s, self.c, self.m))
+
+    def test_short_hud_gap_is_only_safe_after_the_militia_wheel_has_finished(self):
+        self.cover.upper = 102
+        self.cover.militia = SimpleNamespace(done=False, sent=106)
+        self.assertFalse(self.cover.after_militia(self.s))
+        self.cover.militia.done = True
+        self.assertTrue(self.cover.after_militia(self.s))
+        self.cover.turn = 120
+        self.assertFalse(self.cover.after_militia(self.s))
+
+    def test_unused_artifact_and_early_status_never_fire_a_skill(self):
+        self.cover.militia = SimpleNamespace(done=True, sent=107)
+        self.cover.upper, self.cover.turn, self.cover.counter, self.cover.evade = 108, 120, 150, 200
+        self.cover.dragon = SimpleNamespace(done=True, sent=226)
+        self.c[29] = actor(69, 38)
+        self.m[29] = foot(1700)
+        self.assertIsNone(self.cover.poll(227, self.s, self.c, self.m))
+        self.s["effects"]["artifact_counters"] = {DRAGON: 25}
+        self.assertIsNone(self.cover.poll(228, self.s, self.c, self.m))
+        self.assertIsNone(self.cover.storm)
+        self.p["gauge_full"] = 5
+        self.assertEqual(self.cover.poll(230, self.s, self.c, self.m)[0][0], LEFT)
+        self.assertEqual(self.cover.storm_targets, (2,))
+
+    def test_journal_reports_which_side_is_attacked_and_stops_with_the_plan(self):
+        plan = IceSun()
+        plan.start, plan.last, plan.sword_cover = 1, 500, self.cover
+        routes = SimpleNamespace(palace=SimpleNamespace(sun=plan))
+        ctrl = SimpleNamespace(weapon_routes=routes)
+        for name, seat, side, move, label, slots in (
+                ("storm", 1, RIGHT, "46B", "落雷术", (2,)),
+                ("rush", 2, LEFT, "46B", "猛龙出闸", (1,)),
+                ("cast", 1, LEFT, "82B", "八阵图", (1,)),
+                ("launch", 2, LEFT, "28B", "子龙朱雀", (1,))):
+            plan.last += 15
+            self.cover.storm_targets = (2,)
+            setattr(self.cover, name, plan.last)
+            self.assertEqual(list(attempts(plan.last, ctrl)), [(seat, plan.last, side, move, label, slots)])
+        plan.done = True
+        self.assertFalse(list(attempts(plan.last, ctrl)))
 
 
 if __name__ == "__main__":

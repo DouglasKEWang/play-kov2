@@ -69,6 +69,20 @@ class TigerTests(unittest.TestCase):
         self.assertIsNone(self.tick(0))
         self.assertIsNone(self.ctrl.wheel[0])
 
+    def test_white_tiger_waits_for_dragon_on_moving_approach(self):
+        self.s["section_signal"] = 8
+        pack(self.a, (DRAGON, 1), (XIAHOU_SEAL, 2))
+        self.a["center_x"] = 306
+        self.m[36]["world_x"] = 1397
+        self.m[37]["world_x"] = 1452
+        old = TwinKings()
+        for f in range(3):
+            self.m[29]["world_x"] = 1685-5*f
+            self.assertIsNone(self.tick(f))
+            move = old.poll(f, self.s, self.c, self.m)
+        self.assertEqual(move[1:], (D, D))
+        self.assertTrue(old.moving_start)
+
     def test_no_press_after_role_switch_and_open_panel(self):
         self.tick(0)
         self.c[36]["role"] = 29

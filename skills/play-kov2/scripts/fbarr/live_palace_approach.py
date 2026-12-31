@@ -3,20 +3,57 @@ if __package__:
     from .live_huarong import _Seal
     from .live_moves import motion_key
     from .live_throw import bag, positioned
-    from .pgm import LEFT, RIGHT, UP
+    from .pgm import A, LEFT, RIGHT, UP
 else:
     from live_huarong import _Seal
     from live_moves import motion_key
     from live_throw import bag, positioned
-    from pgm import LEFT, RIGHT, UP
+    from pgm import A, LEFT, RIGHT, UP
 
 
 class PalaceApproach:
-    dragon = None
+    dragon = troops = flank = None
 
     def __init__(self):
         self.last = self.casting = None
         self.used = set()
+
+    def _cover(self, f, s, c, m, last):
+        """Shield the wounded swordsman while his partner recovers a charge."""
+        p, q = s["players"][1], s["players"][2]
+        a, b = m[36], m[37]
+        if c[36]["hp"] > 12 and (self.troops is None or self.troops.done):
+            return
+        x, xx = a["world_x"], b["world_x"]
+        if self.troops is None and 940 <= x <= 1020 and 0 <= x-xx <= 220:
+            incoming = [k for k in range(28, 36) if c.get(k, {}).get("role") in (58, 59) and c[k].get("hp")
+                        and positioned(m.get(k, {})) and m[k]["mode"] == 1
+                        and 65 <= m[k]["world_x"]-x <= 200]
+            count = (bag(p) or {}).get("0x0223", 0)
+            if (len(incoming) >= 2 and a["mode"] == b["mode"] == 2 and q.get("gauge_full") == 0
+                    and count and p.get("panel_closed")):
+                self.troops = _Seal(f, "0x0223", count, once=True)
+        if self.troops is not None and not self.troops.done:
+            if f != self.troops.start and last != f-1 or f-self.troops.start > 130:
+                self.troops.done = True
+                return
+            key = self.troops.poll(f, s, 1, p, a)
+            return (key, UP), "第二批枪兵落地，普通孔明用水兵策，血赵云上移"
+        if self.troops is not None and self.troops.sent is not None and f-self.troops.start < 45:
+            return (UP, UP), "两人离开长枪冲刺线"
+        blades = [k for k in range(28, 36) if c.get(k, {}).get("role") == 53 and c[k].get("hp")]
+        if len(blades) != 1 or not 1050 <= x <= 1460:
+            return
+        k = blades[0]
+        e = m.get(k, {})
+        if self.flank is None:
+            if (not positioned(e) or e["mode"] != 3 or c[k]["hp"] > 25
+                    or not 125 <= e["world_x"]-x <= 240 or abs(e["world_y"]-a["world_y"]) > 18
+                    or not 0 <= xx-e["world_x"] < 55 or a["mode"] != 2 or b["mode"] != 2):
+                return
+            self.flank = f
+        if 0 <= f-self.flank < 90 and last == f-1:
+            return (UP, LEFT | (A if (f-self.flank) % 10 < 4 else 0)), "普通孔明上移避刀，血赵云从背后收掉末兵"
 
     def _last_charge(self, f, s, c, m):
         """Refill both seats off the lower rail after the second hold fades."""
@@ -60,31 +97,54 @@ class PalaceApproach:
         self.last, current, self.casting = f, self.casting, None
         if (s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal")) == (5, 7, 3, 6):
             return self._last_charge(f, s, c, m)
-        if ((s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal"))
-                != (5, 7, 3, 5) or s.get("boss") or s.get("second_boss") or s.get("pause_combat")
+        sword = (s.get("players") or {}).get(1, {}).get("weapon_id_hint") == "0x0262"
+        choosing = (sword and self.troops is not None and not self.troops.done
+                    and s["players"][1].get("open_panel") == "items")
+        if ((s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte")) != (5, 7, 3)
+                or s.get("section_signal") not in ((3, 4, 5) if sword else (5,))
+                or s.get("boss") or s.get("second_boss") or s.get("pause_combat") and not choosing
                 or s.get("exit_hint") or s.get("transition") or s.get("prompt")
                 or any(c.get(k, {}).get("hp") for k in (38, 39))):
             return
-        for i, role, char, weapon in ((1, 5, 5, "0x024D"), (2, 13, 11, "0x0243")):
+        for i, role, char, weapon in ((1, 5, 5, "0x0262" if sword else "0x024D"), (2, 13, 11, "0x0243")):
             p = (s.get("players") or {}).get(i, {})
             u, body = c.get(35+i, {}), m.get(35+i, {})
             if (p.get("character_id") != char or p.get("weapon_id_hint") != weapon or p.get("form_hint")
-                    or p.get("open_panel") or u.get("role") != role or u.get("form") != role
+                    or p.get("open_panel") and not (i == 1 and choosing)
+                    or u.get("role") != role or u.get("form") != role
                     or not u.get("hp") or not positioned(body) or body["vertical_offset"]):
                 return
         a, b = m[36], m[37]
         if current is None:
+            if sword:
+                cover = self._cover(f, s, c, m, last)
+                if cover is not None:
+                    return cover
             if a["mode"] != 2 or b["mode"] != 2:
                 return
             bars = s["players"][2].get("gauge_full")
             group = [k for k in range(28, 36) if c.get(k, {}).get("hp")
                      and positioned(m.get(k, {})) and m[k]["mode"] == 1
-                     and 160 <= m[k]["world_y"] <= 247 and abs(m[k]["world_x"]-b["world_x"]) < 210]
+                     and 160 <= m[k]["world_y"] <= 247
+                     and abs(m[k]["world_x"]-b["world_x"]) < (215 if sword else 210)]
             if len(group) < 2:
                 return
             foes = {c[k].get("role") for k in group}
             near = min(m[k]["world_x"] for k in group)-b["world_x"]
-            if (foes <= {58, 59} and bars == 5 and 940 <= b["world_x"] <= 1020
+            if sword:
+                # Bypassing the turtle room brings the blades down onto the
+                # first barrier. Wait for the front one to reach spear range.
+                if (foes <= {58, 59} and c[36]["hp"] <= 12 and bars in (1, 2, 3, 4, 5)
+                        and 210 <= b["world_x"] <= 350 and 0 <= near <= 140
+                        and abs(a["world_x"]-b["world_x"]) <= 60
+                        and all(m[k]["world_y"] > b["world_y"] for k in group)):
+                    lane = "lower"
+                elif (foes == {53} and bars in (3, 4, 5) and 900 <= b["world_x"] <= 1020
+                      and abs(a["world_x"]-b["world_x"]) <= 60 and 0 <= near <= 45):
+                    lane = "blades"
+                else:
+                    return
+            elif (foes <= {58, 59} and bars == 5 and 940 <= b["world_x"] <= 1020
                     and 12 <= near <= 65 and abs(a["world_x"]-b["world_x"]) < 60):
                 lane = "foot"
             elif (foes == {53} and len(group) >= 3 and bars in (4, 5)
@@ -101,9 +161,9 @@ class PalaceApproach:
             return
         start, lane, targets = current
         age = f-start
-        if (age >= (38 if lane == "foot" else 42) or a["mode"] != 2
+        if (sword != (lane in ("blades", "lower")) or age >= (38 if lane == "foot" else 42) or a["mode"] != 2
                 or b["mode"] not in (2, 6) or age < 3 and b["mode"] != 2):
             return
         self.casting = current
-        first = LEFT if lane == "foot" else LEFT | UP
+        first = UP if lane == "lower" else LEFT if lane == "foot" else LEFT | UP
         return (first, motion_key("82B", RIGHT, age) or 0), "普通孔明让开突袭路线，血赵云长枪阵接进场兵"
