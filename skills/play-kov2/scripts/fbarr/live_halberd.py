@@ -72,7 +72,7 @@ class Swap:
             self.__init__()
         gap = self.active and f != self.last + 1
         self.last = f
-        if (zone[0] not in (5, 6) or actor.get("role") != 13 or actor.get("form") != 13
+        if (zone[0] not in (3, 4, 5, 6) or actor.get("role") != 13 or actor.get("form") != 13
                 or not actor.get("hp") or p.get("character_id") != 11 or p.get("form_hint")
                 or not p.get("lives_with_current") or s.get("transition") or s.get("prompt")):
             if self.active:
@@ -131,5 +131,5 @@ class Swap:
                 or not standing(p, me)):
             return self._cancel(f, p, "未确认闭盘、手持和站稳，取消换装")
         self.sent = f
-        self.label = "血赵云换上" + _NAME[target] + "，核对备用格"
+        self.label = "血赵云尝试换上" + _NAME[target] + "，核对备用格"
         return D

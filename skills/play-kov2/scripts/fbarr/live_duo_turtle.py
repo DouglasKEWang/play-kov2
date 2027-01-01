@@ -283,7 +283,7 @@ class Turtle:
                         and not m[i]["vertical_offset"] for i in foes)):
             start = self.sword_cover = f
         if start is not None and 0 <= f-start < 14:
-            return (A, motion_key("28A", RIGHT, f-start) or 0), "赤峰剑迎击，红缨梨花枪同步上挑"
+            return (A, motion_key("28A", RIGHT, f-start) or 0), "赤峰剑迎击，血赵云同步用大鹏展翅"
         # After the sword dash the guard can attack from behind the
         # swordsman while the spear is still airborne.
         block = getattr(self, "street_block", None)
@@ -338,7 +338,7 @@ class Turtle:
                     return
                 spread = [m[j]["world_x"] for j in foes]
                 if max(spread)-min(spread) > 555 or a["mode"] != 2 or a["vertical_offset"]:
-                    return (0, 0), "等两侧鹰群都靠近，血赵云收枪"
+                    return (0, 0), "等两侧鹰群都靠近，血赵云收招"
                 self.storm = f
                 self.storm_targets = tuple(j-27 for j in foes)
             age = f-self.storm
@@ -448,7 +448,7 @@ class Turtle:
         if waiting:
             return tuple(keys), "低处等上路双鹰靠近"
         if foes:
-            return tuple(keys), "对准鹰群脚线，赤峰剑和红缨梨花枪上挑"
+            return tuple(keys), "对准鹰群脚线，普通孔明与血赵云一起上挑"
 
     def _last_birds(self, f, m, foes):
         if not hasattr(self, "lifts") or self.last_lift != f-1:

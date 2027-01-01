@@ -25,6 +25,7 @@ class SpearTiger:
     recalled = False
 
     close_mount = False
+    halberd_pass = False
 
     def __init__(self, f, seals, ally=26, *, close_mount=False):
         self.ally = ally
@@ -103,7 +104,10 @@ class SpearTiger:
             return 0
         dx, dy = foe["world_x"] - body["world_x"], foe["world_y"] - body["world_y"]
         side, lane = LEFT if dx < 0 else RIGHT, DOWN if dy > 0 else UP
-        if self.ally == 29 and foot:
+        tight = self.ally == 29 and not foot and self.halberd_pass
+        if tight:
+            reach = 36 if k == 36 else 30
+        elif self.ally == 29 and foot:
             reach = 105 if k == 36 else 115
         elif self.ally == 29 and self.close_mount:
             # The spear's uppercut misses the rider at the tip. Close in
@@ -111,7 +115,7 @@ class SpearTiger:
             reach = 46 if k == 36 else 55
         else:
             reach = (100 if foot else 64 if self.ally == 29 else 80) if k == 36 else 122
-        if abs(dx) > reach or abs(dy-4) > 17:
+        if abs(dx) > reach or abs(dy-4) > (14 if tight else 17):
             return (side if abs(dx) > reach else 0) | (lane if abs(dy-4) > 9 else 0)
         player = (s.get("players") or {}).get(k-35, {})
         if c[k]["role"] == self.ally:

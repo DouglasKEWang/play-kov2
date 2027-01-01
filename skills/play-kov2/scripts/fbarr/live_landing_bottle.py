@@ -65,7 +65,7 @@ class LandingBottle:
                 and [e.get("slot") for e in s.get("enemies", ())] == [slot]
                 and all(i == j or not c.get(i, {}).get("hp") for i in (28, 29, 30)))
 
-    def poll(self, f, s, c, m, keys, busy):
+    def poll(self, f, s, c, m, keys, busy, *, swap=None):
         if (self.stop or s.get("phase_byte") != 4 or s.get("section_signal") != 3
                 or s.get("chapter_signal") != 6 or s.get("chapter") != 6):
             return
@@ -75,14 +75,19 @@ class LandingBottle:
         stock = bag(p)
         water = _drop(s)
         clock = s.get("timer_hint")
+        # On the continuous route the tip can be hidden. Require the spare
+        # spear and the same witnessed exchange used by the combat controller.
+        spare = SPEAR if swap is not None else HALBERD
+        armed = (not swap.active and swap.holding(q, HALBERD) if swap is not None
+                 else q.get("weapon_id_hint") == SPEAR)
         ready = (_clear(s, c) and p.get("character_id") == 5 and q.get("character_id") == 11
-                 and p.get("weapon_id_hint") == "0x0262" and q.get("weapon_id_hint") == SPEAR
+                 and p.get("weapon_id_hint") == "0x0262" and armed
                  and not p.get("form_hint") and not q.get("form_hint")
                  and type(clock) is int and clock > 4 and positioned(a) and positioned(b))
         if self.pick is None:
             other = bag(q)
             if (not ready or not water or busy or s.get("pause_combat") or not standing(p, a)
-                    or keys[0] & (A | B | C | D) or not stock or not other or not other.get(HALBERD)
+                    or keys[0] & (A | B | C | D) or not stock or not other or not other.get(spare)
                     or len(stock) != 8 or len(other) != 8 or not stock.get(SMOKE)
                     or stock.get(WATER) or other.get(WATER) or p.get("gauge_full") not in (0, 1)
                     or (q.get("gauge_full") or 0) < 1
@@ -114,7 +119,7 @@ class LandingBottle:
             if self.pick.ready:
                 other = bag(q)
                 if (not water or not other or other.get(WATER) or len(other) != 8
-                        or not other.get(HALBERD) or not standing(p, a)):
+                        or not other.get(spare) or not standing(p, a)):
                     self.stop = True
                     return
                 self.sent = f

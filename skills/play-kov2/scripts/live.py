@@ -494,7 +494,7 @@ def main(argv=None):
     parser.add_argument("--recruit-zhang-he", action="store_true",
                         help="普通孔明与血赵云主动尝试交一瓶神龙古水招降张郃。默认保留自用")
     parser.add_argument("--halberd", action="store_true",
-                        help="吴线普通孔明交一瓶神龙古水，撞出真方天画戟给血赵云。默认保水")
+                        help="吴线普通孔明交一瓶神龙古水。血赵云取真方天画戟，第四至六章持戟清兵，首领出现后再换枪。默认保水")
     saving = parser.add_mutually_exclusive_group()
     saving.add_argument("--review", action="store_true", default=None, help="仅本局开启记录和中文复盘")
     saving.add_argument("--no-record", action="store_false", dest="review", help="仅本局关闭所有实战记录")

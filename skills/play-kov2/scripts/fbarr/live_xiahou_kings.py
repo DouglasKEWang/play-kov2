@@ -18,7 +18,8 @@ else:
 
 
 SUN_TZU = "0x0225"
-_NAMES = {"28B": "夏侯惇翻天斩", "28A": "血赵云大鹏展翅", "46B": "孔明落雷术", "236A": "孔明迎风掸尘"}
+_NAMES = {"28B": "夏侯惇翻天斩", "28A": "血赵云大鹏展翅", "46B": "孔明落雷术", "236A": "孔明迎风掸尘",
+          "82B": "血赵云长枪阵"}
 
 
 class XiahouKings:
@@ -125,7 +126,7 @@ class XiahouKings:
             start, code, side, who = self.move[i]
             key = motion_key(code, side, f-start)
             if key is not None and role == who and me["mode"] not in (8, 9, 10, 11, 12):
-                return key, _NAMES[code]
+                return key, "血赵云子龙朱雀" if role == 13 and code == "28B" else _NAMES[code]
             del self.move[i]
             self.ready[i] = f+2
         if me["mode"] != 2 or me["vertical_offset"] or f < self.ready.get(i, 0):

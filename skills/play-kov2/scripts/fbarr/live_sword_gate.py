@@ -837,7 +837,7 @@ class SwordGate:
                     # Match the actual landing lane before committing A.
                     dx, dy = x-bx-32, y-b["world_y"]
                     keys[1] = (LEFT if dx < -4 else RIGHT if dx > 4 else 0) | (UP if dy < -1 else DOWN if dy > 1 else 0)
-                return tuple(keys), "周泰浮起后，剑枪一起对准下沿的落点"
+                return tuple(keys), "周泰浮起后，两人一起对准下沿的落点"
             self.tap, self.hp, self.where = f, c[28]["hp"], x
         if self.bird is None:
             wait = f-self.tap

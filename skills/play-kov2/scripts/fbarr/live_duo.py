@@ -1148,6 +1148,24 @@ class Controller(Armory):
 
     def decide(self, f, s, combat, motion):
         self._swings = {}
+        # The route is opt-in. Seeing the unlock at selection is not enough:
+        # first witness Zhao Yun obtain both weapons from normal play.
+        if (getattr(self, "halberd", False) and self.roster == ROSTER and self.side == "wu"
+                and s.get("chapter") in (3, 4, 5, 6)):
+            if __package__:
+                from .live_halberd_ship import HalberdRoute
+            else:
+                from live_halberd_ship import HalberdRoute
+            if not hasattr(self, "halberd_route"):
+                self.halberd_route = HalberdRoute()
+            keys = self.halberd_route.decide(self, f, s, combat, motion)
+        else:
+            keys = self._base_decision(f, s, combat, motion)
+        if self._swings:
+            self.guard.close.sent_attacks(f, self._swings, keys)
+        return keys
+
+    def _base_decision(self, f, s, combat, motion):
         if self.roster == ROSTER and self.side == "wu" and s.get("chapter") == 6:
             if __package__:
                 from .live_endgame import chapter_combat
@@ -1218,8 +1236,6 @@ class Controller(Armory):
             order = self.cure.poll(f, s, combat, motion, keys, self)
             if order is not None:
                 keys, self.label = order
-        if self._swings:
-            self.guard.close.sent_attacks(f, self._swings, keys)
         return keys
 
     def _cooperate(self, f, combat, keys, label):
@@ -1281,6 +1297,9 @@ class Controller(Armory):
             if self.side == "wu" and s.get("chapter") in (4, 5):
                 if not hasattr(self, "weapon_routes"):
                     self.weapon_routes = WeaponRoutes()
+                route_state = getattr(self, "halberd_route", None)
+                self.weapon_routes.held_halberd = bool(
+                    route_state and route_state.ship and route_state.ship.equipped(s))
                 route = self.weapon_routes.poll(f, s, combat, motion, busy=bool(occupied or self.relay.stage))
                 if route is not None:
                     return self._cooperate(f, combat, *route)

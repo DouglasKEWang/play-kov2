@@ -389,8 +389,18 @@ class Treasure:
         if self.where is None:
             self.where = present[self.lids[0]][:2]
         tx, ty = self.where
-        key = walk(x, y, tx-60, ty, 4, 4)
-        if 50 <= tx-x <= 74:
+        # With the halberd partner at the exit the fire fan can clip the
+        # small lid behind the last large one. Back up and aim a little low.
+        wide = (getattr(self, "wide_approach", False) and (tx, ty) == (255, 230)
+                and present.get(1) == (255, 230, 64) and (285, 170, 64) not in present.values()
+                and any(lid[2] == 48 for lid in present.values()))
+        if wide:
+            key = walk(x, y, tx-85, ty+2, 2, 1)
+            aligned = 80 <= tx-x <= 90
+        else:
+            key = walk(x, y, tx-60, ty, 4, 4)
+            aligned = 50 <= tx-x <= 74
+        if aligned:
             key &= UP | DOWN
         if key:
             return key, "站到目标箱左侧"

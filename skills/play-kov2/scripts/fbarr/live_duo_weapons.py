@@ -89,6 +89,8 @@ def _gangway(s):
 class WeaponRoutes:
     """Interact only in Wu weapon rooms. The normal controller still fights on deck."""
 
+    held_halberd = False
+
     def __init__(self):
         self.deck = Deck()
         self.lamps = Lamps()
@@ -104,7 +106,7 @@ class WeaponRoutes:
         if raw == 4 and phase == 0 and _pair(s, c, m):
             if not hasattr(self, "smoke"):
                 self.smoke = RiderSmoke()
-            return self.smoke.poll(f, s, c, m)
+            return self.smoke.poll(f, s, c, m, held_halberd=self.held_halberd)
         if raw == 4 and phase == 9:
             if not hasattr(self, "stern"):
                 self.stern = SwordStern()
@@ -183,6 +185,9 @@ class WeaponRoutes:
                     return
                 self.deck.deck = f
             if 0 <= f-self.deck.deck < 520:
+                if self.held_halberd:
+                    keys = tuple(LEFT | (DOWN if m[k]["world_x"] < 890 else 0) for k in (36, 37))
+                    return keys, "两人各自通过甲板缺口后下行"
                 # Crossing the entire deck at the bottom edge can miss
                 # both exits. Bring a leader across before moving down.
                 if min(m[k]["world_x"] for k in (36, 37)) > 890:
@@ -262,7 +267,7 @@ class WeaponRoutes:
         # entry we have no evidence of which wave has already left.
         if (self.blast is None and p.get("weapon_id_hint") == FAN
                 and ((s.get("wu_ship") or {}).get("hit") == [] or hasattr(self, "pair_cabin"))
-                and s["players"][2].get("weapon_id_hint") == "0x0243"):
+                and (self.held_halberd or s["players"][2].get("weapon_id_hint") == "0x0243")):
             if not hasattr(self, "pair_cabin"):
                 self.pair_cabin = CabinPair()
             order = self.pair_cabin.poll(f, s, c, m)
@@ -363,6 +368,7 @@ class WeaponRoutes:
         # the first wave. Face the handler away from the wooden lids
         # while Blood Zhao Yun stops the second pack with 长枪阵.
         t, z = self.treasure, s["players"][2]
+        t.wide_approach = self.held_halberd
         cover = getattr(self, "tiger_cover", None)
         if t.lids is None and not t.leave and (cover or t.clear and t.waves == 1):
             live = [i for i in _live(c, m) if 0 <= m[i]["world_x"] <= 520]
@@ -378,7 +384,7 @@ class WeaponRoutes:
                        and 102 <= m[37]["world_x"] <= 116)
             first, last = (16, 20) if fragile else (12, 16)
             if (cover is None and (depleted or fragile)
-                    and p.get("weapon_id_hint") == FAN and z.get("weapon_id_hint") == "0x0243"
+                    and p.get("weapon_id_hint") == FAN and (self.held_halberd or z.get("weapon_id_hint") == "0x0243")
                     and (z.get("gauge_full") or 0) >= 2 and not p.get("open_panel") and not z.get("open_panel")
                     and m[36]["mode"] == m[37]["mode"] == 2
                     and not m[36]["vertical_offset"] and not m[37]["vertical_offset"]

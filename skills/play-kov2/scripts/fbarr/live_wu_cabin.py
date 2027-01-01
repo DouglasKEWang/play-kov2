@@ -26,7 +26,7 @@ class RiderSmoke:
         self.select = self.sent = None
         self.confirmed = False
 
-    def poll(self, f, s, c, m):
+    def poll(self, f, s, c, m, *, held_halberd=False):
         if (s.get("chapter") != 4 or s.get("section_signal") not in (0, 5)
                 or (s.get("camera") or {}).get("x") != 0 or not s.get("sprites")
                 or s.get("boss") or s.get("pause_combat")
@@ -41,9 +41,10 @@ class RiderSmoke:
                 self.confirmed = True
             if 0 <= f-when < 7 and a["mode"] in (2, 6) and b["mode"] == 2:
                 key = D if f-when < 4 and item_ready(s, 1, SMOKE, stock) else 0
-                return (key, LEFT), "孔明投烟雾弹，血赵云保持枪距"
+                return (key, LEFT), "普通孔明投烟雾弹，血赵云拉开距离"
             return
-        if (not count or p.get("weapon_id_hint") != "0x024C" or q.get("weapon_id_hint") != "0x0243"
+        if (not count or p.get("weapon_id_hint") != "0x024C"
+                or not (held_halberd or q.get("weapon_id_hint") == "0x0243")
                 or q.get("open_panel") or p.get("open_panel") not in (None, "items")
                 or not 148 <= a["world_y"] <= 203 or face_left(s, p) is not True):
             return
