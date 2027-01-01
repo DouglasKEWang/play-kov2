@@ -370,6 +370,16 @@ class Live(unittest.TestCase):
         with self.assertRaises(ValueError):
             live.mission(live.live_roof.WeaponPair.names, "wu")
 
+    def test_halberd_route_is_opt_in_and_mutually_exclusive(self):
+        result = self.cli("--start", "--frames", "7", "--no-record", "--halberd")
+        self.assertEqual(result["mission"], {"side": "wu", "recruit_zhang_he": False, "halberd": True})
+        self.assertNotIn("0x025C", result["weapons_in_bag_at"])
+        for team, side, recruit in ((live.live_duo.Controller.names, "wei", False),
+                                    (live.live_duo.Controller.names, "wu", True),
+                                    (live.live_roof.WeaponPair.names, None, False)):
+            with self.assertRaises(ValueError):
+                live.mission(team, side, recruit, halberd=True)
+
     def test_coin_delay_shifts_only_the_opening_and_preserves_real_time(self):
         result = self.cli("--start", "--frames", "7", "--no-record", "--coin-delay", "1")
         self.assertEqual((result["frame"], result["opening_frames"], result["decisions"]), (7, 3, 4))

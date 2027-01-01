@@ -5,7 +5,8 @@ if __package__:
     from .live_duo_armor import worn
     from .live_huarong import _Seal
     from .live_moves import motion_key
-    from .live_throw import LOTUS, bag, positioned
+    from .live_throw import GOLD, LOTUS, bag, positioned, standing
+    from .reactions import face_left
     from .pgm import A, D, DOWN, LEFT, RIGHT, UP
 else:
     from kov2_state import item_ready
@@ -13,7 +14,8 @@ else:
     from live_duo_armor import worn
     from live_huarong import _Seal
     from live_moves import motion_key
-    from live_throw import LOTUS, bag, positioned
+    from live_throw import GOLD, LOTUS, bag, positioned, standing
+    from reactions import face_left
     from pgm import A, D, DOWN, LEFT, RIGHT, UP
 
 _MILITIA = "0x0218"
@@ -393,6 +395,67 @@ class _SwordPass:
         self.done = True
 
 
+class RematchPass:
+    """Use a ready bead on dry ground as the spear pins the upper gate."""
+    intercept = captain = None
+    paid = volley_paid = False
+
+    def poll(self, f, s, c, m, keys, busy):
+        if (s.get("section_signal") != 0 or s.get("position_suspended")
+                or s.get("boss") or s.get("second_boss")):
+            return
+        a, b = m.get(36, {}), m.get(37, {})
+        p, q = s["players"][1], s["players"][2]
+        if self.captain is not None:
+            age = f-self.captain
+            if age <= 30 and (bag(p) or {}).get(GOLD, 0) == self.stock-1:
+                self.volley_paid = True
+            if (0 < age < 10 and self.last == f-1 and not p.get("open_panel") and not q.get("open_panel")
+                    and c.get(28, {}).get("role") == 47 and c[28].get("hp")
+                    and b.get("mode") in (2, 6)):
+                self.last = f
+                return "孔明投金珠挡队长，血赵云用长枪阵截后队", (0, motion_key("82B", RIGHT, age) or 0)
+            return
+        if self.intercept is not None:
+            age = f - self.intercept
+            if age <= 30 and (bag(p) or {}).get(GOLD, 0) == self.count-1:
+                self.paid = True
+            if (0 < age < 12 and f == self.last+1 and not p.get("open_panel") and not q.get("open_panel")
+                    and a.get("mode") in (2, 6) and b.get("mode") in (2, 6)):
+                self.last = f
+                return ("核对金珠扣件，血赵云大鹏展翅守上栅" if not self.paid else
+                        "金珠已扣，血赵云等大鹏展翅收招"), (0, motion_key("28A", RIGHT, age) or 0)
+            lead = m.get(28, {})
+            if (self.paid and not busy and not s.get("pause_combat") and not any(k & D for k in keys)
+                    and c.get(28, {}).get("role") == 47 and c[28].get("hp") and positioned(lead)
+                    and lead["mode"] == 1 and not lead["vertical_offset"]
+                    and standing(p, a) and standing(q, b) and face_left(s, p) is False
+                    and (q.get("gauge_full") or 0) >= 2 and item_ready(s, 1, GOLD)
+                    and 220 <= lead["world_x"]-a["world_x"] <= 280
+                    and abs(a["world_y"]-lead["world_y"]) <= 18
+                    and 0 <= a["world_x"]-b["world_x"] <= 62 and abs(b["world_y"]-lead["world_y"]) <= 35):
+                self.captain = self.last = f
+                self.stock = p["hud_item_count"]
+                return "队长现身，孔明投金珠，血赵云起长枪阵", (D, UP)
+            return
+        if (busy or s.get("pause_combat") or any(k & D for k in keys)
+                or not standing(p, a) or not standing(q, b)
+                or not (bag(q) or {}).get("0x025C") or not item_ready(s, 1, GOLD)
+                or face_left(s, p) is not False or face_left(s, q) is not False
+                or (p.get("gauge_full") != 0 or (q.get("gauge_full") or 0) < 1)
+                or any(c.get(i, {}).get("hp") and c[i].get("role") != 56 for i in range(28, 36))):
+            return
+        gates = _palisades(s)
+        if len(gates) != 2:
+            return
+        x, y = gates[0]
+        if (72 <= x - a["world_x"] <= 90 and 38 <= x - b["world_x"] <= 64
+                and 8 <= y - a["world_y"] <= 24 and 0 <= b["world_y"] - y <= 12):
+            self.intercept = self.last = f
+            self.count = p["hud_item_count"]
+            return "上栅两侧将出枪兵，孔明投金珠，血赵云出大鹏展翅", (D, DOWN)
+
+
 class MountainGate:
     volley = active_frame = None
     fire_start = fire_last = None
@@ -626,6 +689,11 @@ class MountainGate:
     def poll(self, f, s, c, m, keys, *, busy=False):
         if ((s.get("players") or {}).get(1) or {}).get("weapon_id_hint") == "0x0262":
             if sword_armour(s, c):
+                if not hasattr(self, "rematch_pass"):
+                    self.rematch_pass = RematchPass()
+                answer = self.rematch_pass.poll(f, s, c, m, keys, busy)
+                if answer is not None:
+                    return answer
                 if not hasattr(self, "sword_gate"):
                     self.sword_gate = SwordGate()
                 return self.sword_gate.poll(f, s, c, m, keys, busy=busy)

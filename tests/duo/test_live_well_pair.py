@@ -3,8 +3,10 @@ import unittest
 
 if __package__:
     from .live_well import Well
+    from .pgm import LEFT, RIGHT, C
 else:
     from live_well import Well
+    from pgm import LEFT, RIGHT, C
 
 
 class WellAfterDash(unittest.TestCase):
@@ -59,6 +61,22 @@ class WellAfterDash(unittest.TestCase):
             self.c[36]["hp"] = hp
             self.m[37]["world_x"] = x
             self.assertIsNone(self.bolt(100))
+
+    def test_guard_after_the_first_arrow_while_runner_waits_at_the_well(self):
+        self.arm_bolt()
+        self.well.rim_seen, self.well.child = 10, (1812, 185)
+        self.c[36]["hp"] = 48
+        self.m[36].update(world_x=1815, world_y=191)
+        self.c[28]["role"] = 60
+        self.m[28].update(world_x=1590, world_y=199, mode=3)
+        self.m[35]["mode"] = 8
+        self.assertIsNone(self.bolt(90))
+        self.assertEqual(self.well.surface(90, self.state, self.c, self.m, {})[1:], (LEFT | C, RIGHT))
+        self.m[28]["world_y"] = 235
+        self.assertNotEqual(self.well.surface(91, self.state, self.c, self.m, {})[1], LEFT | C)
+        self.m[28]["world_y"] = 199
+        self.players[2]["lives_with_current"] = 2
+        self.assertNotEqual(self.well.surface(92, self.state, self.c, self.m, {})[1], LEFT | C)
 
     def test_older_routes_keep_two_guard_limit(self):
         self.assertIsNone(self.try_cover())

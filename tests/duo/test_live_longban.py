@@ -40,6 +40,56 @@ class Route(unittest.TestCase):
         self.c[33] = dict(role=53, form=53, hp=35)
         self.m[33] = dict(world_x=1045, world_y=240, mode=2, vertical_offset=0)
 
+    def _counter(self, f, reaction=None):
+        return self.route.priority(f, self.s, self.c, self.m, reaction or {})
+
+    def _riders(self):
+        self.s.update(phase_byte=0, section_signal=0, prompt=None, pause_combat=False,
+                      sprites=[[0, 0, 48, 64, 1, 0, 0]], enemies=[], edge_attacks=[dict(slot=1)])
+        self.c[36].update(role=5, form=5, hp=25)
+        self.m[36].update(mode=2, vertical_offset=0)
+        self.one.update(sprite_index=0, character_id=5, gauge_full=3)
+        stack(self.one, lb.GOLD, 2)
+        self.c[28].update(role=54, form=54, hp=25)
+        self.m[28].update(world_x=590, world_y=180, mode=2, vertical_offset=0)
+
+    def test_right_edge_throw_requires_refugee_exit_and_confirmed_item(self):
+        self._riders()
+        self.assertIsNone(self._counter(0))
+        self.route.departed = 1
+        self.assertIsNone(self._counter(2, {1: LEFT | C}))
+        self.one["hud_item_id"] = live_items.WATER
+        self.assertIsNone(self._counter(3))
+        self.one["hud_item_id"] = lb.GOLD
+        self.m[28]["vertical_offset"] = -20
+        self.assertIsNone(self._counter(4))
+        self.m[28]["vertical_offset"] = 0
+        keys = [self._counter(f, {2: RIGHT | C})[1:] for f in range(5, 11)]
+        self.assertEqual([k[0] for k in keys], [RIGHT]*4 + [D, 0])
+        self.assertTrue(all(k[1] == RIGHT | C for k in keys))
+
+    def test_no_throw_after_target_changes_lanes(self):
+        self._riders()
+        self.route.departed = 1
+        for f in range(3, 7):
+            self.assertEqual(self._counter(f)[1], RIGHT)
+        self.m[28]["world_y"] += 40
+        self.assertIsNone(self._counter(7))
+
+    def test_approaching_group_needs_gauge_for_the_weapon_room(self):
+        self._riders()
+        self.route.departed = 1
+        self.c[28]["hp"] = 90
+        for i in (29, 30):
+            self.c[i] = self.c[28].copy()
+            self.m[i] = dict(self.m[28], world_x=735, mode=1)
+        self.one["gauge_full"] = 2
+        self.assertIsNone(self._counter(2))
+        self.one["gauge_full"] = 3
+        self.assertEqual([self._counter(f)[1] for f in range(3, 12)],
+                         [RIGHT]*4 + [LEFT]*4 + [RIGHT | B])
+        self.assertIsNone(self._counter(21))
+
     def test_single_scholar_exits_left_even_with_an_outside_rider(self):
         self.survivor()
         self.assertIsNone(self.route.entry)

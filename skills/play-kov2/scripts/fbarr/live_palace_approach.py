@@ -1,14 +1,20 @@
 """Use blood Zhao Yun's reserve to protect the two lanes before the palace."""
 if __package__:
+    from .item_terrain import RIPPLES
     from .live_huarong import _Seal
     from .live_moves import motion_key
     from .live_throw import bag, positioned
-    from .pgm import A, LEFT, RIGHT, UP
+    from .pgm import A, D, LEFT, RIGHT, UP
+    from .kov2_state import item_ready
+    from .reactions import face_left
 else:
+    from item_terrain import RIPPLES
     from live_huarong import _Seal
     from live_moves import motion_key
     from live_throw import bag, positioned
-    from pgm import A, LEFT, RIGHT, UP
+    from pgm import A, D, LEFT, RIGHT, UP
+    from kov2_state import item_ready
+    from reactions import face_left
 
 
 class PalaceApproach:
@@ -22,6 +28,22 @@ class PalaceApproach:
         """Shield the wounded swordsman while his partner recovers a charge."""
         p, q = s["players"][1], s["players"][2]
         a, b = m[36], m[37]
+        smoke = getattr(self, "smoke", None)
+        if smoke is not None and 0 < f-smoke[0] < 9 and last == f-1:
+            stock = bag(p)
+            used = stock is not None and stock.get("0x022C", 0) == smoke[1]-1
+            return (0, RIGHT), "烟雾弹已扣件，继续穿过合围" if used else "孔明松手，血赵云沿原路前进"
+        if (smoke is None and s.get("section_signal") == 3 and a["mode"] == b["mode"] == 2
+                and 156 <= b["world_x"] - a["world_x"] <= 252 and 6 <= b["world_y"] - a["world_y"] <= 42
+                and s.get("sprites") and not any(row[-1] in RIPPLES for row in s["sprites"] if len(row) == 7)
+                and face_left(s, p) is False and item_ready(s, 1, "0x022C")):
+            incoming = any(c.get(i, {}).get("role") == 59 and c[i].get("hp") and positioned(m.get(i, {}))
+                           and m[i]["mode"] == 1 and -50 <= m[i]["vertical_offset"] <= -16
+                           and 104 <= m[i]["world_x"] - b["world_x"] <= 146
+                           and abs(m[i]["world_y"] - b["world_y"]) <= 12 for i in range(28, 36))
+            if incoming:
+                self.smoke = f, p["hud_item_count"]
+                return (D, RIGHT), "前排跃向血赵云，孔明提前投烟雾弹拦截"
         if c[36]["hp"] > 12 and (self.troops is None or self.troops.done):
             return
         x, xx = a["world_x"], b["world_x"]

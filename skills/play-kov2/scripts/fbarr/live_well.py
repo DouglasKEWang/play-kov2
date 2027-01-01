@@ -721,9 +721,11 @@ class Well:
                     k1 = DOWN if age < 4 else DOWN | LEFT if age < 8 else LEFT | A if age < 12 else 0
                 elif age < 55:
                     k1 = reaction.get(1, 0)
+                # A second arrow can stun the rescuer until both guards
+                # arrive. Cover the child even with half a bar remaining.
                 elif (first.get("lives_with_current") == 1
                       and (s["players"].get(2) or {}).get("lives_with_current") == 1
-                      and 0 < (combat.get(36, {}).get("hp") or 0) <= 36
+                      and 0 < (combat.get(36, {}).get("hp") or 0) <= 60
                       and self._shield_child(one, combat, motion, urgent)):
                     return "普通孔明出招后在阿斗身边格挡，等血赵云先下井", LEFT | C, k2
                 else:

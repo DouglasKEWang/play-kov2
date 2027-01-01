@@ -428,7 +428,15 @@ class Powder:
                 previous is None or self.boss_x >= previous):
             return quiet
         seen = {d["point"] for d in s["fire_sites"] if d["position_valid"]}
-        if (not quiet[3 - owner] and seen == set(FIRE_POINTS.values()) and f - self.closing >= 12
+        # A rider already approaching the cross no longer needs the lure.
+        # Waiting for the partner's exact X can expose the thrower to his leap.
+        partner = motion[35 + 3-owner]
+        returning = (self.watch_lower and point == "lower" and owner == 2
+                     and previous is not None and 180 < self.boss_x < previous
+                     and self.boss_x <= 304 and partner.get("mode") == 2
+                     and partner.get("vertical_offset") == 0
+                     and abs(partner["world_y"] - lure_y) <= 12)
+        if ((not quiet[3 - owner] or returning) and seen == set(FIRE_POINTS.values()) and f - self.closing >= 12
                 and motion[35 + owner]["mode"] == body["mode"] == 2
                 and not motion[35 + owner].get("vertical_offset") and not body.get("vertical_offset")
                 and 12 <= body["world_x"] <= (340 if self.approach else 344)
@@ -454,7 +462,7 @@ class Powder:
         if not sites or f - self.closing < 12:
             return {}
         # Leave one site unlit even when both players could throw at once.
-        pending = {name for name, t in self.thrown.items() if f - t < 80}
+        pending = {name for name, t in self.thrown.items() if 0 <= f - t < 80} - self.lit
         output = {}
         total = sum(quantity(p, FIRE) for p in s["players"].values())
         weapon_pair = (s["players"].get(1, {}).get("character_id") == 6 and
@@ -476,7 +484,17 @@ class Powder:
                 left = True
             if tx > 332:
                 left = False
-            aim, radius = p, 33
+            aim, radius, reach = p, 33, 115
+            actor = (combat or {}).get(35 + i, {})
+            if (p.get("character_id") == actor.get("role") == actor.get("form") == 5
+                    and not p.get("form_hint") and motion):
+                # The leading edge of Kongming's throwing pose is not a foot.
+                # A throw from only 90px away can overshoot the marker.
+                hero = motion.get(35 + i, {})
+                cx = (s.get("camera") or {}).get("x")
+                if cx is not None and hero.get("world_x") is not None:
+                    aim = dict(p, center_x=hero["world_x"] - cx)
+                    radius, reach = 12, 130
             if weapon_pair and i == 1:
                 # Diaochan's sprite centre can cross the aim boundary just by
                 # turning. Align the feet and leave room for the turn itself.
@@ -486,12 +504,17 @@ class Powder:
                     aim = dict(p, center_x=foot - cam)
                     if face_left(s, p) != left:
                         radius = 20
-            k = go(aim, tx + (115 if left else -115), ty, radius, 9)
+            k = go(aim, tx + (reach if left else -reach), ty, radius, 9)
             if not k and face_left(s, p) != left:
                 k = LEFT if left else RIGHT
             if not k:
                 # One edge only. Check item_ready again on any subsequent try.
-                if len(self.lit | pending) >= 3:
+                if pending:
+                    # Inventory decreases before impact. Keep the next throw
+                    # in reserve until the previous flame is visible or missed.
+                    output[i] = 0
+                    sites.remove(target)
+                    self.note = "等待火药点亮"
                     continue
                 k = D
                 self.thrown[target["point"]] = f

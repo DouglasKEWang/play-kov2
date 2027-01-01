@@ -50,7 +50,83 @@ def staggered():
     return s, c, m
 
 
+class LongChargeTests(unittest.TestCase):
+    def test_meet_below_the_charge_when_spear_came_in_first(self):
+        s, c, m = staggered()
+        m[28].update(world_x=1488, world_y=210)
+        m[36].update(world_x=1004, world_y=186)
+        m[37].update(world_x=1240, world_y=198)
+        s["players"][1]["gauge_full"] = 4
+        s["players"][2]["gauge_full"] = 1
+        c[36]["hp"], c[37]["hp"] = 72, 77
+        v = SwordGate()
+        self.assertEqual(v.poll(12, s, c, m)[0], (RIGHT | DOWN, LEFT | DOWN))
+        self.assertTrue(v.wide)
+        m[36].update(world_x=1070, world_y=240)
+        m[37].update(world_x=1060, world_y=240)
+        m[28].update(world_x=1290)
+        self.assertEqual(v.poll(13, s, c, m)[0], (UP, 0))
+
+    def test_high_health_can_start_before_the_nameplate_with_both_reserves(self):
+        s, c, m = staggered()
+        v = SwordGate()
+        s.update(section_signal=0, boss=None)
+        m[28].update(world_x=1568, world_y=221)
+        m[36].update(world_x=1375, world_y=188)
+        m[37].update(world_x=1377, world_y=208)
+        c[36]["hp"], c[37]["hp"] = 45, 27
+        for p in s["players"].values():
+            p["lives_with_current"] = 2
+        self.assertEqual(v.poll(100, s, c, m)[0], (LEFT | DOWN, LEFT | DOWN))
+        self.assertTrue(v.deep_pull)
+        s["players"][2].update(inventory_slot_count=0, item_candidates=[])
+        self.assertIsNone(SwordGate().poll(100, s, c, m))
+
+    def test_rear_swordsman_shortens_the_wait_for_the_third_hold(self):
+        s, c, m = arrival()
+        v = SwordGate()
+        v.deep_pull = v.regroup = v.aligned = True
+        v.since, v.relay = 60, 2
+        c[28]["hp"] = 202
+        m[28].update(world_x=1274, world_y=186)
+        m[36].update(world_x=980, world_y=240)
+        m[37].update(world_x=1012, world_y=241)
+        c[30] = dict(role=53, hp=80)
+        m[30] = dict(world_x=941, world_y=247, mode=2, vertical_offset=0)
+        self.assertEqual(v._below_charge(101, s, c, m)[0], (0, LEFT))
+        self.assertIsNone(v.turn)
+        m[30]["mode"] = 3
+        self.assertEqual(v._below_charge(102, s, c, m)[0], (UP, 0))
+        self.assertEqual(v.turn, 102)
+
+
 class RoadVolleyTests(unittest.TestCase):
+    def test_rear_bolt_after_the_first_regroup_must_cross_the_spear(self):
+        s, c, m = self.road()
+        m[36].update(world_x=1251, world_y=177)
+        m[37].update(world_x=1251, world_y=203)
+        c[36]["hp"], c[37]["hp"] = 88, 77
+        for y, flip, aimed in ((156, 1, False), (119, 0, False), (156, 0, True)):
+            ctrl = SwordGate()
+            ctrl.regroup_at_gate = 10
+            s["sprites"].append((154, y, 64, 9, 8, flip, 0x77EE0C))
+            action = ctrl.poll(135, s, c, m)
+            if aimed:
+                self.assertEqual(action[0], (RIGHT, UP | RIGHT))
+                self.assertEqual(ctrl.rear_volley, 135)
+            else:
+                self.assertIsNone(ctrl.rear_volley)
+            s["sprites"].pop()
+
+    def test_leading_spear_changes_the_first_arrow_lane(self):
+        s, c, m = self.road()
+        m[36].update(world_x=913, world_y=181)
+        m[37].update(world_x=1015, world_y=207)
+        s.update(camera=dict(x=601, y=27))
+        self.assertEqual(SwordGate().poll(12, s, c, m)[0], (RIGHT | DOWN, RIGHT))
+        m[37]["world_x"] = 879
+        self.assertIsNone(SwordGate().poll(12, s, c, m))
+
     def road(self):
         s, c, m = game(chapter=5, phase=0)
         s.update(section_signal=0)

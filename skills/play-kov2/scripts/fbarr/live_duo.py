@@ -50,6 +50,7 @@ if __package__:
     from .live_wei_medicine import WeiMedicine
     from .live_bridge import Bridge, Stern
     from .live_bridge_follow import Follow
+    from .live_rebound import Rebound
     from .live_crossing_cover import CrossingCover
     from .live_deity import Summons
     from .live_tactics import Tactics, lone_spear
@@ -60,6 +61,7 @@ if __package__:
     from .live_yiling import Hammer
     from .live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
     from . import live_xinye_cover as cover
+    from .live_xinye_cover import opening as city_opening
     from .live_water import FirstBottle
     from .live_baihe_pincer import pincer
     from .live_baihe_shield import sustain
@@ -119,6 +121,7 @@ else:
     from live_wei_medicine import WeiMedicine
     from live_bridge import Bridge, Stern
     from live_bridge_follow import Follow
+    from live_rebound import Rebound
     from live_crossing_cover import CrossingCover
     from live_deity import Summons
     from live_tactics import Tactics, lone_spear
@@ -129,6 +132,7 @@ else:
     from live_yiling import Hammer
     from live_combo import Crowd, Relay, can_spend, motion_a, on_line, toward
     import live_xinye_cover as cover
+    from live_xinye_cover import opening as city_opening
     from live_water import FirstBottle
     from live_baihe_pincer import pincer
     from live_baihe_shield import sustain
@@ -237,7 +241,11 @@ class Controller(Armory):
     bottom_grace = 45
     boarding = None
 
-    def __init__(self, xinye="armory", *, side="wu", recruit_zhang_he=False, right_hold=False):
+    def __init__(self, xinye="armory", *, side="wu", recruit_zhang_he=False, right_hold=False,
+                 halberd=False):
+        if halberd and (recruit_zhang_he or side != "wu"):
+            raise ValueError("取真方天画戟仅限吴线，不能与单独招降张郃同时启用")
+        self.halberd = halberd
         if side not in ("wu", "wei"):
             raise ValueError("赤壁分路请选择 wu 或 wei")
         self.side = side
@@ -1140,11 +1148,22 @@ class Controller(Armory):
 
     def decide(self, f, s, combat, motion):
         self._swings = {}
+        if self.roster == ROSTER and self.side == "wu" and s.get("chapter") == 6:
+            if __package__:
+                from .live_endgame import chapter_combat
+            else:
+                from live_endgame import chapter_combat
+            combat = chapter_combat(f, s, combat, motion, self)
         self.enemy_hp = {n-27: {"hp": actor["hp"], "role": actor["role"],
                                 "visible": any(e.get("slot") == n-27 for e in s.get("enemies", ()))}
                          for n, actor in combat.items() if 28 <= n <= 35 and actor.get("hp") and "role" in actor}
         self.relay.note = None
         keys = self._controls(f, s, combat, motion)
+        gate = getattr(self, "gate_loot", None)
+        if gate and self.roster == ROSTER and self.side == "wu" and s.get("chapter") == 5:
+            cover = gate.cover(f, s, combat, motion, keys)
+            if cover is not None:
+                keys, self.label = cover
         ride = getattr(self, "mountain_ride", None)
         if ride and ride.confirmed and s.get("chapter") == 6 and s.get("phase_byte") == 0:
             order = ride.follow(f, s, combat, motion, keys)
@@ -1178,6 +1197,27 @@ class Controller(Armory):
             order = self.landing_water.poll(f, s, combat, motion, keys, busy=busy)
             if order is not None:
                 self.label, keys = order
+        if self.roster == ROSTER and self.side == "wu" and s.get("chapter") == 6:
+            if not hasattr(self, "endgame"):
+                if __package__:
+                    from .live_endgame import Endgame
+                else:
+                    from live_endgame import Endgame
+                self.endgame = Endgame()
+            order = self.endgame.poll(f, s, combat, motion, keys, self)
+            if order is not None:
+                self.label, keys = order
+        if (self.roster == ROSTER and self.side == "wu"
+                and s.get("chapter") in (5, 6) and s.get("phase_byte") == 2):
+            if not hasattr(self, "cure"):
+                if __package__:
+                    from .live_duo_cure import Cure
+                else:
+                    from live_duo_cure import Cure
+                self.cure = Cure()
+            order = self.cure.poll(f, s, combat, motion, keys, self)
+            if order is not None:
+                keys, self.label = order
         if self._swings:
             self.guard.close.sent_attacks(f, self._swings, keys)
         return keys
@@ -1201,7 +1241,23 @@ class Controller(Armory):
         if self.roster == ROSTER:
             occupied = bool(self.tactics.items.active or self.tactics.items.pending or self.tactics.moves
                             or self.special.active or self.summon_follow)
+            if getattr(self, "halberd", False) and s.get("chapter") == 3 and s.get("phase_byte") == 1:
+                if not hasattr(self, "zhang_halberd"):
+                    if __package__:
+                        from .live_zhang_halberd import Rematch
+                    else:
+                        from live_zhang_halberd import Rematch
+                    self.zhang_halberd = Rematch()
+                move = self.zhang_halberd.poll(f, s, combat, motion, busy=occupied)
+                if move is not None:
+                    return self._cooperate(f, combat, *move)
             if self.tactics.last_spear:
+                if (s.get("chapter"), s.get("phase_byte")) == (3, 1):
+                    if not hasattr(self, "second_float"):
+                        self.second_float = Rebound()
+                    follow = self.second_float.poll(f, s, combat, motion, relay=self.relay)
+                    if follow is not None:
+                        return self._cooperate(f, combat, *follow)
                 if not hasattr(self, "bridge_follow"):
                     self.bridge_follow = Follow()
                 follow = self.bridge_follow.poll(f, s, combat, motion, self.relay, busy=occupied)
@@ -1209,6 +1265,16 @@ class Controller(Armory):
                     self.bridge.observe(f, s, combat, recruit=False,
                                         rematch=self.special.first_round_over, low_pair=self.special.low_pair)
                     return self._cooperate(f, combat, *follow)
+            if self.side == "wu" and s.get("chapter_signal") == 7 and s.get("phase_byte") == 0:
+                if not hasattr(self, "gate_loot"):
+                    if __package__:
+                        from .live_gate_loot import GateLoot
+                    else:
+                        from live_gate_loot import GateLoot
+                    self.gate_loot = GateLoot()
+                move = self.gate_loot.poll(f, s, combat, motion, busy=bool(occupied or self.relay.stage))
+                if move is not None:
+                    return self._cooperate(f, combat, *move)
             collection = self.supplies.poll(f, s, combat, motion, busy=bool(occupied or self.relay.stage))
             if collection is not None:
                 return self._cooperate(f, combat, *collection)
@@ -1683,6 +1749,8 @@ class Controller(Armory):
                 keys, self.label = move
                 self.plans.pop(2, None)
                 self.chains.cancel(2, self.label)
+        if s.get("chapter") == 2 and s.get("phase_byte") in (0, 2, 5, 6):
+            keys = city_opening(self, f, s, combat, motion, keys)
         self.tactics.finish(f, keys)
         self.chains.finish(keys)
         self.special.finish(keys)

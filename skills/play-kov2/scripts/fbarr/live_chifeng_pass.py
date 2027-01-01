@@ -246,7 +246,83 @@ class SwordGate:
 class SpearGate(SwordGate):
     """The emperor's armour is on the wounded spear. Recover before the swords land."""
 
-    breach = None
+    breach = leap = crossfire = hook = fires = volley_pair = None
+
+    def _wounded(self, f, s, c, m, foes):
+        """No herb. Sidestep the rear leap, then intercept the five spear tips."""
+        a, b = m[36], m[37]
+        p, q = s["players"][1], s["players"][2]
+        if (s.get("section_signal") != 0 or s.get("pause_combat")
+                or any(x.get("open_panel") for x in (p, q))
+                or any(c[k].get("form") != c[k].get("role") or not positioned(m.get(k, {})) for k in foes)):
+            return
+        if self.fires is not None and self.volley_pair is None and len(foes) == 6:
+            if (c[foes[0]]["role"] == 47 and all(c[k]["role"] == 48 for k in foes[1:])
+                    and all(m[k]["mode"] == 1 and 0 < m[k]["world_x"]-b["world_x"] < 260 for k in foes)
+                    and p.get("gauge_full") == q.get("gauge_full") == 1
+                    and all(t["mode"] == 2 and not t["vertical_offset"] for t in (a, b))
+                    and abs(a["world_x"]-b["world_x"]) < 40):
+                self.volley_pair = f
+        if self.volley_pair is not None and 0 <= f-self.volley_pair < 9:
+            age = f-self.volley_pair
+            return "队长和五名枪兵同时进场，落雷配长枪阵", (
+                motion_key("46B", RIGHT, age) or 0, motion_key("82B", RIGHT, age) or 0)
+        if self.hook is not None and len(foes) == 2 and all(
+                c[k]["role"] == 50 and m[k]["mode"] == 0 for k in foes):
+            if (self.fires is None and all(t["mode"] == 2 and not t["vertical_offset"] for t in (a, b))
+                    and 52 <= b["world_x"]-a["world_x"] <= 108 and 14 <= b["world_y"]-a["world_y"] <= 40
+                    and 195 <= b["world_y"] <= 223
+                    and 205 <= min(m[k]["world_x"] for k in foes)-b["world_x"] <= 320):
+                self.fires = f
+            if self.fires is not None and 0 <= f-self.fires < 35:
+                return "两名伏兵还未起身，孔明向上抢位，赵云让开地火", (RIGHT | UP, UP)
+        if self.hook is None and len(foes) == 3:
+            # One spear is coming from behind. Launch the two ahead while
+            # Kongming is still behind Zhao Yun and can move off their line.
+            if (all(c[k]["role"] == 53 and m[k]["mode"] == 1 for k in foes)
+                    and p.get("gauge_full") == 0 and (q.get("gauge_full") or 0) >= 2
+                    and all(t["mode"] == 2 and not t["vertical_offset"] for t in (a, b))
+                    and 95 <= b["world_x"]-a["world_x"] <= 165 and abs(b["world_y"]-a["world_y"]) <= 20
+                    and sum(120 <= m[k]["world_x"]-b["world_x"] <= 175
+                            and abs(m[k]["world_y"]-b["world_y"]) <= 36 for k in foes) == 2):
+                self.hook = f
+        if self.hook is not None and 0 <= f-self.hook < 10 and foes and all(c[k]["role"] == 53 for k in foes):
+            return "两名枪兵堵住上栅，普通孔明走上路，血赵云先出子龙朱雀", (
+                RIGHT | UP, motion_key("28B", RIGHT, f-self.hook) or 0)
+        if self.leap is not None:
+            start, slot = self.leap
+            if (0 <= f-start < 35 and foes == [slot] and c[slot]["role"] == 50
+                    and all(t["mode"] == 2 and not t["vertical_offset"] for t in (a, b))):
+                return "山寨后兵起跳，两席向上让开落点", (UP, UP)
+        if self.crossfire is not None:
+            start, slots = self.crossfire
+            age = f - start
+            if (0 <= age < 8 and tuple(foes) == slots and c[slots[0]]["role"] == 47
+                    and all(c[k]["role"] == 48 for k in slots[1:])
+                    and all(t["mode"] in (2, 3, 6) for t in (a, b))):
+                return "五枪齐进，普通孔明上移让位，血赵云用长枪阵", (
+                    UP, motion_key("82B", RIGHT, age) or 0)
+            return
+        if (c[37]["hp"] > 16 or not (bag(q) or {}).get("0x025C")
+                or any(t["mode"] != 2 or t["vertical_offset"] for t in (a, b))):
+            return
+        if len(foes) == 1 and self.leap is None:
+            slot = foes[0]
+            rear = m[slot]
+            if (c[slot]["role"] == 50 and rear["mode"] == 3 and not rear["vertical_offset"]
+                    and all(225 <= t["world_x"] - rear["world_x"] <= 330
+                            and abs(t["world_y"]-rear["world_y"]) <= 32 and t["world_y"] >= 198
+                            for t in (a, b))):
+                self.leap = f, slot
+                return "山寨后兵起跳，两席向上让开落点", (UP, UP)
+        if (len(foes) == 6 and c[foes[0]]["role"] == 47
+                and (q.get("gauge_full") or 0) >= 2 and 80 <= b["world_x"]-a["world_x"] <= 210
+                and 0 <= b["world_y"]-a["world_y"] <= 40 and m[foes[0]]["mode"] == 1
+                and all(c[k]["role"] == 48 and m[k]["mode"] == 1
+                        and 75 <= m[k]["world_x"] - b["world_x"] <= 235
+                        and abs(m[k]["world_y"]-b["world_y"]) <= 45 for k in foes[1:])):
+            self.crossfire = f, tuple(foes)
+            return "五枪齐进，普通孔明上移让位，血赵云用长枪阵", (UP, UP)
 
     def __init__(self):
         super().__init__()
@@ -263,7 +339,9 @@ class SpearGate(SwordGate):
         foes = [k for k in range(28, 36) if c.get(k, {}).get("hp") and c[k].get("role") != 56]
         if self.remedy is None:
             stock = bag(q) or {}
-            if ((s.get("camera") or {}).get("x") != 0 or c[37]["hp"] > 30 or not stock.get(_HEAL)
+            if not stock.get(_HEAL):
+                return self._wounded(f, s, c, m, foes)
+            if ((s.get("camera") or {}).get("x") != 0 or c[37]["hp"] > 30
                     or not p.get("panel_closed") or not q.get("panel_closed") or s.get("pause_combat")
                     or b["mode"] != 2 or b["vertical_offset"] or not 170 <= b["world_x"] <= 250
                     or sorted(c[k].get("role", 0) for k in foes) != [58, 58, 60]

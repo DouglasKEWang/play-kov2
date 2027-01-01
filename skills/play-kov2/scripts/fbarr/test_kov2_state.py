@@ -499,6 +499,30 @@ class Snapshot(unittest.TestCase):
             self.word(0xF5D2, cy & 65535)
             self.assertFalse(read_ram(self.data)["players"][1]["position_valid"])
 
+    def test_baihe_negative_pan_checks_visible_feet_at_any_seat(self):
+        for seat in (1, 2, 3, 4):
+            with self.subTest(seat=seat):
+                self.setUp()
+                self.word(0x13AD0, 0x0202)
+                self.word(0xF5CC, 995)
+                self.word(0xF5D2, 65534)
+                self.player(seat)
+                self.assertTrue(read_ram(self.data)["pause_combat"])
+                other = 1 + seat % 4
+                base = 0x13DD4 + 0x406*(other-1)
+                self.draw(0x1574E + 100*(other-1), 234, 117, 64, 69, other-1, 0x128478, 183)
+                self.data[base:base+3] = bytes((2, 0, 5))
+                for cy in (-2, -1, 0):
+                    self.word(0xF5D2, cy & 65535)
+                    s = read_ram(self.data)
+                    self.assertEqual(s["camera"], {"x": 995, "y": cy})
+                    self.assertEqual(s["players"][other]["lane_y"], 183 - cy)
+                for cx, cy, room in ((65534, -2, 0x0202), (995, -3, 0x0202), (995, -2, 0x0502)):
+                    self.word(0x13AD0, room)
+                    self.word(0xF5CC, cx)
+                    self.word(0xF5D2, cy & 65535)
+                    self.assertFalse(read_ram(self.data)["players"][other]["position_valid"])
+
     def test_camera_pan_below_the_playfield_releases_attack_aim(self):
         self.draw(0x1574E, 303, 150, 112, 85, 0, 0x08F6D3, 240)
         self.data[0x13DD4:0x13DD7] = bytes([2, 0, 11])

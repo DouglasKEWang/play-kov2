@@ -4,20 +4,22 @@ if __package__:
     from .live_throw import bag, positioned, standing
     from .live_items import item_ready
     from .live_moves import motion_key
-    from .reactions import gate_bolts
+    from .reactions import face_left, gate_bolts
+    from .solo_nanjun import walk
     from .pgm import A, C, D, DOWN, LEFT, RIGHT, UP
 else:
     from live_huarong import _Seal
     from live_throw import bag, positioned, standing
     from live_items import item_ready
     from live_moves import motion_key
-    from reactions import gate_bolts
+    from reactions import face_left, gate_bolts
+    from solo_nanjun import walk
     from pgm import A, C, D, DOWN, LEFT, RIGHT, UP
 
 
 def _match(s, combat, motion):
     if ((s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte")) != (5, 7, 0)
-            or s.get("section_signal") not in (1, 2)):
+            or s.get("section_signal") not in (0, 1, 2)):
         return False
     if (s.get("second_boss") or s.get("exit_hint")
             or any(combat.get(j, {}).get("hp") for j in (38, 39))):
@@ -95,6 +97,8 @@ class SwordGate:
     high = upper_entry = False
     approach_at = None
     short_pull = False
+    deep_pull = aligned = wide = False
+    crossing = surge = front_volley = regroup_at_gate = None
 
     def __init__(self):
         self.open = self.turn = self.lift = self.tap = self.bird = self.cross = self.retreat = None
@@ -114,7 +118,18 @@ class SwordGate:
                 or s.get("second_boss") or s.get("exit_hint")):
             return
         team = s.get("players") or {}
-        if set(team) != {1, 2} or team[2].get("lives_with_current") != 1:
+        if set(team) != {1, 2}:
+            return
+        if (not any(c.get(j, {}).get("hp") for j in (38, 39)) and all(
+                team[i].get("character_id") == hero and team[i].get("weapon_id_hint") == weapon
+                and not team[i].get("form_hint") and team[i].get("panel_closed")
+                and c.get(i+35, {}).get("hp") and c[i+35].get("role") == c[i+35].get("form") == role
+                and positioned(m.get(i+35, {}))
+                for i, hero, role, weapon in ((1, 5, 5, "0x0262"), (2, 11, 13, "0x0243")))):
+            move = self._approach(f, s, c, m)
+            if move is not None:
+                return move
+        if team[2].get("lives_with_current") != 1:
             return
         # Zhou Tai can walk in before his portrait. A launch from the right
         # wall sends him beyond the spear's reach. Make space while he walks.
@@ -161,25 +176,116 @@ class SwordGate:
             return
         return (RIGHT | UP, RIGHT | (DOWN if m[37]["world_y"] < 242 else 0)), "身后飞箭，剑枪分上下两侧避开连射"
 
+    rear_volley = None
+
+    def _approach(self, f, s, c, m):
+        a, b = m[36], m[37]
+        ax, ay, bx, by = a["world_x"], a["world_y"], b["world_x"], b["world_y"]
+        if c.get(28, {}).get("role") == 36:
+            return
+        if (self.rear_volley is None and self.regroup_at_gate is not None
+                and 1100 <= ax <= 1340 and 0 <= bx-ax <= 16 and by-ay >= 18
+                and a["mode"] == b["mode"] == 2 and not (a["vertical_offset"] or b["vertical_offset"])):
+            q = s["players"][2]
+            sx, sy = q.get("center_x"), q.get("lane_y")
+            if (type(sx) is int and type(sy) is int
+                    and any(not t.leftward and 0 < sx-t.front <= 200 and abs(t.lane-sy) <= t.width+3
+                            for t in gate_bolts(s))):
+                self.rear_volley = f
+        if self.rear_volley is not None and 0 <= f-self.rear_volley < 32:
+            return (RIGHT, RIGHT | (UP if by > 178 else DOWN if by < 174 else 0)), "背后飞箭追上枪位，血赵云上移避箭"
+        if (self.regroup_at_gate is None and self.crossing is None and not s.get("enemies")
+                and 905 <= ax <= 1000 and 1000 <= bx <= 1020 and ay <= 187 and 196 <= by <= 216
+                and 570 <= ((s.get("camera") or {}).get("x") or 0) <= 630
+                and a["mode"] == b["mode"] == 2 and not (a["vertical_offset"] or b["vertical_offset"])):
+            self.regroup_at_gate = f
+        if self.regroup_at_gate is not None and 0 <= f-self.regroup_at_gate < 94:
+            # When the spear reaches the camera stop first, the next volley
+            # crosses the sword's upper lane before its first arrow is visible.
+            return tuple(RIGHT | (UP if v > y+2 else DOWN if v < y-2 else 0)
+                         for v, y in ((ay, 210), (by, 206))), "血赵云先抵门前，剑枪沿中路避开上方连箭"
+        if (self.front_volley is None and 510 <= ax <= 710 and bx-ax >= 125 and b["mode"] == 2
+                and not b["vertical_offset"] and 178 <= by <= 202 and abs(ay-by) <= 16):
+            q = s["players"][2]
+            if any(t.leftward and t.lane < 166 and type(q.get("center_x")) is int
+                   and type(q.get("lane_y")) is int and abs(q["lane_y"]-t.lane) <= t.width+2
+                   and 0 < t.front-q["center_x"] <= 150 for t in gate_bolts(s)):
+                self.front_volley = f
+        if self.front_volley is not None and 0 <= f-self.front_volley < 40:
+            # Let the sword finish its swing and go below both arrow lanes.
+            return (A | RIGHT if f-self.front_volley < 6 else DOWN,
+                    DOWN if by < 238 else 0), "门前右侧连箭，剑枪退往下沿"
+        squad = [j for j in range(28, 36) if c.get(j, {}).get("hp")
+                 and c[j].get("role") in (53, 58) and positioned(m.get(j, {}))
+                 and abs(m[j]["world_x"] - ax) <= 450]
+        # The second group enters at the tail of the first. Keep two bars
+        # for Zhou Tai and let the front and rear guards overlap first.
+        if (self.surge is None and len(squad) >= 3 and {c[j]["role"] for j in squad} == {53, 58}
+                and 866 <= ax <= 990 and ay >= 210 and 0 < ax-bx < 160
+                and (s["players"][1].get("gauge_full") or 0) >= 3
+                and a["mode"] == 2 and not a["vertical_offset"] and b["mode"] == 2):
+            self.surge = f
+        if self.surge is not None and 0 <= f-self.surge < 12 and a["mode"] in (2, 6):
+            return (motion_key("46B", RIGHT, f-self.surge) or 0,
+                    RIGHT | (UP if by > ay+8 else 0)), "门前刀盾兵夹击，孔明留两格气再放落雷术"
+        if (squad or a["mode"] != 2 or b["mode"] != 2 or a["vertical_offset"] or b["vertical_offset"]
+                or not 970 <= ax <= 1320 or not 760 <= bx <= 1320):
+            return
+        if self.crossing is None:
+            # At the first camera stop the upper lane is clear. The spear
+            # can be caught by a second arrow behind the visible leading one.
+            delayed = (ax-bx >= 145 and 170 <= ay <= 188 and 195 <= by <= 220
+                       and 570 <= ((s.get("camera") or {}).get("x") or 0) <= 630)
+            runner = s["players"][2]
+            threatened = any(t.leftward and type(runner.get("center_x")) is int
+                             and type(runner.get("lane_y")) is int and 12 <= t.front-runner["center_x"] <= 250
+                             and abs(runner["lane_y"]-t.lane) <= t.width+9 for t in gate_bolts(s))
+            if not delayed and not (threatened and ay <= 188 and by > ay+10):
+                return
+            self.crossing = f
+        if 0 <= f-self.crossing < 160:
+            return (RIGHT, RIGHT | (UP if by > 183 else DOWN if by < 179 else 0)), "门前飞箭横穿下路，血赵云向上靠近孔明"
+
     def _can_regroup(self, s, c, m):
-        if (s.get("section_signal") != 1 or not s.get("timer_hint")
-                or s.get("pause_combat") or (s.get("boss") or {}).get("name") != "周泰"
+        if (s.get("section_signal") not in (0, 1) or not s.get("timer_hint")
+                or s.get("pause_combat") or (s.get("boss") or {}).get("name") not in (None, "周泰")
                 or c[28]["hp"] != 1056 or m[28]["mode"] != 2 or m[28]["vertical_offset"]):
             return False
         team = s.get("players") or {}
-        if set(team) != {1, 2} or team[2].get("lives_with_current") != 1:
+        if set(team) != {1, 2} or not all(team[i].get("lives_with_current") for i in (1, 2)):
             return False
         for i, hero, weapon in ((1, 5, "0x0262"), (2, 11, "0x0243")):
             p, feet = team[i], m[35+i]
             if (p.get("character_id") != hero or p.get("weapon_id_hint") != weapon
                     or p.get("form_hint") or not p.get("panel_closed") or p.get("open_panel")
-                    or not standing(p, feet) or not 1200 <= feet["world_x"] <= 1390):
+                    or not standing(p, feet) or not (960 if i == 1 else 1200) <= feet["world_x"] <= 1390):
                 return False
         a, b = team[1], team[2]
         water = (bag(b) or {}).get("0x021B") == 1
         # When both arrive at the right edge together, a lower charge
         # leaves time for another hold. Both heroes need their own bars.
         z, one, two = m[28], m[36], m[37]
+        if one["world_x"] < 1200:
+            if (a.get("gauge_full") in (3, 4, 5)
+                    and (b.get("gauge_full") in (3, 4, 5) or water and b.get("gauge_full") in (1, 2))
+                    and 175 <= two["world_x"]-one["world_x"] <= 285
+                    and 175 <= z["world_x"]-two["world_x"] <= 310
+                    and 180 <= z["world_y"] <= 225 and abs(one["world_y"]-two["world_y"]) <= 48):
+                self.wide = self.deep_pull = True
+                return True
+            return False
+        # A fresh charge from the right can precede the nameplate. Aim to
+        # launch from the lower lane with room for two more sword bounces.
+        # Both healthy and wounded teams need the same spacing and reserves.
+        if (a.get("gauge_full") in (3, 4, 5)
+                and (b.get("gauge_full") in (3, 4, 5) or water and b.get("gauge_full") in (1, 2))
+                and 1400 <= z["world_x"] <= 1570 and 180 <= z["world_x"]-one["world_x"] <= 260
+                and 160 <= z["world_y"] <= 242 and abs(one["world_x"]-two["world_x"]) <= 70
+                and abs(one["world_y"]-two["world_y"]) <= 60 and self.approach_at is None):
+            self.deep_pull = True
+            return True
+        if (s.get("boss") or {}).get("name") != "周泰" or b.get("lives_with_current") != 1:
+            return False
         if (self.approach_at is not None and a.get("gauge_full") in (3, 4, 5)
                 and b.get("gauge_full") == 1 and water and 195 <= z["world_y"] <= 220
                 and 90 <= z["world_x"]-one["world_x"] <= 140 and one["world_y"] <= 185
@@ -214,7 +320,39 @@ class SwordGate:
         if (f-self.since > 285 or not p.get("gauge_full") or p.get("open_panel")
                 or q.get("open_panel") and self.water is None or x <= ax):
             return self._stop()
+        if self.wide and not self.relay:
+            # The spear can finish the archers far ahead of the sword.
+            # Meet below the charge, leaving room for both halves of 28B.
+            if (x-ax <= 220 and a["mode"] == b["mode"] == 2 and z["mode"] in (2, 3)
+                    and not z["vertical_offset"] and q.get("gauge_full")):
+                self.turn = f
+                return self._low_return(f, s, c, m)
+            return (walk(ax, a["world_y"], 1070, 240, 6, 3),
+                    walk(bx, b["world_y"], 1060, 240, 6, 3)), "剑枪分开进场，退到下沿会合再截周泰"
+        if self.deep_pull and self.relay and q.get("gauge_full") and not q.get("open_panel"):
+            # Stay out of the charge while drinking. Move further back only
+            # once the spear is free and close enough to follow the sword.
+            if self.relay == 2 or b["mode"] == 2 and bx-ax <= 112:
+                self.aligned = True
+            if self.aligned:
+                # Waiting for the closest cast can leave both backs open to
+                # the second pair of swordsmen. Launch before their slash.
+                rear = any(c.get(j, {}).get("role") == 53 and c[j].get("hp")
+                           and positioned(m.get(j, {})) and m[j]["mode"] == 3
+                           and 0 <= ax-m[j]["world_x"] <= 80
+                           and abs(m[j]["world_y"]-a["world_y"]) <= 16 for j in range(29, 36))
+                if (10 <= x-ax <= (294 if rear else 222) and x < 1285 and z["mode"] in (2, 3) and not z["vertical_offset"]
+                        and a["mode"] == b["mode"] == 2 and not a["vertical_offset"]
+                        and not b["vertical_offset"] and abs(bx-ax) < 82):
+                    self.turn = f
+                    return self._low_return(f, s, c, m)
+                return tuple((LEFT if u["world_x"] > 990 else 0)
+                             | (UP if u["world_y"] > 243 else DOWN if u["world_y"] < 235 else 0)
+                             for u in (a, b)), "剑枪退到下沿，给周泰回冲和向右弹飞留出距离"
         reach = 125 if self.relay else 212 if self.dry_start else 120
+        if self.deep_pull and not self.relay and abs(y-a["world_y"]) < 23:
+            # A bottom-lane charge reaches the sword before a walking boss.
+            reach = 232
         if self.short_pull:
             # Let him close on foot, then catch the longer, faster last charge
             # before he leaves the ground and crosses behind the swordsman.
@@ -237,7 +375,8 @@ class SwordGate:
         first = (LEFT if ax > 1140 else 0) | sidestep(a)
         second = (LEFT if bx > 1128 else RIGHT if bx < 1108 else 0) | sidestep(b)
         gap = y - b["world_y"] if upper else b["world_y"] - y
-        if (self.relay and gap >= 35 and x-bx > 180
+        sheltered = self.wide and self.relay == 1 and z["mode"] == 8 and gap >= 20
+        if (self.relay and (gap >= 35 or sheltered) and x-bx > 180
                 and not self.water and q.get("gauge_full") == 0 and (bag(q) or {}).get("0x021B") == 1):
             self.water = _Seal(f, "0x021B", 1, once=True)
         if self.water and not self.water.done:
@@ -380,7 +519,11 @@ class SwordGate:
         return (UP, 0), "周泰回冲落地，两席对线后再开八阵图"
 
     def poll(self, f, s, c, m):
-        if s.get("section_signal") == 0:
+        if s.get("section_signal") == 0 and not self.deep_pull:
+            if _match(s, c, m) and self.open is None and self._can_regroup(s, c, m) and self.deep_pull:
+                self.open = self.since = f
+                self.regroup = self.renewed = True
+        if s.get("section_signal") == 0 and not self.deep_pull:
             return self._pass_volley(f, s, c, m)
         if self.approach_at is not None and not 0 <= f-self.approach_at <= 45:
             self.approach_at = None
@@ -683,7 +826,17 @@ class SwordGate:
                     keys[1] = RIGHT
                 if self.relay and age >= turn_end and (5 if self.high else 10) < x-bx < 45:
                     keys[1] &= ~(LEFT | RIGHT)
+                if self.deep_pull and self.relay and age >= 85 and 10 <= x-ax <= 38:
+                    # The charge may have crossed behind the sword. Finish
+                    # the turn while Zhou Tai is still high, before tapping A.
+                    keys[0] &= ~(LEFT | RIGHT)
+                    if face_left(s, p) is True:
+                        keys[0] |= RIGHT
             if any(keys) or age < 70 or not -60 <= h < 0 or a["mode"] != 2 or b["mode"] != 2:
+                if self.deep_pull and self.relay and age > 60 and b["mode"] == 2:
+                    # Match the actual landing lane before committing A.
+                    dx, dy = x-bx-32, y-b["world_y"]
+                    keys[1] = (LEFT if dx < -4 else RIGHT if dx > 4 else 0) | (UP if dy < -1 else DOWN if dy > 1 else 0)
                 return tuple(keys), "周泰浮起后，剑枪一起对准下沿的落点"
             self.tap, self.hp, self.where = f, c[28]["hp"], x
         if self.bird is None:
@@ -698,7 +851,8 @@ class SwordGate:
                     and q.get("gauge_full")):
                 self.bird = f
             else:
-                turn = RIGHT if self.upper_entry and 6 <= wait < 11 and x > bx else 0
+                turn = RIGHT if 6 <= wait < 11 and x > bx and (
+                    self.upper_entry or self.deep_pull and face_left(s, q) is True) else 0
                 return (RIGHT | A if wait < 4 else 0, turn), "赤峰剑点一下，核对周泰扣血并向右弹飞"
         t = f-self.bird
         if self.regroup:

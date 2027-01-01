@@ -6,13 +6,13 @@ if __package__:
     from .live_casts import attempts
     from .live_chifeng_pass import SpearGate, SwordGate, spear_armour, sword_armour, SMOKE, CAO_REN_SEAL, _MILITIA
     from .live_mountain_gate import MountainGate
-    from .pgm import C, D, DOWN, LEFT, RIGHT, UP
+    from .pgm import B, C, D, DOWN, LEFT, RIGHT, UP
     from .test_live_tactics import body, pack
 else:
     from live_casts import attempts
     from live_chifeng_pass import SpearGate, SwordGate, spear_armour, sword_armour, SMOKE, CAO_REN_SEAL, _MILITIA
     from live_mountain_gate import MountainGate
-    from pgm import C, D, DOWN, LEFT, RIGHT, UP
+    from pgm import B, C, D, DOWN, LEFT, RIGHT, UP
     from test_live_tactics import body, pack
 
 
@@ -132,6 +132,68 @@ class SpearGateTests(unittest.TestCase):
     def poll(self, f, **kw):
         step = self.gate.poll(f, self.s, self.c, self.m, (RIGHT, RIGHT), **kw)
         return step[1] if step else None
+
+    def test_upper_gate_launch_needs_two_spears_ahead_and_a_full_bar(self):
+        self.s.update(section_signal=0)
+        self.m.update({36: body(289, 176), 37: body(422, 185)})
+        pack(self.q, (_MILITIA, 2))
+        for slot, x in enumerate((-28, 577, 582), 28):
+            self.c[slot] = dict(role=53, form=53, hp=80)
+            self.m[slot] = body(x, 195, 1)
+        self.q["gauge_full"] = 1
+        self.assertIsNone(self.poll(0))
+        self.q["gauge_full"] = 2
+        self.assertEqual(self.poll(1), (RIGHT | UP, DOWN))
+        self.assertEqual(self.poll(5), (RIGHT | UP, UP | B))
+        self.assertIsNone(self.poll(11))
+
+    def test_clear_fire_lane_and_wait_for_all_five_spear_tips(self):
+        self.s.update(section_signal=0)
+        self.gate.hook = 1
+        pack(self.q, (_MILITIA, 2))
+        self.p["gauge_full"] = self.q["gauge_full"] = 1
+        self.m.update({36: body(453, 189), 37: body(531, 212)})
+        self.c[30]["hp"] = 0
+        for slot, x in enumerate((800, 885), 28):
+            self.c[slot] = dict(role=50, form=50, hp=69)
+            self.m[slot] = body(x, 200, 0)
+        self.assertEqual(self.poll(70), (RIGHT | UP, UP))
+        self.assertIsNone(self.poll(105))
+        self.m.update({36: body(1466, 183), 37: body(1465, 198)})
+        for slot in range(28, 33):
+            role = 47 if slot == 28 else 48
+            self.c[slot] = dict(role=role, form=role, hp=75)
+            self.m[slot] = body(1600, 190, 1)
+        self.assertIsNone(self.poll(200))
+        self.c[33], self.m[33] = self.c[32].copy(), body(1596, 215, 1)
+        self.assertEqual(self.poll(201), (LEFT, UP))
+        self.assertEqual(self.poll(205), (RIGHT | B, DOWN | B))
+
+    def test_no_herb_leave_the_leap_lane_and_cover_the_full_spear_line(self):
+        self.s.update(section_signal=0)
+        self.c[37]["hp"] = 12
+        self.m.update({36: body(982, 208), 37: body(985, 228), 28: body(696, 234, 3)})
+        self.c[28] = dict(role=50, form=50, hp=23)
+        self.c[29]["hp"] = self.c[30]["hp"] = 0
+        pack(self.q, (_MILITIA, 2))
+        self.assertIsNone(self.poll(3))
+        pack(self.q, (_MILITIA, 2), ("0x025C", 1))
+        self.assertIsNone(self.poll(4, busy=True))
+        self.assertEqual(self.poll(5), (UP, UP))
+        self.assertEqual(self.poll(39), (UP, UP))
+        self.assertIsNone(self.poll(40))
+        self.m.update({36: body(1341, 187), 37: body(1462, 211), 28: body(1701, 195, 1)})
+        self.c[28] = dict(role=47, form=47, hp=94)
+        for k in range(29, 34):
+            self.c[k] = dict(role=48, form=48, hp=75)
+            self.m[k] = body(1614, 195, 1)
+        self.c[33]["hp"] = 0
+        self.assertIsNone(self.poll(70))
+        self.c[33]["hp"] = 75
+        self.assertEqual(self.poll(71), (UP, UP))
+        self.assertEqual(self.poll(74), (UP, DOWN | B))
+        self.assertEqual(self.poll(78), (UP, 0))
+        self.assertIsNone(self.poll(79))
 
     def test_the_wounded_spear_heals_once_before_the_swords_land(self):
         self.assertFalse(sword_armour(self.s, self.c))

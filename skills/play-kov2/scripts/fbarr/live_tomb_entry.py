@@ -294,9 +294,37 @@ class TombEntry:
                     return answer
             if last != f - 1 or not hasattr(self, "sword_corridor"):
                 self.sword_corridor = SwordCorridor()
+            if not foes and section == 4 and combat[36]["hp"] <= 20 and 650 <= cx <= 1000:
+                step = self.sword_corridor.spikes(f, motion[36], motion[37], pins)
+                if step is not None:
+                    return "下排地刺将升起，普通孔明用迎风掸尘穿过", step, pair[1][0]
             front = self.sword_corridor.front(f, s["players"], cx, motion[36], motion[37], foes)
             if front is not None:
                 pair[0] = front
+            if spear_path and spear_path.from_bridge and combat[36]["hp"] <= 32:
+                ambush = spear_path.turn_back(f, cx, motion[36], motion[37], s["players"], foes)
+                if ambush is not None:
+                    pair[1] = ambush, "后方木桶正下落，血赵云出长枪阵"
+                rear = self.sword_corridor.clear_rear(f, s["players"], cx, motion[36], motion[37], foes)
+                if rear is not None:
+                    pair[0] = rear, "两蛇落在后方，普通孔明回身落雷"
+            if combat[37]["hp"] <= 12 and section == 4:
+                sidestep = self.sword_corridor.barrels(f, s["players"], combat, motion, foes)
+                if sidestep is not None:
+                    pair[0] = sidestep, "第一只木桶展开，孔明后撤再跟进"
+                if cx >= 1400:
+                    strike = self.sword_corridor.finish_barrel(f, s["players"], combat, motion, foes)
+                    if strike is not None:
+                        pair[0] = strike, "最后一名木桶人倒地，孔明用落雷术收尾并留一气"
+                back = self.sword_corridor.regroup(f, s["players"], cx, motion[36], motion[37], foes)
+                if back is not None:
+                    pair[1] = back, "两蛇在后，血赵云退回队友一侧避开落锤"
+            if (combat[36]["hp"] <= 32 and (section == 4 or spear_path and spear_path.from_bridge)
+                    or combat[37]["hp"] <= 12 and section == 3):
+                bolt = self.sword_corridor.crossing(f, s["players"], cx, motion[36], motion[37], foes)
+                if bolt is not None:
+                    pair[0] = bolt, ("双蛇交错下落，普通孔明开八阵图" if self.sword_corridor.bolt[3] == "82B"
+                                     else "双蛇交错下落，普通孔明用余气落雷")
             # The two falling snakes cross at different heights. Releasing
             # the second guard when only the first one passes causes poison.
             spear = motion[37]

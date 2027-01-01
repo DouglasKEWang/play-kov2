@@ -1,6 +1,7 @@
 """China 204, paired Sun Quan / Cao Cao after the tomb. No input during their entrance."""
 if __package__:
     from .live_bagua_kings import BaguaKings
+    from .live_xiahou_kings import XiahouKings
     from .live_courtyard import _rulers
     from .live_huarong import _Seal
     from .live_items import WATER, XIAHOU_SEAL, CAO_REN_SEAL
@@ -12,6 +13,7 @@ if __package__:
     from .pgm import A, B, C, LEFT, RIGHT, UP, DOWN
 else:
     from live_bagua_kings import BaguaKings
+    from live_xiahou_kings import XiahouKings
     from live_courtyard import _rulers
     from live_huarong import _Seal
     from live_items import WATER, XIAHOU_SEAL, CAO_REN_SEAL
@@ -325,6 +327,11 @@ class TwinKings:
         self.team = _Partner(1, f, TIGER), _Partner(2, f, DRAGON)
 
     def poll(self, f, s, combat, motion):
+        if not hasattr(self, "xiahou"):
+            self.xiahou = XiahouKings()
+        paired = self.xiahou.poll(f, s, combat, motion)
+        if paired is not None:
+            return paired
         # The sword pair can arrive a section earlier after the bear fight.
         if s.get("section_signal") in (5, 6):
             if not hasattr(self, "bagua"):

@@ -58,14 +58,19 @@ def selection(team, mode):
     raise ValueError("实时双打仅支持按席位选择普通孔明 血赵云，或普通貂蝉 普通庞统")
 
 
-def mission(names, side=None, recruit_zhang_he=False):
+def mission(names, side=None, recruit_zhang_he=False, halberd=False):
     if names != live_duo.Controller.names:
-        if side is not None or recruit_zhang_he:
+        if side is not None or recruit_zhang_he or halberd:
             raise ValueError("赤壁分路和张郃交水选项仅用于普通孔明与血赵云")
         return {}
     if side not in (None, "wu", "wei"):
         raise ValueError("赤壁分路请选择 wu 或 wei")
-    return dict(side=side or "wu", recruit_zhang_he=recruit_zhang_he)
+    route = dict(side=side or "wu", recruit_zhang_he=recruit_zhang_he)
+    if halberd:
+        if recruit_zhang_he or side == "wei":
+            raise ValueError("取真方天画戟仅限吴线，不能与单独招降张郃同时启用")
+        route["halberd"] = True
+    return route
 
 
 PAIR_DELAYS = (0, 1, 2, 10)
@@ -116,9 +121,9 @@ class Record:
     """Keep checks and counters in memory. A path explicitly enables file output."""
 
     def __init__(self, path=None, *, review=False, xinye="auto", team=live_duo.Controller.names,
-                 side=None, recruit_zhang_he=False, coin_delay=0):
+                 side=None, recruit_zhang_he=False, coin_delay=0, halberd=False):
         self.team, self.plan = selection(team, xinye)
-        self.mission = mission(self.team, side, recruit_zhang_he)
+        self.mission = mission(self.team, side, recruit_zhang_he, halberd)
         self.coin_delay = start_delay(self.team, coin_delay)
         self.xinye = self.plan["route"]
         self.program = live_roof if self.team == live_roof.WeaponPair.names else duo
@@ -126,6 +131,7 @@ class Record:
         self.changban = self.tactics = None
         self.regression = live_roof.Regression(self.xinye) if self.program is live_roof else None
         self.receipts = {}
+        self.rematch = None
         self.finale = {i: solo_finish.Finale(i) for i in (1, 2)} if self.program is duo else {}
         self.completion = {}
         self.peak_scores = [0, 0]
@@ -199,6 +205,10 @@ class Record:
             self.changban = controller.changban
             if self.changban.received is not None:
                 self.receipts["0x0243"] = self.changban.received
+        if self.mission.get("halberd"):
+            self.rematch = getattr(controller, "zhang_halberd", None)
+            if self.rematch and self.rematch.got:
+                self.receipts.setdefault("0x025C", f)
         self.tactics = getattr(controller, "tactics", None)
         self.decisions += 1
         self.longest = max(self.longest, elapsed)
@@ -286,6 +296,11 @@ class Record:
             stats["tactics"] = self.tactics.report()
         if self.changban:
             stats["changban"] = self.changban.report()
+        if self.rematch:
+            r = self.rematch
+            stats["zhang_he_rematch"] = dict(water_spent=r.paid, recovered=r.recovered,
+                                              shoulder_hits=r.hits, halberd_in_bag=r.got,
+                                              phase=r.stage, reason=r.reason)
         if self.regression:
             result = stats["regression"] = self.regression.result(self.unlocks)
             if self.review:
@@ -439,7 +454,7 @@ def _drive(g, view, record, limit=None):
 
 def prepare(args):
     names, plan = selection(args.team, args.xinye)
-    route = mission(names, args.side, args.recruit_zhang_he)
+    route = mission(names, args.side, args.recruit_zhang_he, getattr(args, "halberd", False))
     delay = start_delay(names, args.coin_delay)
     roms, exe = play.paths(args.roms, play.party_host(args.exe))
     host = pgm.realtime_binary(exe)
@@ -478,6 +493,8 @@ def main(argv=None):
                         help="普通孔明和血赵云投币前额外等待的帧数，默认 0，可用 1、2 或 10 对照")
     parser.add_argument("--recruit-zhang-he", action="store_true",
                         help="普通孔明与血赵云主动尝试交一瓶神龙古水招降张郃。默认保留自用")
+    parser.add_argument("--halberd", action="store_true",
+                        help="吴线普通孔明交一瓶神龙古水，撞出真方天画戟给血赵云。默认保水")
     saving = parser.add_mutually_exclusive_group()
     saving.add_argument("--review", action="store_true", default=None, help="仅本局开启记录和中文复盘")
     saving.add_argument("--no-record", action="store_false", dest="review", help="仅本局关闭所有实战记录")
@@ -505,7 +522,8 @@ def main(argv=None):
             if output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
                 raise ValueError("实测目录请放在技能包之外")
         with Record(output, review=recording, xinye=args.xinye, team=args.team, side=args.side,
-                    recruit_zhang_he=args.recruit_zhang_he, coin_delay=args.coin_delay) as log, \
+                    recruit_zhang_he=args.recruit_zhang_he, coin_delay=args.coin_delay,
+                    halberd=args.halberd) as log, \
                 live_view.View(args.scale, sound=not args.mute, lineup=" × ".join(log.team),
                                smooth=args.smooth) as view:
             if view.audio_error:

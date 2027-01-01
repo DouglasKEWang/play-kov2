@@ -2,19 +2,129 @@
 if __package__:
     from .kov2_state import item_ready
     from .live_huarong import _Seal
-    from .live_items import CAO_REN_SEAL
+    from .live_items import CAO_REN_SEAL, XIAHOU_SEAL
     from .live_moves import motion_key
     from .live_throw import bag, positioned
-    from .pgm import D, LEFT, RIGHT, UP
+    from .pgm import D, DOWN, LEFT, RIGHT, UP
 else:
     from kov2_state import item_ready
     from live_huarong import _Seal
-    from live_items import CAO_REN_SEAL
+    from live_items import CAO_REN_SEAL, XIAHOU_SEAL
     from live_moves import motion_key
     from live_throw import bag, positioned
-    from pgm import D, LEFT, RIGHT, UP
+    from pgm import D, DOWN, LEFT, RIGHT, UP
 
 TIGER, BOOK = "0x0213", "0x0225"
+
+
+class SpearTiger:
+    """Pin the mount with the recruited general while the spear guards the flank."""
+
+    ally = 26
+    recall = None
+    recalled = False
+
+    close_mount = False
+
+    def __init__(self, f, seals, ally=26, *, close_mount=False):
+        self.ally = ally
+        self.close_mount = close_mount
+        self.start, self.seals = f, seals
+        self.moves, self.ready = {}, {}
+        self.paid = set()
+        self.confirmed = self.done = False
+
+    def poll(self, f, s, c, m):
+        if self.done:
+            return
+        age = f - self.start
+        if (not 0 <= age < 4600 or s.get("transition") or s.get("prompt")
+                or c.get(28, {}).get("role") not in (42, 45) or not c[28].get("hp")
+                or c.get(36, {}).get("role") not in (5, self.ally) or c[36].get("form") != 5
+                or c.get(37, {}).get("role") != 13 or c[37].get("form") != 13
+                or any(not c[k].get("hp") or not positioned(m.get(k, {})) for k in (28, 36, 37))):
+            self.done = True
+            return
+        p = s.get("players") or {}
+        if not self.confirmed:
+            seal = XIAHOU_SEAL if self.ally == 29 else CAO_REN_SEAL
+            for i, key, left in ((1, seal, self.seals-1), (2, TIGER, 0)):
+                stock = bag(p.get(i, {}))
+                if stock is not None and stock.get(key, 0) == left:
+                    self.paid.add(i)
+            self.confirmed = self.paid == {1, 2} and c[36]["role"] == self.ally
+            if not self.confirmed and age >= 75:
+                self.done = True
+                return
+        name = "夏侯惇" if self.ally == 29 else "曹仁"
+        if age < 42 or not self.confirmed or age < 100 and c[36]["role"] == 5:
+            return f"核对{name}入场和白虎神器扣件", (0, 0)
+        if any(x.get("open_panel") for x in p.values()):
+            self.done = True
+            return
+        foot = c[28]["role"] == 45
+        if foot and self.ally == 29:
+            # The first summon may have expired during the chase. A second
+            # charge is safe here only if its seal is still highlighted.
+            one, target = m[36], m[28]
+            if (self.recall is None and self.seals >= 3 and c[36]["role"] == 5
+                    and one["mode"] == 2 and not one["vertical_offset"] and target["mode"] == 1
+                    and not s.get("pause_combat") and c[28]["hp"] <= 210
+                    and abs(one["world_x"]-target["world_x"]) < 55 and abs(one["world_y"]-target["world_y"]) < 30
+                    and item_ready(s, 1, XIAHOU_SEAL, self.seals-1)):
+                self.recall = f
+                self.moves.pop(36, None)
+                return "孟优落地，普通孔明再召夏侯惇拦住追兵", (D, self._seat(f, s, c, m, 37, True))
+            if self.recall is not None and not self.recalled:
+                stock = bag(p.get(1, {}))
+                self.recalled = (c[36]["role"] == 29 and stock is not None
+                                 and stock.get(XIAHOU_SEAL, 0) == self.seals-2)
+                if f-self.recall >= 70 and not self.recalled:
+                    self.done = True
+                    return
+        if foot:
+            label = "夏侯惇翻天斩迎击步战孟优" if c[36]["role"] == 29 else "孟优落地，双人贴近追击"
+        else:
+            label = (f"{name}近身点攻，血赵云持枪截击战象" if c[36]["role"] == self.ally
+                     else "普通孔明回场，配合血赵云继续截击战象")
+        return label, tuple(self._seat(f, s, c, m, k, foot) for k in (36, 37))
+
+    def _seat(self, f, s, c, m, k, foot):
+        body, foe = m[k], m[28]
+        if k in self.moves:
+            start, code, side = self.moves[k]
+            key = motion_key(code, side, f - start)
+            if key is not None and body["mode"] in (2, 3, 6):
+                return key
+            del self.moves[k]
+            self.ready[k] = f + 2
+        if (body["mode"] != 2 or body["vertical_offset"] or s.get("pause_combat")
+                or f < self.ready.get(k, 0)):
+            return 0
+        dx, dy = foe["world_x"] - body["world_x"], foe["world_y"] - body["world_y"]
+        side, lane = LEFT if dx < 0 else RIGHT, DOWN if dy > 0 else UP
+        if self.ally == 29 and foot:
+            reach = 105 if k == 36 else 115
+        elif self.ally == 29 and self.close_mount:
+            # The spear's uppercut misses the rider at the tip. Close in
+            # while White Tiger protects the pair on the rematch route.
+            reach = 46 if k == 36 else 55
+        else:
+            reach = (100 if foot else 64 if self.ally == 29 else 80) if k == 36 else 122
+        if abs(dx) > reach or abs(dy-4) > 17:
+            return (side if abs(dx) > reach else 0) | (lane if abs(dy-4) > 9 else 0)
+        player = (s.get("players") or {}).get(k-35, {})
+        if c[k]["role"] == self.ally:
+            code = "28B" if self.ally == 29 and foot else "6A"
+        elif k == 36:
+            code = "46B" if player.get("gauge_full") else "236A"
+        elif (self.ally == 26 and not foot and foe["mode"] != 1 and player.get("gauge_full")
+              and player.get("weapon_id_hint") == "0x0243"):
+            code = "28B"
+        else:
+            code = "28A"
+        self.moves[k] = f, code, side
+        return motion_key(code, side, 0)
 
 
 def can_cover(s, c, m, militia):

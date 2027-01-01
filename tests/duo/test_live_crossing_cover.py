@@ -3,11 +3,11 @@ import unittest
 
 if __package__:
     from .live_crossing_cover import CrossingCover
-    from .pgm import A, B, C, DOWN, LEFT, RIGHT
+    from .pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from .test_live_duo import pair
 else:
     from live_crossing_cover import CrossingCover
-    from pgm import A, B, C, DOWN, LEFT, RIGHT
+    from pgm import A, B, C, DOWN, LEFT, RIGHT, UP
     from test_live_duo import pair
 
 
@@ -30,6 +30,18 @@ class OpeningRiders(unittest.TestCase):
 
     def poll(self, f=1, keys=(LEFT, LEFT), **kwargs):
         return self.cover.poll(f, self.s, self.c, self.m, keys, **kwargs)
+
+    def test_do_not_walk_back_into_the_surviving_rider(self):
+        self.s.update(section_signal=0)
+        self.m[29].update(world_x=417, world_y=154, mode=3)
+        self.assertEqual(self.poll(keys=(A, UP | RIGHT))[0], (A, 0))
+        self.assertIsNone(self.poll(keys=(0, UP), guarded={2: UP}))
+        self.assertIsNone(self.poll(keys=(0, UP | A)))
+        self.assertIsNone(self.poll(keys=(0, UP), busy=True))
+        self.m[29].update(mode=2)
+        self.assertIsNone(self.poll(keys=(0, UP)))
+        self.m[29].update(mode=3, world_x=291)
+        self.assertIsNone(self.poll(keys=(0, UP)))
 
     def test_one_sweep_leaves_partner_guard_and_confirmation_frames_intact(self):
         pads = []

@@ -48,10 +48,15 @@ def _opening(s, c, m):
             or (not early and (s.get("boss") or {}).get("name") != "孙权") or c[28]["hp"] != 1408
             or not _ground(m[28]) or not 1635 <= m[28]["world_x"] <= 1665 or s.get("pause_combat")):
         return False
+    # Returning the spear after the last leopard may leave Zhao Yun a step
+    # ahead. Both still need room underneath Sun Quan, off the fire line.
+    stock = bag((s.get("players") or {}).get(2, {})) or {}
+    returned = sword and stock.get("0x025C") == 1 and stock.get(_BOOK, 0) > 0
     for slot, hero, weapon in ((36, 5, _SWORD if sword else "0x024D"), (37, 11, "0x0243")):
         p = (s.get("players") or {}).get(slot-35, {})
         h = m[slot]
-        if (not _ground(h) or not 238 <= h["world_y"] <= 248 or not (1425 <= h["world_x"] <= 1550)
+        limit = 1590 if slot == 37 and returned else 1570 if slot == 36 and sword else 1550
+        if (not _ground(h) or not 238 <= h["world_y"] <= 248 or not (1425 <= h["world_x"] <= limit)
                 or p.get("character_id") != hero or p.get("weapon_id_hint") != weapon
                 or not p.get("gauge_full") or p.get("open_panel") or not p.get("panel_closed")):
             return False
@@ -59,7 +64,8 @@ def _opening(s, c, m):
     stock = bag(q) or {}
     can_restore = (sword and p.get("gauge_full") == 1 and q.get("gauge_full") == 3
                    and max(c[36]["hp"], c[37]["hp"]) <= 45 and stock.get(_DRAGON) == 1)
-    return m[36]["world_x"] > m[37]["world_x"] and (stock.get(_BOOK, 0) > 0 or can_restore)
+    behind = m[36]["world_x"] - m[37]["world_x"]
+    return (behind > 0 or returned and -60 <= behind <= 0) and (stock.get(_BOOK, 0) > 0 or can_restore)
 
 
 def _align(h, x, y):

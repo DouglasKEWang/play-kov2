@@ -1,4 +1,4 @@
-"""Chapter-three water handoff. This is the sole B+C in the item policy."""
+"""Chapter-three recruitment handoff. The optional halberd rematch has its own checks."""
 if __package__:
     from . import live_throw as throw, reactions
     from .pgm import A, B, UP, DOWN, LEFT, RIGHT

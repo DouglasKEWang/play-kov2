@@ -12,7 +12,7 @@ else:
 
 
 class CraneMeal:
-    settling = None
+    settling = backtrack = None
 
     def __init__(self):
         self.last = self.owner = self.pressed = self.receipt = None
@@ -50,13 +50,6 @@ class CraneMeal:
                 return
             if now != hp or self.attempts >= 3:
                 return
-        if (busy or any(s.get(k) for k in ("transition", "position_suspended", "prompt",
-                "pause_combat", "exit_hint", "second_boss", "hit_lanes"))
-                or any(type(e.get("slot")) is not int or combat.get(27+e["slot"], {}).get("hp") != 0
-                       for e in s.get("edge_attacks", ()))
-                or (s.get("boss") or {}).get("name") not in (None, "左慈")
-                or any(k & (B | C | D) for k in keys)):
-            return
         cam = s.get("camera") or {}
         meal = next((d for d in s.get("drops", ()) if d.get("source") == "crane_approach"
                      and d.get("kind") == "food" and d.get("observed_heal_pixels") == 34), None)
@@ -64,6 +57,18 @@ class CraneMeal:
                 cam.get("x"), cam.get("y"), meal.get("center_x"), meal.get("lane_y"))):
             return
         tx, ty = cam["x"] + meal["center_x"], cam["y"] + meal["lane_y"]
+        if (busy or any(s.get(k) for k in ("transition", "position_suspended", "prompt",
+                "pause_combat", "exit_hint", "second_boss", "hit_lanes"))
+                or (s.get("boss") or {}).get("name") not in (None, "左慈")
+                or any(k & (B | C | D) for k in keys)):
+            return
+        if len(keys) == 2 and not self.pressed and self.goal is None and s.get("section_signal") == 4:
+            turn = self._return_for_food(f, s, combat, motion, keys, tx, ty)
+            if turn is not None:
+                return turn
+        if any(type(e.get("slot")) is not int or combat.get(27+e["slot"], {}).get("hp") != 0
+               for e in s.get("edge_attacks", ())):
+            return
         players = s.get("players") or {}
         if any(i not in range(1, len(keys)+1) for i in players):
             return
@@ -142,3 +147,50 @@ class CraneMeal:
         out = list(keys)
         out[seat-1] = key
         return f"{seat}P 低血先取飞鹤前的补给", tuple(out)
+
+    def _return_for_food(self, f, s, combat, motion, keys, tx, ty):
+        # A low-health spear can reach the meal while both new enemies
+        # are still on their entrance animation. The moving sprites may
+        # hide the HUD for a few frames. Require the HUD again before A.
+        players = s.get("players") or {}
+        spear = players.get(2) or {}
+        me, body = motion.get(37, {}), combat.get(37, {})
+        hp = body.get("hp") or 0
+        if (not 0 < hp <= 16 or body.get("role") != 13 or body.get("form") != 13
+                or not positioned(me) or me["mode"] != 2 or me["vertical_offset"]
+                or not combat.get(36, {}).get("hp") or combat[36]["hp"] < hp
+                or any(combat.get(k, {}).get("hp") for k in (38, 39))
+                or spear.get("open_panel") or keys[1] & A):
+            return
+        dx, dy = tx-me["world_x"], ty-me["world_y"]
+        if self.backtrack is None:
+            if (spear.get("weapon_id_hint") != "0x0243" or spear.get("lives_with_current") != 1
+                    or spear.get("gauge_full") != 0 or not standing(spear, me)
+                    or players.get(1, {}).get("weapon_id_hint") != "0x0262"
+                    or not -325 <= dx <= -220 or not -28 <= dy <= 0 or not keys[1] & RIGHT
+                    or not positioned(motion.get(36, {}))
+                    or abs(motion[36]["world_x"]-me["world_x"]) >= 48):
+                return
+            self.backtrack = tx, ty, f
+        if (self.backtrack[:2] != (tx, ty) or f-self.backtrack[2] >= 126
+                or not -335 <= dx <= 0 or abs(dy) > 30):
+            return
+        for k in range(28, 36):
+            actor, pos = combat.get(k, {}), motion.get(k, {})
+            if not actor.get("hp") or actor.get("role") == 56 and pos.get("mode") == 8:
+                continue
+            if (not positioned(pos) or actor.get("role") not in (44, 65)
+                    or pos["mode"] != 1 or pos["world_y"] >= ty-20):
+                return
+        if abs(dx) <= 23 and abs(dy) <= 8:
+            if (not spear.get("panel_closed") or spear.get("lives_with_current") != 1
+                    or (spear.get("hp_width") or 0) < hp+34):
+                return
+            self.owner, self.goal = 2, (tx, ty, f)
+            self.pressed, self.attempts = (f, 2, hp), 1
+            self.expected = 1, 13, hp+34
+            return "血赵云拾取飞鹤前的补给", (keys[0], A)
+        key = LEFT if abs(dx) > 15 else 0
+        if abs(dy) > 5:
+            key |= UP if dy < 0 else DOWN
+        return "木桶已清，血赵云折返取补给", (keys[0], 0 if f-self.backtrack[2] == 2 else key)

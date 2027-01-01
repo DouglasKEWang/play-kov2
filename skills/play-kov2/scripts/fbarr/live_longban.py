@@ -341,6 +341,8 @@ class Changban:
     """Only the current 1P 普通孔明 and 2P 血赵云 pair can start this weapon route."""
 
     doorway_leader = None
+    counter = None
+    counter_retry = 0
 
     def __init__(self):
         self.plan = self.elder = self.attack = self.entry = self.inside = None
@@ -440,10 +442,74 @@ class Changban:
         needed = 1 + int(not items.quantity(p, items.WATER))
         return (p.get("inventory_slot_count") or 0) >= 8 - needed
 
+    def _after_escort(self, f, s, combat, motion, reaction):
+        """Watch the right edge after the last refugee has left the lane."""
+        previous, self.counter = self.counter, None
+        players, body = s.get("players") or {}, motion.get(36, {})
+        p = players.get(1)
+        if (self.departed is None or self.entry is not None or 1 in reaction
+                or set(players) != {1, 2} or not ready(p) or not p.get("panel_closed")
+                or p.get("character_id") != 5 or players[2].get("open_panel")
+                or any(s.get(k) for k in ("pause_combat", "position_suspended", "second_boss"))
+                or any(combat.get(i, {}).get("role") != role or combat[i].get("form") != role
+                       or not combat[i].get("hp") for i, role in ((36, 5), (37, 13)))
+                or combat[36]["hp"] > 30 or body.get("mode") != 2 or body.get("vertical_offset") != 0
+                or type(body.get("world_x")) is not int or type(body.get("world_y")) is not int):
+            return
+        visible = {e.get("slot") for e in (*s.get("enemies", ()), *s.get("edge_attacks", ()))}
+        riders, lane, front = set(), set(), set()
+        for i in range(28, 36):
+            foe, pos = combat.get(i, {}), motion.get(i, {})
+            if (foe.get("role") != 54 or not foe.get("hp") or pos.get("mode") not in (1, 2, 3)
+                    or type(pos.get("world_x")) is not int or type(pos.get("world_y")) is not int):
+                continue
+            dx, dy = pos["world_x"] - body["world_x"], abs(pos["world_y"] - body["world_y"])
+            if not (0 < dx <= 350 and dy <= 70):
+                continue
+            riders.add(i)
+            if i-27 not in visible or pos.get("mode") == 1 or pos.get("vertical_offset") != 0:
+                continue
+            if 45 <= dx <= 150 and dy <= 15 and foe["hp"] <= 32:
+                lane.add(i)
+            if 30 <= dx <= 180 and dy <= 38:
+                front.add(i)
+        if previous and previous[0] == f-1:
+            _, start, shot, targets = previous
+        elif f >= self.counter_retry and (lane or len(riders) >= 3 and front):
+            shot = len(riders) == 1
+            if shot:
+                if not items.item_ready(s, 1, GOLD):
+                    return
+            elif len(riders) < 3 or p.get("gauge_full") not in (3, 4, 5):
+                return
+            start, targets = f, lane if shot else riders
+            # Leave the following bar for the weapon room, even if a single
+            # horse survives the thunder. A gold shot may precede the group.
+            self.counter_retry = f + (255 if shot else 500)
+        else:
+            return
+        age = f-start
+        if shot:
+            if (not targets.intersection(lane) or not items.item_ready(s, 1, GOLD)
+                    or age == 4 and face_left(s, p) is not False or age >= 12):
+                return
+            key = RIGHT if age < 4 else D if age == 4 else 0
+            label = "普通孔明转向右缘，金珠迎击回身骑兵"
+        else:
+            if (not can_spend(p) or len(targets.intersection(riders)) < 2 or age >= 12):
+                return
+            key = RIGHT if age < 4 else motion_key("46B", RIGHT, age-4)
+            label = "老人已离开，普通孔明落雷拦截骑兵群"
+        self.counter = f, start, shot, targets
+        return label, key, reaction.get(2, 0)
+
     def priority(self, f, s, combat, motion, reaction):
         if (s.get("chapter") != 3 or s.get("boss") or s.get("transition") or s.get("prompt")):
             return
         if s.get("phase_byte") == 0 and s.get("section_signal") == 0:
+            counter = self._after_escort(f, s, combat, motion, reaction)
+            if counter:
+                return counter
             # In a confirmed multi-soldier chase, leave enough time to
             # intercept. Chaining guard after guard lets them reach the elder.
             caster = s["players"].get(1)

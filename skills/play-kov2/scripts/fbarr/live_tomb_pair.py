@@ -824,7 +824,8 @@ class Bears:
 
     def _wall_pair(self, f, s, c, m, bears):
         """A single bear on the left can claw twice before the next normal hit."""
-        if (len(bears) != 1 or s.get("section_signal") not in (6, 7)
+        if (len(bears) != 1 or (s.get("section_signal") not in (6, 7)
+                and not (s.get("section_signal") == 8 and getattr(self, "pinned_bear", None) == bears[0]))
                 or s["players"][1].get("weapon_id_hint") != "0x0262"
                 or s["players"][2].get("weapon_id_hint") != "0x0243"):
             return
@@ -994,6 +995,7 @@ class Bears:
                 return
             self.keys = (0, 0)
             self.crowded, self.separate = 0, False
+            self.pinned = None
         self.last, self.slot = f, slot
         if s.get("pause_combat"):
             self.keys = (0, 0)
@@ -1012,6 +1014,24 @@ class Bears:
                                  for k in (36, 37)))
                 self.crowded = getattr(self, "crowded", 0) + 1 if close else 0
                 self.separate = self.crowded >= 20
+            if self.separate:
+                # At the camera stop there may be less than 44 px to retreat.
+                # Recheck both feet and the original bear before turning back.
+                feet = tuple((motion[k]["world_x"], motion[k]["world_y"]) for k in (36, 37, slot))
+                pinned = getattr(self, "pinned", None)
+                if (pinned and pinned[0] == feet and f - pinned[1] >= 12
+                        and s.get("section_signal") == 8 and type(cx) is int
+                        and 0 <= target["world_x"] - cx <= 78
+                        and s["players"][1].get("weapon_id_hint") == "0x0262"
+                        and s["players"][2].get("weapon_id_hint") == "0x0243"
+                        and all(motion[k]["mode"] == 2 and not motion[k]["vertical_offset"]
+                                for k in (36, 37, slot))):
+                    self.separate, self.crowded, self.pinned = False, 0, None
+                    self.rear_at, self.rear_last, self.rear_slot = f, f, slot
+                    self.pinned_bear, self.thrust = slot, f
+                    return "左墙无法拉开，先用大鹏展翅打倒白熊", 0, DOWN
+                elif not pinned or pinned[0] != feet:
+                    self.pinned = feet, f
             self.keys = tuple(self.chase(motion[36+i], target, self.keys[i]) for i in (0, 1))
         return "回身清掉后方落单的熊", *self.keys
 

@@ -8,6 +8,7 @@ if __package__:
     from .live_duo_turtle import Turtle
     from .live_sword_stern import SwordStern
     from .live_sword_gate import SwordGate
+    from .live_wu_cabin import CabinPair, RiderSmoke
     from .live_gate_wing import GateWing
     from .live_palace_approach import PalaceApproach
     from .live_fan_palace import FanPalace
@@ -24,6 +25,7 @@ else:
     from live_duo_turtle import Turtle
     from live_sword_stern import SwordStern
     from live_sword_gate import SwordGate
+    from live_wu_cabin import CabinPair, RiderSmoke
     from live_gate_wing import GateWing
     from live_palace_approach import PalaceApproach
     from live_fan_palace import FanPalace
@@ -99,9 +101,17 @@ class WeaponRoutes:
         raw, phase = s.get("chapter_signal"), s.get("phase_byte")
         if busy or s.get("prompt") or s.get("transition") or s.get("position_suspended") or s.get("second_boss"):
             return
+        if raw == 4 and phase == 0 and _pair(s, c, m):
+            if not hasattr(self, "smoke"):
+                self.smoke = RiderSmoke()
+            return self.smoke.poll(f, s, c, m)
         if raw == 4 and phase == 9:
             if not hasattr(self, "stern"):
                 self.stern = SwordStern()
+            if not c.get(28, {}).get("hp"):
+                rewards = self.stern.rewards(f, s, c, m)
+                if rewards is not None:
+                    return rewards
             return self.stern.poll(f, s, c, m)
         if raw == 7 and phase == 0:
             if not hasattr(self, "gate"):
@@ -248,6 +258,16 @@ class WeaponRoutes:
             self.blast = f
         if self.blast is not None and f-self.blast < 235:
             return tuple(_walk(m[j], 1325, 162, 22, 3) for j in (36, 37)), "密门爆开，两席对准上沿进入五箱房"
+        # Start the two-person clear before the archer split. On a late
+        # entry we have no evidence of which wave has already left.
+        if (self.blast is None and p.get("weapon_id_hint") == FAN
+                and ((s.get("wu_ship") or {}).get("hit") == [] or hasattr(self, "pair_cabin"))
+                and s["players"][2].get("weapon_id_hint") == "0x0243"):
+            if not hasattr(self, "pair_cabin"):
+                self.pair_cabin = CabinPair()
+            order = self.pair_cabin.poll(f, s, c, m)
+            if order is not None:
+                return order
         if p.get("open_panel") and not self.lamps.drink:
             return
         archers = [k for k in range(28, 36) if c.get(k, {}).get("role") == 60 and c[k].get("hp")]
@@ -300,6 +320,11 @@ class WeaponRoutes:
         step = self.lamps.decide(f, s, c, m, m[36], p, False)
         if step is None:
             return
+        if (self.lamps.storm and getattr(self, "pair_cabin", None) and self.pair_cabin.start is not None
+                and f-self.pair_cabin.start < 4900):
+            # The wave can still be walking in beyond the right edge. Let
+            # both heroes wait out the solo cast instead of spending a bar.
+            return (0, 0), "弓兵和斧兵还在屏外，先等他们入场"
         key, label = step
         mate = _walk(m[37], m[36]["world_x"]-42, 194, 28, 8)
         # At the back of the accepted jump band the fan can miss every

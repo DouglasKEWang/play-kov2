@@ -12,7 +12,9 @@
 
 **取剑和追击**　按新背包规则复跑 N 一般任务，普通孔明和智孔明单人各一币通关，分别得 104,118,600 分和 105,497,500 分。左慈出现前，普通孔明满血让过包子，智孔明从 76 回到 110 血，[结算比旧局多保住 34 血](skills/play-kov2/references/one-credit.md#两次独立开局核对)。[普通孔明与智孔明进左舱取赤峰剑](skills/play-kov2/references/routes.md)要按箱盖大小分组。普通庞统持巫刀对牛金的[雷震子、二郎神追击对照](skills/play-kov2/references/pangtong.md#普通庞统持巫刀对牛金)记录了每组扣血和得分。
 
-**双打与对战**　[普通孔明与血赵云各一币两命](#n-一般任务--普通孔明与血赵云各一币两命)，四种投币时机均双人通关。单人或双人过关，每人留一把不封方向 B 招式的主武器，背包最多暂放一件。普通孔明拿到赤峰剑就保留到终战，没拿到再去取天罡劈水扇。第六章在[左慈骑鹤出现前](skills/play-kov2/references/duo-routes-204.md#左慈进场前的补给)就开始找食物。先看[两人如何接力](skills/play-kov2/references/live-tactics.md)、[十八件护甲的优先级](skills/play-kov2/references/armor.md)和[赤峰剑、天罡劈水扇的路线](skills/play-kov2/references/duo-weapons-204.md)。[第三章起各路实测](skills/play-kov2/references/duo-routes-204.md)另列普通吕布、真吕布与互斥分路。真吕布横戟蓄力可用 [↓+B 下跪避石](skills/play-kov2/references/challenge-extra.md#真吕布)。
+**实时双打**　普通孔明与血赵云在中国版 204 N 一般任务各一币两命。[保水和取真方天画戟](#n-一般任务--普通孔明与血赵云各一币两命)各从选人开始打了一局，两人都通关。保水局终战剩 60／27 血，取戟局合计多得 4,100,100 分。查看[分路、换枪与恢复术](skills/play-kov2/references/duo-wu-204.md)。
+
+单人或双人过关，每人留一把不封方向 B 招式的主武器，背包最多暂放一件。普通孔明拿到赤峰剑就保留到终战，没拿到再去取天罡劈水扇。第六章在[左慈骑鹤出现前](skills/play-kov2/references/duo-routes-204.md#左慈进场前的补给)就开始找食物。先看[两人如何接力](skills/play-kov2/references/live-tactics.md)、[十八件护甲的优先级](skills/play-kov2/references/armor.md)和[赤峰剑、天罡劈水扇的路线](skills/play-kov2/references/duo-weapons-204.md)。[第三章起各路实测](skills/play-kov2/references/duo-routes-204.md)另列普通吕布、真吕布与互斥分路。真吕布横戟蓄力可用 [↓+B 下跪避石](skills/play-kov2/references/challenge-extra.md#真吕布)。
 
 **双打怎样分配连击**　[八阵图、龙炮与降将的得分实测](skills/play-kov2/references/bagua.md)比较了两席各自增分、首领失血、己方损伤与气格消耗，也列出右边界何时该收手。
 
@@ -59,7 +61,7 @@
 
 默认 `--xinye auto` 按武器目标选路。`--xinye armory` 强制不点火，`--xinye roof` 尝试点火，确认街道着火后才尝试上屋顶。投币和选人按固定步骤进行，之后由本地规则读机台状态并决定两席的下一帧按键。无需在线模型逐帧操作。
 
-普通孔明与血赵云[默认保留神龙古水，赤壁投 B 走吴船](skills/play-kov2/references/realtime.md#普通孔明与血赵云的武器和分路)。要走魏船加 `--side wei`，要复战张郃加 `--recruit-zhang-he`。这两项可以单独选。
+**默认保水，取戟要单独指定。** 普通孔明与血赵云在赤壁投 B 走吴船。保水时两人留着神龙古水补气。要让普通孔明交一瓶、复战张郃、撞出真方天画戟给血赵云，在预检和启动时都加 `--halberd`。只想尝试招降张郃用 `--recruit-zhang-he`。这两个选项互斥，`--side wei` 可配单独招降，取戟只支持吴船。见[分路条件](skills/play-kov2/references/realtime.md#普通孔明与血赵云的武器和分路)。
 
 空格暂停，M 静音，方向键上下调本窗口音量，Esc 结束。开局后每帧都能根据新状态改按键。以下的三段练习可用来单独检查模型按键与复演。
 
@@ -255,7 +257,18 @@ python -B skills/play-kov2/scripts/challenge.py --run --players 4 --boss 曹仁 
 
 中国版 204，1P 普通孔明、2P 血赵云。每席一币两命，从标题选人开始，途中未读档、未续币。当地形、敌人或物品变化时，由本地控制器选择下一步按键。这些开局经过针对性练习，不能据此推算随机开局胜率。
 
-**复测当前路线**　在[完成预检](skills/play-kov2/references/realtime.md)的技能目录里，运行 `python -B scripts/live.py --start` 可复测默认开局。另三局分别追加 `--coin-delay 1`、`--coin-delay 2` 或 `--coin-delay 10`。等待只发生在投币前。
+#### 同一投币时机，保水和取戟各一局
+
+在技能目录运行 `python -B scripts/live.py --check`。要试取戟，追加 `--halberd`。确认要开新局后，把 `--check` 改为 `--start`。两条路线均按默认时机投币，第一处按键差异出现在张郃首败时。表中分数已含结算奖励，余血按 1P／2P 排列。
+
+| 吴船路线 | 普通孔明 | 血赵云 | 合计 | 余血 | 确认结算 |
+|---|---:|---:|---:|---:|---:|
+| 默认保水 | 43,435,300 | 74,523,500 | **117,958,800** | 60／27 | F120782 |
+| `--halberd` 取真方天画戟 | 42,373,400 | 79,685,500 | **122,058,900** | 11／15 | F119466 |
+
+**保命先试保水，想练换武器再试取戟。** 取戟局按 60 帧每秒换算早约 21.9 秒结算，终战两席都不足 16 血。两局在第二章保住了备用命，第三章长坂坡各失一命。后续有多处打法和物资不同，不能把分差都算给武器。此次为后台实机回归，未检查播放流畅度。
+
+两局在吴船灯舱都没耗气、没喝水，五箱房才各用两次落雷术。取戟局用真方天画戟打末豹、骑鹤左慈和白熊，血赵云对孙权、骑象孟优和双王都持红缨梨花枪。蛇毒另用快照验证，普通孔明的[恢复术](skills/play-kov2/references/duo-wu-204.md#恢复术解毒)能止住队员的持续毒伤。详见[两条路线的实战对照和十三项复测](skills/play-kov2/references/duo-wu-204.md)。
 
 **背包和补给**
 
@@ -264,6 +277,8 @@ python -B skills/play-kov2/scripts/challenge.py --run --players 4 --boss 曹仁 
 - **双人换甲。** 另一次从第五章入口复测，战后普通孔明先吃补给，12 血回到 52。血赵云只有 24 血，先换秦皇宝甲。普通孔明随后穿上队友换下的明光铠，队伍再收民兵策和军令状。
 
 #### 吴船取赤峰剑，南郡走上门
+
+下表保留上一版的四种开局记录。投币前多等的帧数用 `--coin-delay 1`、`--coin-delay 2` 或 `--coin-delay 10` 指定。本轮两局都用 0 帧，没有重测另外三个时机。
 
 四次都从标题开始，两席一起领到通关奖励。普通孔明全程依次用长剑、五火神焰扇、赤峰剑，血赵云从长枪换红缨梨花枪。按两人各自的背包记录核对，换装过程中每席最多占一个武器格，结算时各自只剩手里的武器。
 
@@ -645,6 +660,8 @@ python -B skills/play-kov2/scripts/selftest.py
 1. 在仓库根目录核对 `git status --short`，只暂存要发布的文件。将私人笔记、截图、游戏文件和导出的按键记录留在技能目录外。
 2. 有技能改动时运行 `python -B tools/prepare_skill.py --write`。它将逐文件核对工作区和暂存区，内容一致才会更新 `assets/version.json`。用 `git add -- skills/play-kov2/assets/version.json` 暂存新指纹，再运行 `python -B tools/prepare_skill.py`。脚本本身不会暂存、提交、推送或连接网络。
 3. 核对 `git diff --cached --check`，运行下列测试并更新本页实战进度。发布后从独立目录运行 `python -B scripts/update.py --check --json`，用 `commit` 核对公开提交，`target` 核对内容指纹。
+
+第一条命令也会运行 [吴船双人路线回归用例](tests/duo)。这组用例留在仓库，独立安装时无需下载到技能目录，旧版更新器仍能按原来的 16 MiB 上限校验。单独复测这组可运行 `python -B tools/test_duo.py -q`。
 
 ```text
 python -B -m unittest discover -s tools -q

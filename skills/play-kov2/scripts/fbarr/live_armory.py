@@ -30,6 +30,7 @@ class Armory:
         self.dragon_feet = {}
         self.lure_start = self.yield_lane = None
         self.leaving_box = False
+        self.contested_at = None
 
     def _share_lane(self, f, s, combat, motion, guarded, keys, soldiers):
         """Give the ongoing spear string room to finish above the chests."""
@@ -222,6 +223,24 @@ class Armory:
                 key = walk(one, 398, 193) or (A if age % 8 < 4 else 0)
                 return self._act(f"{hero}捡军令状，{partner}先到左龙头", key, self._dragon_step(two, False))
             self.refilled = f
+        # A guard below the lower edge can disappear from the target list
+        # just as the writ drops. Clear the room before committing to the
+        # two heads. A blow partway through the sequence steals a knock.
+        if not self.strict_vault and self.opened is None:
+            live = any(e.get("role") in (59, 61) and e.get("hp")
+                       for e in getattr(self, "enemy_hp", {}).values())
+            since = getattr(self, "contested_at", None)
+            if live:
+                if since is None:
+                    self.contested_at = f
+                self.lock_at = None
+                if targets:
+                    return None
+                return self._act("武器库仍有残兵，回中场再解龙头",
+                                 walk(one, 283, 200, 9), walk(two, 227, 188, 9))
+            if since is not None:
+                self.vault_at += min(f - since, 600)
+                self.contested_at = None
         if self.lock_at is None:
             keys = self._dragon_step(one, True), self._dragon_step(two, False)
             if any(keys):

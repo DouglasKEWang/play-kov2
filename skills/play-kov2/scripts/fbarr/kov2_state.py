@@ -1977,8 +1977,9 @@ def _scene(ram, rows, players, queue, labels):
         if cy >= 65534:
             cy -= 65536
 
-    elif ram[0x13AD0:0x13AD2] == b"\x01\x03" and cx < 32768 and cy in (65534, 65535):
-        # On the road to the well, the camera can pan two pixels above
+    elif (ram[0x13AD0:0x13AD2] in (b"\x01\x03", b"\x02\x02")
+          and cx < 32768 and cy in (65534, 65535)):
+        # At the Baihe gate and on the road to the well the camera can pan two pixels above
         # zero. Accept the signed Y only when a visible player's drawn
         # feet agree with a live sort lane. Keep all other sentinels invalid.
         y_offset = cy - 65536

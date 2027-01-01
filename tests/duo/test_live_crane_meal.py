@@ -44,6 +44,25 @@ class MealTests(unittest.TestCase):
         self.assertIsNone(ai.poll(2, s, c, m, (0, 0)))
         self.assertEqual(ai.receipt, (2, 2, 26, 60))
 
+    def test_backtrack_only_before_the_escort_is_active(self):
+        s, c, m = approach()
+        m[36], m[37] = body(2000, 245), body(2001, 244)
+        s["players"][1]["weapon_id_hint"] = "0x0262"
+        s["players"][2].update(weapon_id_hint="0x0243", gauge_full=0)
+        c[37]["hp"] = 9
+        ai = CraneMeal()
+        self.assertEqual(ai.poll(1, s, c, m, (RIGHT, RIGHT))[1], (RIGHT, LEFT | UP))
+        c[28] = dict(role=65, form=65, hp=120)
+        m[28] = body(1980, 175, 2)
+        self.assertIsNone(ai.poll(2, s, c, m, (RIGHT, RIGHT)))
+        m[28] = body(1980, 175, 1)
+        m[37] = body(1735, 235)
+        self.assertEqual(ai.poll(3, s, c, m, (LEFT, LEFT))[1], (LEFT, A))
+        s["drops"].clear()
+        c[37]["hp"] = 43
+        self.assertIsNone(ai.poll(5, s, c, m, (LEFT, LEFT)))
+        self.assertEqual(ai.receipt, (5, 2, 9, 43))
+
     def test_solo_tomb_variants_share_the_pre_crane_meal(self):
         for section in (3, 7):
             s, c, m = approach(False)

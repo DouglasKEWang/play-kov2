@@ -6,7 +6,7 @@ if __package__:
     from .live_fan_pass import MILITIA
     from .live_huarong import _Seal
     from .live_items import CAO_REN_SEAL, XIAHOU_SEAL
-    from .live_mountain_tiger import TIGER, TigerCover, can_cover
+    from .live_mountain_tiger import TIGER, SpearTiger, TigerCover, can_cover
     from .live_moves import motion_key
     from .live_throw import bag, positioned
     from .pgm import A, B, D, DOWN, LEFT, RIGHT, UP
@@ -17,7 +17,7 @@ else:
     from live_fan_pass import MILITIA
     from live_huarong import _Seal
     from live_items import CAO_REN_SEAL, XIAHOU_SEAL
-    from live_mountain_tiger import TIGER, TigerCover, can_cover
+    from live_mountain_tiger import TIGER, SpearTiger, TigerCover, can_cover
     from live_moves import motion_key
     from live_throw import bag, positioned
     from pgm import A, B, D, DOWN, LEFT, RIGHT, UP
@@ -162,7 +162,7 @@ class _SwordFoot:
 
 
 class MountainRide:
-    tiger = None
+    tiger = spear_tiger = None
     support = MILITIA
     ice = False
     selection = None
@@ -191,33 +191,53 @@ class MountainRide:
         p = s.get("players") or {}
         a, b, foe = m[36], m[37], m[28]
         if self.wall_wheels is None:
+            # Wu after the Zhang He rematch. Use the spare Xiahou Dun seals
+            # even if the armour went to Kongming and the pair kept their
+            # charges. The halberd must be in the pack, not in the spear hand.
+            rematch = (sword_armour(s, c) and (bag(p[2]) or {}).get("0x025C") == 1
+                       and (bag(p[2]) or {}).get(TIGER) == 1 and (bag(p[1]) or {}).get("0x0233")
+                       and (bag(p[1]) or {}).get(XIAHOU_SEAL, 0) >= 2)
+            xiahou = rematch or (spear_armour(s, c) and p[2].get("gauge_full") == 0
+                      and p[1].get("gauge_full") == 2 and (bag(p[1]) or {}).get("0x021B") == 1
+                      and (bag(p[1]) or {}).get(XIAHOU_SEAL, 0) >= 2
+                      and (bag(p[2]) or {}).get(TIGER) == 1)
             rear_ready = spear_armour(s, c) and p[2].get("gauge_full") == 2
+            tiger_ready = (rear_ready and p[1].get("gauge_full") == 2
+                           and c[36]["hp"] <= 48 and c[37]["hp"] <= 16
+                           and (bag(p[2]) or {}).get("0x025C") == 1 and (bag(p[2]) or {}).get(TIGER) == 1)
             front = sword_armour(s, c) or rear_ready
             if (set(p) != {1, 2} or c[36]["role"] != 5 or s.get("pause_combat")
-                    or s.get("position_suspended") or s.get("section_signal") not in ((0, 1) if rear_ready else (0,))
+                    or s.get("position_suspended") or s.get("section_signal") not in (
+                        (0, 1) if rear_ready or rematch else (0,))
                     or c[28]["hp"] != 704 or foe["mode"] != 1 or foe["vertical_offset"]
                     or not front and (worn(p[2]) != "0x026D" or worn(p[1]) != "0x026B")
                     or p[1].get("weapon_id_hint") != "0x0262" or p[2].get("weapon_id_hint") != "0x0243"
-                    or p[1].get("gauge_full") != 1 or p[2].get("gauge_full") != (2 if front else 0)
+                    or not rematch and (p[1].get("gauge_full") != (2 if tiger_ready or xiahou else 1)
+                                        or p[2].get("gauge_full") != (2 if front else 0))
                     or any(q.get("lives_with_current") != 1 or q.get("open_panel") or not q.get("panel_closed")
                            for q in p.values())
-                    or any(h["mode"] != 2 or h["vertical_offset"]
-                           or not 135 <= foe["world_x"] - h["world_x"] <= 215
+                    or any((h["mode"] != 2 and not (xiahou and h is a and h["mode"] == 3))
+                           or h["vertical_offset"] or not 135 <= foe["world_x"] - h["world_x"] <= 215
                            or abs(foe["world_y"] - h["world_y"]) > 26 for h in (a, b))
                     or _ice_flank(c, m, 350)):
                 return
-            seals = (bag(p[1]) or {}).get(CAO_REN_SEAL, 0)
-            militia = (bag(p[2]) or {}).get(MILITIA, 0)
+            seal = XIAHOU_SEAL if xiahou else CAO_REN_SEAL
+            seals = (bag(p[1]) or {}).get(seal, 0)
+            self.support = TIGER if tiger_ready or xiahou else MILITIA
+            militia = (bag(p[2]) or {}).get(self.support, 0)
             if seals < 2 or not militia:
                 return
-            self.sword_front = front
+            self.close_mount = bool(rematch)
+            self.sword_front = front or xiahou
             self.spear_front = rear_ready
-            self.ally, self.seal, self.count, self.militia = 26, CAO_REN_SEAL, seals, militia
-            self.wall_wheels = {1: _Seal(f, self.seal, seals, once=True), 2: _Seal(f, MILITIA, militia, once=True)}
+            self.ally, self.seal, self.count, self.militia = (29 if xiahou else 26), seal, seals, militia
+            self.wall_wheels = {1: _Seal(f, self.seal, seals, once=True), 2: _Seal(f, self.support, militia, once=True)}
         if (set(p) != {1, 2} or f-self.wall_wheels[1].start > 280 or c[28]["hp"] != 704
                 or foe["mode"] != 1 or c[36]["role"] != 5
-                or any(p[i].get("open_panel") not in (None, "items") or m[35+i]["mode"] != 2
-                       or m[35+i]["vertical_offset"] for i in (1, 2))):
+                or any(p[i].get("open_panel") not in (None, "items") or m[35+i]["vertical_offset"]
+                           or m[35+i]["mode"] != 2 and not (
+                           self.ally == 29 and i == 1 and m[36]["mode"] == 3 and f-self.wall_wheels[1].start < 8)
+                       for i in (1, 2))):
             self.done = True
             return
         selection = [0, 0]
@@ -230,11 +250,18 @@ class MountainRide:
             if pick.done:
                 self.done = True
             selection[i-1] = 0 if key == D else key
+        name = "夏侯惇" if self.ally == 29 else "曹仁"
         if waiting:
+            if self.support == TIGER:
+                return f"战象进场，分选{name}令和白虎神器", tuple(selection)
             return "骑象孟优还在进场，分选将军印（曹仁）和民兵策", tuple(selection)
         if s.get("pause_combat") or not _ice_flank(c, m, 205 if self.sword_front else 250):
-            return "双人选好道具，等三名追兵进入民兵策范围", keys
+            return "双人选好道具，等三名追兵逼近", keys
         self.start, self.protected, self.evade = f, True, {}
+        if self.support == TIGER:
+            self.spear_tiger = SpearTiger(f, self.count, self.ally,
+                                          close_mount=getattr(self, "close_mount", False))
+            return f"追兵近身，普通孔明召{name}，血赵云用白虎神器", (D, D)
         return "追兵近身，普通孔明召曹仁，血赵云用民兵策", (D, D)
 
     def _prepare(self, f, s, c, m, keys):
@@ -282,7 +309,7 @@ class MountainRide:
             return
         if (busy or not _present(s, c, m, ally=self.ally)
                 or (self.start is not None or self.selection or self.wall_wheels) and self.last != f-1
-                or self.start is not None and f-self.start > 2700):
+                or self.start is not None and f-self.start > (4600 if self.spear_tiger else 2700)):
             self.done = self.start is not None or self.selection is not None or self.wall_wheels is not None
             return
         self.last = f
@@ -307,6 +334,10 @@ class MountainRide:
             if self.tiger:
                 return "追兵逼近，孔明召曹仁，血赵云用白虎神器", (D, D)
             return f"战象逼近，孔明用{name}，血赵云用民兵策", (D, D)
+        if self.spear_tiger:
+            action = self.spear_tiger.poll(f, s, c, m)
+            self.confirmed, self.done = self.spear_tiger.confirmed, self.spear_tiger.done
+            return action
         if c[36]["role"] == self.ally:
             self.called = True
         elif self.protected and self.called:
@@ -395,6 +426,8 @@ class MountainRide:
 
     def follow(self, f, s, c, m, keys):
         """After dismount, keep the spear's independent inputs during the follow-up."""
+        if self.spear_tiger:
+            return self.spear_tiger.poll(f, s, c, m)
         book = self._foot_book(f, s, c, m, keys)
         if book:
             return book

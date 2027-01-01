@@ -54,6 +54,28 @@ class CrossingCover:
         self.step = None
         self.frame, self.casting = f, None
         players = s.get("players") or {}
+        # A surviving rider may already be charging back from the right.
+        # Once the spear is below its lane, don't steer back into the lance
+        # just because the opening smoke gave Kongming a different target.
+        cam = (s.get("camera") or {}).get("x")
+        if (combat and motion and not busy and 2 not in guarded and len(keys) == 2 and keys[1] in (UP, UP | RIGHT)
+                and (s.get("chapter"), s.get("chapter_signal"), s.get("phase_byte"), s.get("section_signal")) == (4, 4, 0, 0)
+                and set(players) == {1, 2} and not cast and not step and s.get("sprites")
+                and not any(s.get(k) for k in ("boss", "second_boss", "prompt", "transition", "pause_combat", "position_suspended"))
+                and type(cam) is int and 0 <= cam <= 120
+                and all(players[j].get("character_id") == role and ready(players[j]) and players[j].get("panel_closed")
+                        for j, role in ((1, 5), (2, 11)))
+                and players[2].get("weapon_id_hint") in SPEARS and motion.get(37, {}).get("mode") == 2
+                and motion[37].get("vertical_offset") == 0 and combat.get(37, {}).get("form") == 13):
+            spear = motion[37]
+            for j in range(28, 36):
+                t = motion.get(j, {})
+                if (combat.get(j, {}).get("role") == 52 and combat[j].get("hp") and t.get("mode") == 3
+                        and type(t.get("world_x")) is int and type(t.get("world_y")) is int
+                        and type(spear.get("world_x")) is int and type(spear.get("world_y")) is int
+                        and -30 <= t["world_x"]-spear["world_x"] <= 160
+                        and 15 <= spear["world_y"]-t["world_y"] <= 34):
+                    return (keys[0], 0), "骑兵从右侧回冲，血赵云留在枪线下方"
         if (busy or 2 in guarded or len(keys) != 2 or keys[1] & ~(LEFT | RIGHT | UP | DOWN)
                 or (s.get("chapter"), s.get("phase_byte")) != (4, 0)
                 or s.get("section_signal") not in (0, 5)
